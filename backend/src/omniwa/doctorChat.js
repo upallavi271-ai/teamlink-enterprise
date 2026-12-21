@@ -29,7 +29,7 @@ async function allowed(conv, deps = {}) {
 const handles = (conv, deps = {}) => (deps.isNumber || isDoctorNumber)(conv.numberId).catch(() => false);
 
 // ---------- reading what they wrote ----------
-const YES = /^\s*(yes+|yeah|yep|yup|ya|sure|please|pls|go ahead|go on|of course|definitely|interested|i am interested|i'?m interested|avunu|avnu|aavunu|haan|haa|han|ji|sare|cheppandi|chepandi|bataiye|batao|zaroor)\b/i;
+const YES = /^\s*(yes+|yeah|yep|yup|yess+|yea|ya+|ha+|haa+n?|aa|hmm yes|avunandi|sure|please|pls|go ahead|go on|of course|definitely|interested|i am interested|i'?m interested|avunu|avnu|aavunu|haan|haa|han|ji|sare|cheppandi|chepandi|bataiye|batao|zaroor)\b/i;
 const NO = /^\s*(no+|nope|nah|not now|not interested|not really|nahi|nahin|vaddu|kaadu|kadu|ledu)\b/i;
 const AMBIG = /^\s*(ok+|okay|k|kk|hmm+|hm+|mm+|fine|alright|oh|accha|acha|theek|thik|👍\S*|🙏\S*|👌\S*)\s*[.!]*\s*$/i;
 const GREET = /^\s*(hi+|hello+|hey+|hai|namaste|namaskaram|good (morning|afternoon|evening)|dr\.?\s*\w*\s*here)\b[\s.!,]*$/i;
@@ -98,21 +98,18 @@ const sentences = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().split(/(
 const salaryOf = (v) => (v && String(v.salary || '').trim() ? `${String(v.salary).trim()}${v.salaryType ? ` (${String(v.salaryType).trim()})` : ''}` : null);
 const dutiesOf = (v) => sentences((v && (v.jobDescription || v.description)) || '', 2);
 
-// the job told in small pieces (section 4.1, stage 6): one part, then wait
-const PARTS = ['duties', 'salary', 'qualification'];
+// the job told in small pieces (section 4.1, stage 6): one part, then wait. Only a part the job record holds is offered: "Shall I tell you about the salary?" followed by
+// "the salary is not confirmed" was a pointless detour (founder 2026-12-21); what is missing is said only when the doctor asks for it.
+const ASKS = { duties: ID('Would you like to know the duties?', 'Duties cheppana?'), salary: ID('Shall I tell you about the salary?', 'Salary gurinchi cheppana?'), qualification: ID('Shall I tell you the qualification and experience needed?', 'Kavalsina qualification, experience cheppana?') };
+const availParts = (v) => ['duties', 'salary', 'qualification'].filter((k) => (k === 'duties' ? dutiesOf(v) : k === 'salary' ? salaryOf(v) : (v && (String(v.skills || '').trim() || String(v.experience || '').trim()))));
+const nextPart = (s, v) => availParts(v).find((k) => !(s.shown || []).includes(k));
 function partText(k, v) {
-  if (k === 'duties') {
-    const d = dutiesOf(v);
-    return d ? ID(`The duties: ${d} Shall I tell you about the salary?`, `Duties: ${d} Salary gurinchi cheppana?`) : ID('The duties are not confirmed with me, Doctor; our recruitment team will confirm them. Shall I tell you about the salary?', 'Duties naa daggara confirm ledu Doctor, maa team confirm chestundi. Salary gurinchi cheppana?');
-  }
-  if (k === 'salary') {
-    const s = salaryOf(v);
-    return s ? ID(`The approved salary for this role is ${s}. Shall I tell you the qualification and experience needed?`, `Ee role ki approved salary ${s}. Kavalsina qualification, experience cheppana?`) : ID('The salary is not confirmed with me, Doctor; our recruitment team will confirm it. Shall I tell you the qualification and experience needed?', 'Salary naa daggara confirm ledu Doctor, maa team confirm chestundi. Kavalsina qualification, experience cheppana?');
-  }
-  const x = v && String(v.experience || '').trim();
-  const sk = v && String(v.skills || '').trim();
+  if (k === 'duties') return ID(`The duties: ${dutiesOf(v)}`, `Duties: ${dutiesOf(v)}`);
+  if (k === 'salary') return ID(`The approved salary for this role is ${salaryOf(v)}.`, `Ee role ki approved salary ${salaryOf(v)}.`);
+  const x = String(v.experience || '').trim();
+  const sk = String(v.skills || '').trim();
   const bits = [sk ? `qualification / skills: ${sk}` : null, x ? `experience: ${x} years` : null].filter(Boolean);
-  return bits.length ? ID(`For this role, ${bits.join('; ')}. The duty pattern and benefits will be confirmed by our team.`, `Ee role ki ${bits.join('; ')}. Duty pattern, benefits maa team confirm chestundi.`) : ID('The qualification and experience are not confirmed with me; our recruitment team will confirm them.', 'Qualification, experience naa daggara confirm ledu, maa team confirm chestundi.');
+  return ID(`For this role, ${bits.join('; ')}.`, `Ee role ki ${bits.join('; ')}.`);
 }
 
 // ---------- reading answers from a message (several at once) ----------
@@ -194,7 +191,7 @@ async function translate(model, text, lang) {
 async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
-  const s = { lang: null, step: null, answers: {}, flags: [], queue: [], parts: 0, confirm: 0, ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])], queue: [...(state.queue || [])] };
+  const s = { lang: null, step: null, answers: {}, flags: [], queue: [], shown: [], confirm: 0, ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])], queue: [...(state.queue || [])], shown: [...(state.shown || [])] };
   const t = String(input || '').trim();
   const v = await vacancyOf(conv, { vacancy });
   const out = [];
@@ -296,7 +293,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     const first = ordered[0];
     for (const h of ordered.slice(1)) if (!s.queue.includes(h.id) && !queued) s.queue.push(h.id);
     const ans = first.answer(v, s, owner);
-    if (s.step === 'job' && ans) { if (first.id === 'duties') s.parts = Math.max(s.parts, 1); if (first.id === 'salaryq') s.parts = Math.max(s.parts, 2); }
+    if (ans && (first.id === 'duties' || first.id === 'salaryq')) s.shown = [...new Set([...(s.shown || []), first.id === 'duties' ? 'duties' : 'salary'])];
     if (ans) say(ans); else { say(NC); tell(`QUESTION - not in the approved record: "${t.slice(0, 120)}"`); }
     if (first.tag) tell(first.tag);
     if (first.id === 'neverapplied' || first.id === 'source') { /* the doctor decides next */ }
@@ -341,18 +338,23 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (asking) say(ID(`It is the ${role} role${city ? ` in ${city}` : ''}, Doctor.`, `Idi ${role} role${city ? ` (${city})` : ''} Doctor.`));
     say(Q.permission); return finish();
   }
-  if ((s.step === 'permission' || s.step === 'job') && /\binterested\b/i.test(t) && !/\bnot\b/i.test(t) && !asking) { s.step = 'interest'; }
+  if ((s.step === 'permission' || s.step === 'job') && /\b(interested|insterested|intrested|interest)\b/i.test(t) && !/\bnot\b/i.test(t) && !asking) { s.step = 'interest'; }
   if (s.step === 'permission') {
     if (no) { s.step = 'reject'; say(ID('Thank you for your time, Doctor. May I ask the reason, so that we send only suitable roles?', 'Mee time ki thanks Doctor. Reason cheppagalara, suitable roles matrame pampistamu?')); return finish(); }
     if (ambig || !yes) return confirmAsk('share');
-    s.step = 'job'; say(ID(`This is the ${role} role${city ? ` in ${city}` : ''}. Would you like to know the duties?`, `Idi ${role} role${city ? ` (${city})` : ''}. Duties cheppana?`)); return finish();
+    const first = nextPart(s, v);
+    say(ID(`This is the ${role} role${city ? ` in ${city}` : ''}.`, `Idi ${role} role${city ? ` (${city})` : ''}.`));
+    if (first) { s.step = 'job'; say(ASKS[first]); } else { s.step = 'interest'; say(Q.interest); }
+    return finish();
   }
   if (s.step === 'job') {
     if (no) { s.step = 'interest'; say(Q.interest); return finish(); }
     if (ambig || !yes) return confirmAsk('next');
-    const k = PARTS[s.parts] || 'qualification';
-    say(partText(k, v)); s.parts += 1;
-    if (s.parts >= PARTS.length) { s.step = 'interest'; say(Q.interest); }
+    const k = nextPart(s, v);
+    if (!k) { s.step = 'interest'; say(Q.interest); return finish(); }
+    say(partText(k, v)); s.shown = [...(s.shown || []), k];
+    const after = nextPart(s, v);
+    if (after) say(ASKS[after]); else { s.step = 'interest'; say(Q.interest); }
     return finish();
   }
   if (s.step === 'interest') {
@@ -431,11 +433,8 @@ function resume(s, say, v) {
   else if (s.step === 'screenok') say(Q.screenok);
   else if (s.step === 'name') say(Q.name);
   else if (s.step === 'job') {
-    const next = PARTS[s.parts];
-    if (next === 'duties') say(ID('Would you like to know the duties?', 'Duties cheppana?'));
-    else if (next === 'salary') say(ID('Shall I tell you about the salary?', 'Salary gurinchi cheppana?'));
-    else if (next) say(ID('Shall I tell you the qualification and experience needed?', 'Kavalsina qualification, experience cheppana?'));
-    else say(Q.interest);
+    const next = nextPart(s, v);
+    if (next) say(ASKS[next]); else say(Q.interest);
   }
   else if (s.step === 'reason') say(ID('Is this a good time to chat?', 'Ippudu matladataniki time undaa?'));
 }
