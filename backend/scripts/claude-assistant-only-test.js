@@ -199,6 +199,40 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const jsx = fs.readFileSync(path.resolve(__dirname, '..', '..', 'frontend', 'src', 'components', 'mktb', 'AiGovernance.jsx'), 'utf8');
   check('34 AI governance > AI calls shows the Claude usage card and the tokens column', /ClaudeUsage/.test(jsx) && /s\.claude/.test(jsx) && /Tokens \(Claude\)/.test(jsx) && /Estimated cost/.test(jsx));
 
+  // ---- 2026-12-21 (third request): where Claude is used, who uses it, day by day ----
+  // 35 Ask and Do are told apart in the log
+  fresh();
+  await AI.chat('You answer from the facts.', hist, { surface: 'assistant', model: 'claude-opus-5-5' });
+  const askRow = await lastRow();
+  fresh();
+  await AI.chatJson('You plan one action.', hist, { surface: 'agent', model: 'claude-opus-5-5' });
+  const doRow = await lastRow();
+  check('35 the Assistant is logged as "AI Assistant (Ask)" and the Agent as "AI Agent (Do)"', askRow.purpose === 'AI Assistant (Ask)' && doRow.purpose === 'AI Agent (Do)', { a: askRow.purpose, d: doRow.purpose });
+
+  // 36-39 usage by feature, person and day (two logins, rows put straight in the sandbox copy; the model is priced 2 / 10 per million)
+  const todayIst = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const wr = new DatabaseSync(COPY);
+  const put = wr.prepare('INSERT INTO "AiCallLog" ("id","at","userId","userName","role","purpose","provider","model","inChars","outChars","masked","ms","outcome","inTokens","outTokens") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const nowIso = new Date().toISOString();
+  for (let i = 0; i < 3; i += 1) put.run(`t-a${i}`, nowIso, 'U1', 'Asha Rao', 'TL', 'AI Assistant (Ask)', 'claude', 'claude-sonnet-5-5', 100, 50, 0, 900, 'ok', 1000, 100);
+  put.run('t-a3', nowIso, 'U1', 'Asha Rao', 'TL', 'AI Agent (Do)', 'claude', 'claude-sonnet-5-5', 100, 50, 0, 900, 'ok', 2000, 200);
+  for (let i = 0; i < 2; i += 1) put.run(`t-b${i}`, nowIso, 'U2', 'Ravi Kumar', 'RECRUITER', 'AI Assistant (Ask)', 'claude', 'claude-sonnet-5-5', 100, 50, 0, 900, 'ok', 500, 50);
+  put.run('t-c0', nowIso, 'U1', 'Asha Rao', 'TL', 'AI Assistant (Ask)', 'local', 'llama3.2:3b', 100, 50, 0, 900, 'ok', null, null); // a local answer is not Claude
+  wr.close();
+  const cu2 = (await gov.summary()).claude;
+  const asha = cu2.byPerson.find((p) => p.userId === 'U1');
+  const ravi = cu2.byPerson.find((p) => p.userId === 'U2');
+  check('36 byPerson: Asha = 4 Claude calls, 5,000 in / 500 out, about US$0.015, Ask 3 / Do 1; her local answer is not counted', asha && asha.calls === 4 && asha.inTokens === 5000 && asha.outTokens === 500 && asha.estUsd === 0.015 && asha.features['AI Assistant (Ask)'] === 3 && asha.features['AI Agent (Do)'] === 1 && asha.role === 'TL', asha);
+  check('37 byPerson: Ravi = 2 calls, 1,000 in / 100 out, about US$0.003; the person with more tokens comes first', ravi && ravi.calls === 2 && ravi.inTokens === 1000 && ravi.estUsd === 0.003 && cu2.byPerson.indexOf(asha) < cu2.byPerson.indexOf(ravi), { ravi, order: cu2.byPerson.map((p) => p.userName) });
+  const ask = cu2.byFeature.find((f) => f.purpose === 'AI Assistant (Ask)');
+  const doo = cu2.byFeature.find((f) => f.purpose === 'AI Agent (Do)');
+  check('38 byFeature: Ask and Do each have calls, tokens and an average per call; their totals match the card', ask && doo && ask.calls >= 5 && doo.calls >= 1 && ask.avgTokens > 0 && cu2.byFeature.reduce((s, f) => s + f.calls, 0) === cu2.calls && cu2.byFeature.reduce((s, f) => s + f.inTokens, 0) === cu2.inTokens, cu2.byFeature);
+  const today = cu2.byDay.find((d) => d.day === todayIst);
+  check('39 byDay: today (Indian date) is there, newest first, and the days add up to the month', today && today.calls >= 7 && cu2.byDay[0].day === todayIst && cu2.byDay.reduce((s, d) => s + d.calls, 0) === cu2.calls && cu2.byDay.reduce((s, d) => s + d.outTokens, 0) === cu2.outTokens, { todayIst, days: cu2.byDay.map((d) => [d.day, d.calls]) });
+  const onlyAsha = await gov.callLog({ limit: 50, userId: 'U1' });
+  check('40 the call log can be filtered to one person (their 5 rows: 4 Claude + 1 local), with tokens', onlyAsha.length === 5 && onlyAsha.every((r) => r.userId === 'U1') && onlyAsha.filter((r) => r.inTokens > 0).length === 4, onlyAsha.length);
+  check('41 the screen shows Where Claude is used / Who uses Claude / Day by day, and a name filters the log', /Where Claude is used/.test(jsx) && /Who uses Claude this month/.test(jsx) && /Day by day/.test(jsx) && /userId=/.test(jsx));
+
   try { fs.rmSync(COPY, { force: true }); fs.rmSync(`${COPY}-wal`, { force: true }); fs.rmSync(`${COPY}-shm`, { force: true }); } catch { /* temp copy */ }
   console.log(`\n${total - failed}/${total} passed`);
   process.exit(failed ? 1 : 0);

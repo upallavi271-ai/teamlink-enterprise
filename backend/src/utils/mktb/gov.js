@@ -78,12 +78,14 @@ const PURPOSES = [
   [/resume/, 'Resume reading'], [/\/api\/(assistant|agent)/, 'AI Assistant'], [/bde-agent|bdeAgent/, 'BDE Agent'], [/\/api\/(requirements|job)/, 'Job text'],
   [/\/api\/(candidates|applications|ats)/, 'ATS'], [/marketing/, 'AI Marketing'],
 ];
+// The panel's two modes are told apart in the log (founder 2026-12-21: "where it is used, who uses it"): Ask = the Assistant, Do = the Agent.
+const SURFACE_PURPOSE = { assistant: 'AI Assistant (Ask)', agent: 'AI Agent (Do)' };
 function context(opts = {}) {
   const st = reqStore.getStore();
   const req = st && st.req;
   const u = req && req.user;
   const path = req ? String(req.originalUrl || req.url || '').split('?')[0].slice(0, 160) : null;
-  const purpose = opts.purpose || (path ? (PURPOSES.find(([re]) => re.test(path)) || [null, 'Other'])[1] : 'Background job');
+  const purpose = opts.purpose || SURFACE_PURPOSE[opts.surface] || (path ? (PURPOSES.find(([re]) => re.test(path)) || [null, 'Other'])[1] : 'Background job');
   return { userId: u ? u.id : null, userName: u ? u.name : 'system', role: u ? (u.atsRole || u.role || null) : null, path, purpose };
 }
 
@@ -165,10 +167,35 @@ async function claudeUsage(since) {
     return { model: r.model || '-', calls: n, inTokens: i, outTokens: o, estUsd: cost == null ? null : Math.round(cost * 10000) / 10000, priced: p ? `US$${p.input} in / US$${p.output} out per million tokens` : null };
   });
   const credits = Number(await S.setting('ai.claudeCreditsUsd')) || 0;
+  // Who, where (which feature) and when: one grouped read, added up three ways. A day is an Indian day (UTC + 5:30).
+  const detail = await S.q(`SELECT "userId","userName","role","purpose","model", substr(datetime("at",'+330 minutes'),1,10) AS day, COUNT(*) AS n,
+    SUM("inTokens") AS i, SUM("outTokens") AS o, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "provider" = 'claude'
+    GROUP BY "userId","userName","role","purpose","model",day`, since);
+  const grow = () => ({ calls: 0, inTokens: 0, outTokens: 0, usd: 0, unpriced: false, lastAt: null });
+  const add = (g, r) => {
+    const cost = costUsd(r.model, S.num(r.i), S.num(r.o));
+    g.calls += S.num(r.n); g.inTokens += S.num(r.i); g.outTokens += S.num(r.o);
+    if (cost == null) g.unpriced = true; else g.usd += cost;
+    if (!g.lastAt || r.lastAt > g.lastAt) g.lastAt = r.lastAt;
+  };
+  const fin = (g) => ({ calls: g.calls, inTokens: g.inTokens, outTokens: g.outTokens, avgTokens: g.calls ? Math.round((g.inTokens + g.outTokens) / g.calls) : 0, estUsd: Math.round(g.usd * 10000) / 10000, unpriced: g.unpriced, lastAt: g.lastAt });
+  const feat = {}; const people = {}; const days = {};
+  detail.forEach((r) => {
+    add(feat[r.purpose || 'Other'] = feat[r.purpose || 'Other'] || grow(), r);
+    const pk = r.userId || r.userName || 'system';
+    const p = people[pk] = people[pk] || { ...grow(), userId: r.userId || null, userName: r.userName || 'system', role: r.role || null, features: {} };
+    add(p, r);
+    p.features[r.purpose || 'Other'] = (p.features[r.purpose || 'Other'] || 0) + S.num(r.n);
+    add(days[r.day] = days[r.day] || grow(), r);
+  });
+  const byFeature = Object.entries(feat).map(([purpose, g]) => ({ purpose, ...fin(g) })).sort((a, b) => b.calls - a.calls);
+  const byPerson = Object.values(people).map((p) => ({ userId: p.userId, userName: p.userName, role: p.role, features: p.features, ...fin(p) }))
+    .sort((a, b) => (b.inTokens + b.outTokens) - (a.inTokens + a.outTokens)).slice(0, 40);
+  const byDay = Object.entries(days).map(([day, g]) => ({ day, ...fin(g) })).sort((a, b) => (a.day < b.day ? 1 : -1));
   return {
     calls, inTokens, outTokens, estUsd: Math.round(usd * 100) / 100, unpriced, credits,
     usedPercent: credits ? Math.round((usd / credits) * 1000) / 10 : null,
-    models, localInstead: S.num(fb && fb.n), lastLocalInstead: lastFb ? { at: lastFb.at, why: lastFb.error } : null,
+    models, byFeature, byPerson, byDay, localInstead: S.num(fb && fb.n), lastLocalInstead: lastFb ? { at: lastFb.at, why: lastFb.error } : null,
   };
 }
 async function summary() {

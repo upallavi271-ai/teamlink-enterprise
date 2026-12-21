@@ -73,8 +73,58 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 
 // Claude this month (2026-12-19, founder: "where do we see how many credits and tokens Claude used"). From the call log: the tokens Claude
 // reported for each answer, an estimate in US$ from the published prices, and how often the local model answered instead.
-function ClaudeUsage({ c }) {
+// 2026-12-21 (founder: "where it is used and who uses it"): the same figures by feature (Ask / Do), by person and by day. A person's name opens
+// their calls in the log below.
+const shortFeature = (k) => (k === 'AI Assistant (Ask)' ? 'Ask' : k === 'AI Agent (Do)' ? 'Do' : k);
+const usd = (v, unpriced) => (unpriced && !v ? 'no price' : `US$${Number(v || 0).toFixed(2)}`);
+function ClaudeUsage({ c, person, onPerson }) {
   if (!c) return null;
+  const days = (c.byDay || []).slice(0, 14);
+  return (
+    <>
+      <ClaudeTotals c={c} />
+      {c.calls > 0 && (
+        <Card title="Where Claude is used" testid="mkb-claude-features" note="Ask = the AI Assistant answering a question. Do = the AI Agent planning an action. Calls before 21 Dec 2026 were not told apart and show as 'AI Assistant'.">
+          <div className="table-wrap mkb-table">
+            <table className="table">
+              <thead><tr><th>Where</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Average per call</th><th>Estimated cost</th><th>Last used</th></tr></thead>
+              <tbody>{(c.byFeature || []).map((f) => <tr key={f.purpose}><td>{f.purpose}</td><td>{fmt(f.calls)}</td><td>{fmt(f.inTokens)}</td><td>{fmt(f.outTokens)}</td><td>{`${fmt(f.avgTokens)} tokens`}</td><td>{usd(f.estUsd, f.unpriced)}</td><td className="small-muted">{f.lastAt ? when(f.lastAt) : '-'}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {c.calls > 0 && (
+        <Card title="Who uses Claude this month" testid="mkb-claude-people" note="Most tokens first. Click a name to see only that person's calls in the log below.">
+          <div className="table-wrap mkb-table">
+            <table className="table">
+              <thead><tr><th>Person</th><th>Role</th><th>Ask / Do</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Estimated cost</th><th>Last used</th></tr></thead>
+              <tbody>{(c.byPerson || []).map((p) => (
+                <tr key={p.userId || p.userName}>
+                  <td>{p.userId ? <button type="button" className="mkb-link" aria-pressed={person && person.id === p.userId} onClick={() => onPerson(person && person.id === p.userId ? null : { id: p.userId, name: p.userName })}>{p.userName}</button> : p.userName}</td>
+                  <td className="small-muted">{p.role || '-'}</td>
+                  <td className="small-muted">{Object.entries(p.features || {}).sort(([a], [b]) => (b === 'AI Assistant (Ask)') - (a === 'AI Assistant (Ask)') || (b === 'AI Agent (Do)') - (a === 'AI Agent (Do)')).map(([k, n]) => `${shortFeature(k)} ${n}`).join(' · ') || '-'}</td>
+                  <td>{fmt(p.calls)}</td><td>{fmt(p.inTokens)}</td><td>{fmt(p.outTokens)}</td><td>{usd(p.estUsd, p.unpriced)}</td><td className="small-muted">{p.lastAt ? when(p.lastAt) : '-'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {days.length > 0 && (
+        <Card title="Day by day" testid="mkb-claude-days" note="The last 14 days with any Claude call (Indian dates).">
+          <div className="table-wrap mkb-table">
+            <table className="table">
+              <thead><tr><th>Day</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Estimated cost</th></tr></thead>
+              <tbody>{days.map((d) => <tr key={d.day}><td>{d.day}</td><td>{fmt(d.calls)}</td><td>{fmt(d.inTokens)}</td><td>{fmt(d.outTokens)}</td><td>{usd(d.estUsd, d.unpriced)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function ClaudeTotals({ c }) {
   return (
     <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant and the AI Agent use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
       <Chips items={[
@@ -92,11 +142,12 @@ function ClaudeUsage({ c }) {
 function Calls() {
   const sum = useGet(`${M}/gov/summary`);
   const [purpose, setPurpose] = useState('');
-  const calls = useGet(`${M}/gov/calls?limit=200${purpose ? `&purpose=${encodeURIComponent(purpose)}` : ''}`);
+  const [person, setPerson] = useState(null); // { id, name }: only this login's calls in the log
+  const calls = useGet(`${M}/gov/calls?limit=200${purpose ? `&purpose=${encodeURIComponent(purpose)}` : ''}${person ? `&userId=${encodeURIComponent(person.id)}` : ''}`);
   const s = sum.data;
   return (
     <div>
-      {s && <ClaudeUsage c={s.claude} />}
+      {s && <ClaudeUsage c={s.claude} person={person} onPerson={setPerson} />}
       {s && (
         <Card title={`This month: ${s.total} AI calls, ${s.ok} answered, ${s.maskedValues} values masked`} note={s.limit ? `Limit: ${s.limit} calls per login per month (change it under Overview).` : 'No monthly limit per login (set one under Overview).'}>
           <div className="mkb-two">
@@ -111,7 +162,7 @@ function Calls() {
           </div>
         </Card>
       )}
-      <Card title={`AI call log${purpose ? `: ${purpose}` : ''}`} testid="mkb-calls" note="One row per call. The text itself is never kept: only its size after masking.">
+      <Card title={`AI call log${purpose ? `: ${purpose}` : ''}${person ? `: ${person.name}` : ''}`} testid="mkb-calls" note="One row per call. The text itself is never kept: only its size after masking." right={person ? <button type="button" className="btn btn-sm" onClick={() => setPerson(null)}>{`Show everyone (not only ${person.name})`}</button> : null}>
         <div className="table-wrap mkb-table">
           <table className="table">
             <thead><tr><th>When</th><th>Who</th><th>Purpose</th><th>Model</th><th>Text sent</th><th>Tokens (Claude)</th><th>Masked</th><th>Outcome</th></tr></thead>
