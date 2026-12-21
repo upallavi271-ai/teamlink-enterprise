@@ -4,7 +4,9 @@
 // ---------------------------------------------------------------------------
 const LINK = /(https?:\/\/|www\.)\S+|\b(bit\.ly|tinyurl\.com|t\.me|wa\.me|cutt\.ly|rb\.gy)\/\S+|\.apk\b/i;
 // what candidates really send us: their resume or profile, and our own pages
-const FINE = /linkedin\.com|drive\.google|docs\.google|naukri|teamlinks?\.in|teamlink\.|onedrive|1drv\.ms|dropbox\.com|meet\.google|zoom\.us/i;
+const FINE = /linkedin\.com|drive\.google|docs\.google|naukri|teamlinks?\.in|teamlink\.|onedrive|1drv\.ms|dropbox\.com|meet\.google|zoom\.us|scholar\.google|researchgate\.net|orcid\.org|vidwan|github\.com|indeed\.com|shine\.com|foundit/i;
+// the same bait in Hindi and Telugu (a Hindi "free recharge" forward with a link got a reply, 2026-12-20)
+const BAIT_IN = /रिचार्ज|फ्री|मुफ्त|लॉटरी|इनाम|जीत(ा|े|ें)|लिंक पर|क्लिक|पैसे कमा|कमाएं|कमाये|लोन|ఉచిత|లింక్ (పై )?క్లిక్|లాటరీ|బహుమతి|డబ్బులు సంపాదించ/;
 const BAIT = /\b(lottery|winner|you('ve| have)? won|prize|reward|cash ?back|loan|kyc|otp|crypto|bitcoin|trading|betting|casino|invest(ment)?|earn (money|rs|₹|daily|up ?to)|work from home earn|free (gift|recharge|data|money)|click (here|the link|below)|claim|offer (ends|expires)|account (is )?(blocked|suspended))\b|₹\s?\d[\d,]*\s*(per|\/)\s*day|\.apk\b/i;
 const SOCIAL = /youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com/i;
 const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -22,8 +24,10 @@ function junk(input, earlier = []) {
   if (NO_TEXT(t) && !/^[\s👍🙏✅👌🤝]+$/u.test(t) && earlier.some((e) => e && NO_TEXT(e) && !/^[\s👍🙏✅👌🤝]+$/u.test(String(e)))) return 'noise';
   // a link that is not a resume / profile / meeting page: with bait words, or nearly nothing else in the message
   // a video / social link alone (founder 2026-12-19: a candidate sent a YouTube link and got nothing): the first one is answered with one line, the next ones are not
-  if (LINK.test(t) && !FINE.test(t) && !BAIT.test(t) && SOCIAL.test(t) && WORDS(t) <= 6 && !earlier.some((e) => LINK.test(norm(e)))) return 'nudge';
-  if (LINK.test(t) && !FINE.test(t) && (BAIT.test(t) || WORDS(t) <= 6)) return 'fraud';
+  // (founder 2026-12-21: "unwanted links get a reply"): a video / social link alone gets NO reply, the first or any later one
+  if (LINK.test(t) && !FINE.test(t) && (BAIT.test(t) || BAIT_IN.test(t) || WORDS(t) <= 6)) return 'fraud';
+  // a long forward with a link and no question in it is a broadcast, not a candidate
+  if (LINK.test(t) && !FINE.test(t) && WORDS(t) >= 25 && !/\?/.test(t)) return 'fraud';
   // the same message again (a forward, an auto-reply, one sent over and over). "yes", "ok", "hi" repeated are answered as before.
   if (!SHORT_OK.test(t) && (t.length >= 12 || LINK.test(t)) && earlier.some((e) => norm(e) === t)) return 'repeat';
   return null;
