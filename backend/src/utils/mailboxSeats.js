@@ -49,10 +49,25 @@ async function seatsWithRecruiters(recruiters = null) {
 async function reconcile({ apply = true, actor = null, onlyId = null } = {}) {
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const map = await loadMap();
+  const [conns, recs] = await Promise.all([portalFetch(CONN, { timeoutMs: 20000 }), portalFetch(RECS, { timeoutMs: 20000 })]);
+  const seatRows = await seatsWithRecruiters(recs.recruiters || []);
+  // EVERY NAUKRI / SHINE MAILBOX FOLLOWS ITS POSITION WITHOUT ANYONE MAPPING IT (founder 2026-12-21: "aa position ki ochina vallaki naukri and
+  // shine email ki link ayi automatic ga ravali"): a connected mailbox nobody mapped belongs to the seat its current owner holds today -
+  // when that person holds exactly one seat. It is saved like a hand mapping, so the next holder gets it too. A mapping set by hand wins.
+  if (apply && !onlyId) {
+    const bySeatHolder = new Map();
+    for (const s of seatRows) { if (s.holderRecruiterId) { const k = s.holderRecruiterId; bySeatHolder.set(k, [...(bySeatHolder.get(k) || []), s.code]); } }
+    let added = 0;
+    for (const c of conns.connections || []) {
+      if (map[c.id] || c.status === 'disconnected' || !c.recruiterId) continue; // eslint-disable-line no-continue
+      const mine = bySeatHolder.get(c.recruiterId) || [];
+      if (mine.length === 1) { map[c.id] = { seat: mine[0], setBy: 'automatic', setAt: new Date().toISOString() }; added += 1; }
+    }
+    if (added) { await saveMap(map); mapped = true; mappedAt = Date.now(); console.log(`[mailboxes] ${added} mailbox(es) now follow their owner's position automatically`); }
+  }
   const ids = Object.keys(map).filter((id) => !onlyId || id === onlyId);
   if (!ids.length) return [];
-  const [conns, recs] = await Promise.all([portalFetch(CONN, { timeoutMs: 20000 }), portalFetch(RECS, { timeoutMs: 20000 })]);
-  const seats = new Map((await seatsWithRecruiters(recs.recruiters || [])).map((s) => [s.code, s]));
+  const seats = new Map(seatRows.map((s) => [s.code, s]));
   const names = new Map((recs.recruiters || []).map((r) => [r.id, r.name]));
   const out = [];
   for (const c of conns.connections || []) {
@@ -103,8 +118,6 @@ function afterWrite(params) {
   timer = setTimeout(async () => {
     timer = null;
     try {
-      if (mapped === null || Date.now() - mappedAt > 60000) { mapped = Object.keys(await loadMap()).length > 0; mappedAt = Date.now(); }
-      if (!mapped) return;
       await require('./jobPortalRecruiters').ensureQuietly(); // eslint-disable-line global-require
       const moved = (await reconcileQuietly()).filter((r) => r.result === 'moved');
       if (moved.length) console.log(`[mailboxes] ${moved.length} mailbox(es) moved to their position's new holder`);

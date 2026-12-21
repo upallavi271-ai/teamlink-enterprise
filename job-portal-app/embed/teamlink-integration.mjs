@@ -1378,6 +1378,33 @@ export function teamlinkFrontRouter({ root, express }) {
   }));
 
   /*
+   * PAST EMPLOYEES HAVE NO JOB PORTAL (founder 2026-12-21: "past employees ki job portal undakudadhu").
+   *   POST /api/integrations/teamlink/recruiters/close  { emails: [...], dryRun }  ->  { dryRun, closed: [email], already: n, missing: n }
+   * A recruiter login of someone who left is set to 'suspended' (never deleted: their imports, candidates and history stay) and their
+   * open sessions end. Only recruiter-role logins are touched; admins, candidates and everyone not listed are left alone. A person who
+   * comes back is reopened by an administrator in the portal (Recruiters -> Activate).
+   */
+  r.post('/api/integrations/teamlink/recruiters/close', wrap(async (req, res) => {
+    const emails = [...new Set((Array.isArray(req.body && req.body.emails) ? req.body.emails : []).map((e) => String(e || '').trim().toLowerCase()).filter((e) => e.includes('@')))].slice(0, 2000);
+    const dryRun = !(req.body && req.body.dryRun === false);
+    const { getPool } = await portal();
+    const own = await getPool().connect(); // app_api cannot write users (0027): the owner connection
+    try {
+      const found = (await own.query(`select id, lower(email) as email, status from users where role = 'recruiter' and lower(email) = any($1::text[])`, [emails])).rows;
+      const open = found.filter((u) => u.status === 'active');
+      if (!dryRun && open.length) {
+        await own.query('begin');
+        await own.query(`update users set status = 'suspended', updated_at = now() where id = any($1::uuid[])`, [open.map((u) => u.id)]);
+        await own.query('delete from sessions where user_id = any($1::uuid[])', [open.map((u) => u.id)]);
+        await own.query(`update portal_sessions set logout_at = now() where logout_at is null and user_id = any($1::uuid[])`, [open.map((u) => u.id)]);
+        await own.query('commit');
+        log(`recruiters: ${open.length} portal login(s) closed (people who left)`);
+      }
+      res.json({ dryRun, closed: open.map((u) => u.email), already: found.length - open.length, missing: emails.length - found.length });
+    } catch (e) { await own.query('rollback').catch(() => {}); throw e; } finally { own.release(); }
+  }));
+
+  /*
    * CANDIDATE LOGINS FOR TEAMLINK'S OWN CANDIDATES (founder 2026-11-02: "candidate nii add chesina ledhaa import chesina ledhaa ...
    * login credentials vellaliii"). A candidate typed or imported in the ATS (or brought in from Naukri / Shine there) is not in the
    * portal's database, so the portal's own invitation never reached them. TeamLink sends who they are; this finds the portal

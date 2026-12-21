@@ -161,8 +161,8 @@ function ensureAdminsQuietly(opts = {}) {
 // BDE, title Business Development Executive). A portal login of the old BDE kind on the same address (the portal never had screens for it)
 // is set aside - renamed, not deleted - and replaced (replaceBde). users = one login only (launch).
 async function bdes() {
-  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true } } } });
-  return rows.filter((u) => String(u.status || 'Active') === 'Active' && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
+  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
+  return rows.filter((u) => String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
 }
 async function ensureBdes({ apply = false, users = null } = {}) {
   const list = users || await bdes();
@@ -184,4 +184,26 @@ function ensureBdesQuietly(opts = {}) {
     .catch(() => null);
 }
 
-module.exports = { bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
+// PAST EMPLOYEES HAVE NO JOB PORTAL (founder 2026-12-21). Everyone whose TeamLink login is closed (not Active) or whose employment ended
+// (Exited / Relieved / Terminated) has their portal recruiter login suspended - never deleted; imports and history stay. Super Admin,
+// clients and candidates are never judged here (utils/leftLogin.js). apply=false only lists them.
+async function leftEmails() {
+  const rows = await prisma.user.findMany({ select: { email: true, role: true, status: true, employee: { select: { employmentStatus: true } } } });
+  return [...new Set(rows
+    .filter((u) => !['SUPER_ADMIN', 'CLIENT', 'CANDIDATE'].includes(u.role))
+    .filter((u) => String(u.status || 'Active') !== 'Active' || LEFT.includes(u.employee && u.employee.employmentStatus))
+    .map((u) => emailOf(u)).filter(Boolean))];
+}
+async function closeLeft({ apply = false } = {}) {
+  const emails = await leftEmails();
+  if (!emails.length) return { dryRun: !apply, closed: [], already: 0, missing: 0 };
+  const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
+  return portalFetch('/integrations/teamlink/recruiters/close', { method: 'POST', timeoutMs: 60000, body: { emails, dryRun: !apply } });
+}
+function closeLeftQuietly() {
+  return closeLeft({ apply: true })
+    .then((out) => { if (out && out.closed && out.closed.length) console.log(`[job-portal] ${out.closed.length} Job Portal login(s) closed (people who left)`); return out; })
+    .catch(() => null);
+}
+
+module.exports = { leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
