@@ -318,6 +318,10 @@ function quickAnswer(job, text, { justShown = false } = {}) {
   const t = String(text || '');
   if (/\b(apply|application)\b/i.test(t) || (justShown && YES_TO_CARD.test(t))) return { apply: true };
   if (/\b(details?|about (this|the) (job|post|position|role)|tell me more|more info\w*|description|jd)\b/i.test(t)) return { text: jobCardText(job) };
+  // "any negotiable in salary?" (founder 2026-12-21: the model answered it about an HR Recruiter job from the candidate's old applications): about THIS job, in our own words, no negotiability promised
+  if (/\b(negotiab\w*|negos\w*|negot\w*|bargain\w*|hike|flexible)\b/i.test(t) && (job.salary || /\b(salary|pay|package|ctc)\b/i.test(t))) {
+    return { text: `${job.salary ? `The salary for this job is ${job.salary}. ` : ''}It is decided by your skills and experience${job.salary ? ' within this range' : ''}; our recruitment team will discuss the final details with you.` };
+  }
   // "expecting 8 LPA" tells us something, "salary entha?" asks: only a question is answered here
   const asking = /\?|\b(what|whats|which|how|when|where|tell|share|give|entha|enta|ekkada|ela|emiti|kya|kitna|kitni|kahan|batao)\b/i.test(t) || t.trim().split(/\s+/).length <= 3;
   if (!asking) return null;

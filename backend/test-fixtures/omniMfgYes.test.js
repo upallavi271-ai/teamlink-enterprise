@@ -45,3 +45,16 @@ let e = F.turn('Interested', undefined, 'c1');
 assert.match(e.reply, /full name/); assert.equal(e.state.key, 'name');
 assert.equal(F.STEPS[0][0], 'name'); assert.equal(F.STEPS[1][0], 'qualification');
 console.log('omniMfgYes ok');
+
+// "any negosiable in salary" is about the chat's own job, never another one (founder 2026-12-21: answered about an HR Recruiter job)
+const T = require('../src/omniwa/tools');
+const jindal = { available: true, title: 'Sales Officer', salary: '27,000 - 38,000' };
+for (const q of ['any negosiable in salary', 'is salary negotiable?', 'hike untunda negotiation']) {
+  const a = T.quickAnswer(jindal, q);
+  assert.ok(a && a.text, q);
+  assert.match(a.text, /27,000 - 38,000/); assert.match(a.text, /skills and experience within this range/); assert.match(a.text, /recruitment team will discuss/);
+  assert.ok(!/HR Recruiter/.test(a.text));
+}
+assert.match(T.quickAnswer({ available: true, title: 'X' }, 'any negosiable in salary').text, /skills and experience; our recruitment team/);
+assert.match(T.quickAnswer(jindal, 'what is the salary?').text, /^The salary: 27,000/, 'plain salary question unchanged');
+console.log('negotiable ok');
