@@ -4,6 +4,11 @@
 import { useEffect, useState } from 'react';
 import api from '../../../api';
 import { money2, todayIso } from '../../invoices/invFormat';
+import { NEW_MODES } from '../../office/QuickExpenseModal.jsx';
+
+const STOP = new Set(['payment', 'pay', 'the', 'and', 'for', 'bill', 'details', 'of', 'to']);
+const words = (t) => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+const NONE = 'none';
 
 const EMPTY = () => ({ date: todayIso(), text: '', pending: '' });
 const monthName = (k) => { const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return /^\d{4}-\d{2}$/.test(k) ? `${M[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}` : k; };
@@ -25,6 +30,11 @@ export default function DashNotes() {
   const [showPaid, setShowPaid] = useState(false);
   const [payFor, setPayFor] = useState(''); // the entry whose paid date is being asked
   const [payDate, setPayDate] = useState(todayIso());
+  const [payMode, setPayMode] = useState('Bank Transfer');
+  const [payFile, setPayFile] = useState(null);
+  const [bills, setBills] = useState(null); // unpaid Office & Expenses bills the entry may be
+  const [billId, setBillId] = useState(NONE);
+  const [payBusy, setPayBusy] = useState(false);
 
   const load = () => api.get('/dashboard-notes').then((r) => { setNotes(r.data.notes || []); setMonths(r.data.paidByMonth || []); }).catch(
 (e) => { setNotes([]); setMsg(e.response?.status === 403 ? '' : 'The notes could not be loaded - reload the page.'); });
@@ -40,9 +50,38 @@ export default function DashNotes() {
     } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
     setBusy(false);
   }
+  async function openPay(n) {
+    setPayFor(n.id); setPayDate(todayIso()); setPayFile(null); setBills(null); setBillId(NONE); setMsg('');
+    try {
+      const r = await api.get('/office-expenses', { params: { status: 'PENDING|APPROVED', pageSize: 100, sort: 'date', dir: 'desc' } });
+      const rows = (r.data.rows || []).filter((b) => b.entryKind !== 'hand');
+      setBills(rows);
+      const w = words(n.text);
+      const hit = rows.find((b) => Math.abs(Number(b.net) - Number(n.pending)) <= 0.51 && words(`${b.vendor} ${b.description} ${b.category}`).some((x) => w.includes(x)));
+      if (hit) setBillId(hit.id);
+    } catch (err) { setBills([]); }
+  }
   async function paid(n, undo) {
     setMsg('');
-    try { await api.post(`/dashboard-notes/${n.id}/paid`, { undo, paidOn: undo ? undefined : payDate }); setPayFor(''); await load(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+    if (undo) {
+      try { await api.post(`/dashboard-notes/${n.id}/paid`, { undo: true }); await load(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+      return;
+    }
+    if (payBusy) return;
+    if (billId === NONE && payFile) { setMsg('A proof can only be kept on an Office & Expenses bill - pick the bill, or remove the file.'); return; }
+    setPayBusy(true);
+    let done = '';
+    try {
+      if (billId !== NONE) { // Office & Expenses first (proof, then Paid): if it fails nothing else changes
+        if (payFile) { const fd = new FormData(); fd.append('file', payFile); await api.post(`/office-expenses/${billId}/proof?keepStatus=1`, fd); }
+        await api.patch(`/office-expenses/${billId}/status`, { action: 'mark_paid', paymentDate: payDate, paymentMode: payMode });
+        done = ' Marked paid on Office & Expenses too.';
+      }
+      await api.post(`/dashboard-notes/${n.id}/paid`, { paidOn: payDate });
+      setPayFor(''); await load();
+      if (done) setMsg(done.trim());
+    } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+    setPayBusy(false);
   }
   async function remove(n) {
     if (!window.confirm(`Delete this entry (${dayName(n.date)}${n.text ? `: ${n.text.slice(0, 40)}` : ''})? This cannot be undone.`)) return;
@@ -72,7 +111,7 @@ export default function DashNotes() {
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{editId ? 'Save changes' : 'Add'}</button>
         {editId && <button type="button" className="btn btn-sm" onClick={() => { setEditId(''); setForm(EMPTY()); }}>Cancel</button>}
       </form>
-      {msg && <div className="error-text" style={{ margin: '0 0 8px' }}>{msg}</div>}
+      {msg && <div className={msg.startsWith('Marked paid') ? 'small-muted' : 'error-text'} style={{ margin: '0 0 8px' }}>{msg}</div>}
       {notes && pendingList.length === 0 && <div className="small-muted">Nothing pending.</div>}
       {pendingList.length > 0 && (
         <div className="tbl-wrap" style={{ maxHeight: 380, overflow: 'auto' }}>
@@ -87,14 +126,28 @@ export default function DashNotes() {
                   <td className="small-muted">{n.by || '—'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {payFor === n.id ? (
-                      <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <input type="date" value={payDate} max={todayIso()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" />
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => paid(n, false)}>Save</button>
-                        <button type="button" className="btn btn-sm" onClick={() => setPayFor('')}>Cancel</button>
-                      </span>
+                      <div style={{ display: 'grid', gap: 6, minWidth: 260, whiteSpace: 'normal' }} data-testid="acd-pay-form">
+                        <label className="small-muted">Date paid <input type="date" value={payDate} max={todayIso()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" /></label>
+                        <label className="small-muted">Paid by <select value={payMode} onChange={(e) => setPayMode(e.target.value)}>{NEW_MODES.map((m) => <option key={m}>{m}</option>)}</select></label>
+                        <label className="small-muted">Office & Expenses bill
+                          <select value={billId} onChange={(e) => setBillId(e.target.value)} aria-label="Office & Expenses bill" disabled={bills === null}>
+                            <option value={NONE}>{bills === null ? 'Loading…' : 'Not in Office & Expenses (mark here only)'}</option>
+                            {(bills || []).map((b) => <option key={b.id} value={b.id}>{b.expenseCode} · {b.vendor || b.category} · {money2(b.net)}</option>)}
+                          </select>
+                        </label>
+                        <label className="small-muted">Proof (PDF / JPG / PNG, up to 5 MB)
+                          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled={billId === NONE}
+                            onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 5 * 1024 * 1024) { setMsg(`${f.name} is larger than 5 MB.`); e.target.value = ''; setPayFile(null); } else setPayFile(f || null); }} />
+                        </label>
+                        {billId !== NONE && !payFile && <span className="small-muted">No proof chosen - the bill will show "proof missing" until one is added.</span>}
+                        <span style={{ display: 'inline-flex', gap: 6 }}>
+                          <button type="button" className="btn btn-sm btn-primary" disabled={payBusy} onClick={() => paid(n, false)}>{payBusy ? 'Saving…' : 'Save'}</button>
+                          <button type="button" className="btn btn-sm" disabled={payBusy} onClick={() => setPayFor('')}>Cancel</button>
+                        </span>
+                      </div>
                     ) : (
                       <>
-                        <button type="button" className="btn btn-sm btn-primary" title="Paid - pick the day it was paid" onClick={() => { setPayFor(n.id); setPayDate(todayIso()); }}>Paid</button>{' '}
+                        <button type="button" className="btn btn-sm btn-primary" title="Paid - pick the day it was paid" onClick={() => openPay(n)}>Paid</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => edit(n)}>Edit</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => remove(n)}>Delete</button>
                       </>
