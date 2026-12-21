@@ -1119,11 +1119,20 @@ async function whatsappSend(row, to, text, purpose = 'Interview and joining remi
       return { ok: false, needsTemplate: true, error: 'WhatsApp will not deliver this: the candidate has not written to us in the last 24 hours, and no approved WhatsApp template is set for general messages (Administration > Integrations > WhatsApp > Template name - bulk / general).' };
     }
   }
-  return require('./messaging').send('WhatsApp', { // eslint-disable-line global-require
-    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: utility.language || 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined, ...(skipCreditGuard ? { skipCreditGuard: true } : {}),
-    meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: useUtility ? utility.name : row.templateKey, module: 'ATS', ...(row.idemKey ? { idempotencyKey: row.idemKey } : {}) },
+  const go = (viaUtility, idem) => require('./messaging').send('WhatsApp', { // eslint-disable-line global-require
+    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : viaUtility ? { vars: utility.vars, template: { name: utility.name, language: utility.language || 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined, ...(skipCreditGuard ? { skipCreditGuard: true } : {}),
+    meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: viaUtility ? utility.name : row.templateKey, module: 'ATS', ...(idem ? { idempotencyKey: idem } : {}) },
   });
+  const res = await go(useUtility, row.idemKey);
+  // A UTILITY template that Meta does not take (not approved in this account, other language, other blanks: its 1320xx answers) must never leave the person
+  // with nothing where the old way would have reached them: a utility spec marked fallback goes the old way, once (the selection message, 2026-12-21).
+  if (useUtility && utility.fallback && res && !res.ok && !res.optout && TEMPLATE_REFUSED(res)) return go(false, row.idemKey ? `${row.idemKey}:general` : undefined);
+  return res;
 }
+// Meta refused the TEMPLATE itself (not the person, not a hiccup): 132000 blanks, 132001 no such template / language, 132005 / 132007 / 132012 text or format,
+// 132015 paused, 132016 disabled; or TeamLink's own check that it is not approved in this number's account (whatsappCloud.js templateAccountCheck)
+const TEMPLATE_REFUSED = (res) => [132000, 132001, 132005, 132007, 132012, 132015, 132016].includes(Number(res && res.code))
+  || ['TEMPLATE_OTHER_ACCOUNT', 'TEMPLATE_PARAMS'].includes(res && res.code);
 async function deliver(row, app, settings, tpls) {
   const cand = app.candidate || {};
   const info = await infoOf(app.id, row.kind);
