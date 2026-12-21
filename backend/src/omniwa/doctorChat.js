@@ -349,6 +349,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
 
   // ---- the flow ----
+  // a greeting in the middle of the chat is not an answer: greet back and ask the pending question once, in its own words (founder 2026-12-21: 'hi' got the same 'just to confirm' every time)
+  if (s.step && !['closed', 'done', 'later', 'permission_wait'].includes(s.step) && /^\s*(hi+|hello+|hey+|hai|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\p{L}\s.!,]*$/iu.test(t) && !/\?/.test(t) && t.split(/\s+/).length <= 6 && !YES.test(t) && !NO.test(t)) {
+    say(ID('Hello Doctor!', 'Hello Doctor!'));
+    resume(s, say, v);
+    return finish();
+  }
   const yes = YES.test(t) || /\b(yes|sure|please|go ahead|interested)\b/i.test(t) && !NO.test(t) && t.length < 60;
   const no = NO.test(t) && !yes;
   const ambig = AMBIG.test(t);
