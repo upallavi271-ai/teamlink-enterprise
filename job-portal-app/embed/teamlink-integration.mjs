@@ -796,7 +796,7 @@ export function teamlinkFrontRouter({ root, express }) {
               count(*) filter (where x.user_id is null and candidate_is_imported(x.id))::int as imported,
               count(*) filter (where x.created_at >= now() - interval '7 days' or u.created_at >= now() - interval '7 days')::int as new7,
               count(*) filter (where u.created_at >= now() - interval '7 days')::int as new7_registered,
-              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and candidate_is_imported(x.id))::int as new7_imported,
+              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and x.source_details is distinct from 'TeamLink ATS' and candidate_is_imported(x.id))::int as new7_imported,
               count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and x.source_details = 'TeamLink ATS')::int as new7_ats
          from candidates x left join users u on u.id = x.user_id`)).rows[0]);
     const out = {
