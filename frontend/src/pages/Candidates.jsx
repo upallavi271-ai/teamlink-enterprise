@@ -1028,7 +1028,7 @@ export default function Candidates() {
     if (!c.latestApplicationId) return;
     if (a.kind === 'return') { setReturnFor(c); return; }
     if (a.kind === 'schedule') { setBookFor(bookPreset(c)); return; }
-    if (a.kind === 'ivedit') { setIvEditFor({ id: c.latestApplicationId, name: c.name }); return; } // reschedule / edit interview (2026-12-02)
+    if (a.kind === 'ivedit') { setIvEditFor({ id: c.latestApplicationId, name: c.name, dateOnly: !!a.dateOnly }); return; } // reschedule / edit interview (2026-12-02)
     // e2e gaps 2 / 10: the offer is prepared on the profile; Offers screen link.
     // internal hiring: the offer, its answer and the joining open in place on the row (components/interviews/WalkinResult.jsx), not on another page
     if (c.internal && walkinRouted(a) && openWalkinStep(c)) return;
@@ -1748,7 +1748,7 @@ export default function Candidates() {
         />
       )}
       {salaryFor && <AddSalaryDialog candidateId={salaryFor.candidateId} name={salaryFor.name} onClose={() => setSalaryFor(null)} onSaved={reload} />}
-      {ivEditFor && <InterviewEditModal applicationId={ivEditFor.id} name={ivEditFor.name} onClose={() => setIvEditFor(null)} onSaved={(msg) => { setIvEditFor(null); setRowFlash({ ok: true, text: msg }); reload(); }} />}
+      {ivEditFor && <InterviewEditModal applicationId={ivEditFor.id} name={ivEditFor.name} dateOnly={!!ivEditFor.dateOnly} onClose={() => setIvEditFor(null)} onSaved={(msg) => { setIvEditFor(null); setRowFlash({ ok: true, text: msg }); reload(); }} />}
       {bookFor && (
         <ScheduleInterview
           preset={bookFor}

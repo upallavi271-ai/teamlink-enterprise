@@ -448,6 +448,9 @@ export default function InterviewCalendar() {
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const atsRole = (user && ((user.scopeRoles && user.scopeRoles.ats && user.scopeRoles.ats !== 'NONE' && user.scopeRoles.ats) || productRole(user, 'ats'))) || '';
   const isRecruiter = atsRole === 'RECRUITER';
+  // owner 2026-12-21 ("recruiters ki kuda reschedule option evvu"): a Recruiter moves the day and time of their own candidate's interview; booking,
+  // editing the details, cancelling and the "Tell them" window stay with the BDE (canAct)
+  const canMove = canAct || isRecruiter;
   // "My Interviews" — a recruiter's default; anyone else starts on their scope.
   const qsMine = searchParams.get('mine');
   const [mine, setMine] = useState(qsMine === '1' ? true : qsMine === '0' ? false : isRecruiter);
@@ -1079,7 +1082,7 @@ export default function InterviewCalendar() {
         <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
       </td>
       <td style={{ whiteSpace: 'nowrap' }}>
-        {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} />}
+        {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} canMove={canMove} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} />}
       </td>
     </tr>
   );
@@ -1276,7 +1279,7 @@ export default function InterviewCalendar() {
                       {r.interviewAt ? <><b>{fmtTime(r.interviewAt)}</b><div className="ivv3-sub2">{fmtDate(r.interviewAt)}</div></> : 'No time yet'}
                       {r.rescheduleCount > 0 && <div className="ivv3-sub2" title="Times rescheduled">{`Moved ${r.rescheduleCount}×`}</div>}
                     </td>
-                    <td>{canRun ? <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} canFeedback={canFeedback} canBook={canAct} onStarted={load} canCorrect={!!data.canCorrect} /> : <span className="small-muted">—</span>}</td>
+                    <td>{canRun ? <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} canFeedback={canFeedback} canBook={canAct} canMove={canMove} onStarted={load} canCorrect={!!data.canCorrect} /> : <span className="small-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1363,7 +1366,7 @@ export default function InterviewCalendar() {
           onClear={() => setSelId(null)}
           onOpenCandidate={showCand}
           onFull={(r) => setDialog({ kind: 'detail', row: r })}
-          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} /></div> : null}
+          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} canMove={canMove} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} /></div> : null}
         />
       </div>
 
@@ -1627,7 +1630,7 @@ export default function InterviewCalendar() {
       </section>
 
       {dialog?.kind === 'correct' && <CorrectForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
-      {dialog?.kind === 'reschedule' && <RescheduleForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
+      {dialog?.kind === 'reschedule' && <RescheduleForm dialog={dialog} setDialog={setDialog} act={act} error={error} canTell={canAct} />}
       {dialog?.kind === 'edit' && <EditInterviewForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'cancel' && <CancelForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'feedback' && (
@@ -1645,7 +1648,7 @@ export default function InterviewCalendar() {
             body.rescheduleAt ? 'Saved. Did not attend. New time booked, everyone told.' : 'Saved. Did not attend. Book a new time when ready.',
           ).then((ok) => {
             // a new time was booked in the same step: tell them (Call · WhatsApp · SMS · Mail)
-            if (ok && body.rescheduleAt) setDialog({ kind: 'tell', row: dialog.row, tellKind: 'rescheduled', saved: `Saved. ${dialog.row.candidate.name} did not attend. New time booked.` });
+            if (ok && body.rescheduleAt && canAct) setDialog({ kind: 'tell', row: dialog.row, tellKind: 'rescheduled', saved: `Saved. ${dialog.row.candidate.name} did not attend. New time booked.` });
             return ok;
           })}
         />
@@ -1810,7 +1813,7 @@ function Actions({ canCorrect = false, ...props }) {
 }
 
 function RowActions({
-  row, advance, setDialog, onNextRound = null, canFeedback = true, canBook = true, onStarted = null, onSend = null, onDone = null,
+  row, advance, setDialog, onNextRound = null, canFeedback = true, canBook = true, canMove = canBook, onStarted = null, onSend = null, onDone = null,
 }) {
   const st = row.status;
   // a rescheduled interview: Interview done (then the feedback) / Interview not done (book again if wanted) - founder 2026-12-09
@@ -1839,7 +1842,7 @@ function RowActions({
         {/* the slot has passed: mark it done in one click (2026-12-01), the feedback can follow */}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}</>}
-        {canBook && <button className={'btn btn-sm' + (canFeedback ? '' : ' btn-primary')} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>}
+        {canMove && <button className={'btn btn-sm' + (canFeedback ? '' : ' btn-primary')} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>}
         {canBook && <button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>}
         {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
       </>
@@ -1850,7 +1853,8 @@ function RowActions({
     return (
       <>
         {movedBtns}
-        {canBook && <><button className={`btn btn-sm${movedBtns ? '' : ' btn-primary'}`} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
+        {canMove && <><button className={`btn btn-sm${movedBtns ? '' : ' btn-primary'}`} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}</>}
+        {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
         {st === 'RESCHEDULED' && <><button className={'btn btn-sm' + (canBook ? '' : ' btn-primary')} onClick={() => advance(row, 'CONFIRMED')}>Confirm</button>{' '}</>}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>
@@ -1887,7 +1891,8 @@ function RowActions({
       {doneNow && <><button className="btn btn-sm btn-primary" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
       {doneNow && <><button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}</>}
       {next && next !== 'STARTED' && <><button className={'btn btn-sm' + (doneNow ? '' : ' btn-primary')} onClick={() => advance(row, next)}>{nextLabel}</button>{' '}</>}
-      {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
+      {canMove && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}</>}
+      {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
       <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
       {canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'cancel', row })}>Cancel interview</button>}
       {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
@@ -1973,7 +1978,7 @@ function EditInterviewForm({ dialog, setDialog, act, error }) {
   );
 }
 
-function RescheduleForm({ dialog, setDialog, act, error }) {
+function RescheduleForm({ dialog, setDialog, act, error, canTell = true }) {
   const { row } = dialog;
   const [when, setWhen] = useState('');
   const [reason, setReason] = useState('');
@@ -1993,7 +1998,7 @@ function RescheduleForm({ dialog, setDialog, act, error }) {
           e.preventDefault();
           if (busy || (night && !nightOk)) return; // one save per click; a night time is confirmed first (2026-12-02)
           setBusy(true);
-          await act(() => api.post(`/ats/interviews/${row.id}/reschedule`, { interviewAt: `${when}:00+05:30`, reason, viaPopup: true }), `Saved. Moved to ${fmtDate(when)} ${fmtTime(when)}.`, () => setDialog({ kind: 'tell', row, tellKind: 'rescheduled', saved: `Saved. ${row.candidate.name} · moved to ${fmtDate(when)} ${fmtTime(when)}` }));
+          await act(() => api.post(`/ats/interviews/${row.id}/reschedule`, { interviewAt: `${when}:00+05:30`, reason, viaPopup: true }), `Saved. Moved to ${fmtDate(when)} ${fmtTime(when)}.${canTell ? '' : ' Everyone on the interview is told.'}`, canTell ? () => setDialog({ kind: 'tell', row, tellKind: 'rescheduled', saved: `Saved. ${row.candidate.name} · moved to ${fmtDate(when)} ${fmtTime(when)}` }) : null);
           setBusy(false);
         }}
       >

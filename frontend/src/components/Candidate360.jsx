@@ -184,7 +184,9 @@ export function nextActionsFor(user, stage, app = null) {
     if (is('bde', 'tl') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' });
   } else if (stage === 'INTERVIEW_SCHEDULED') {
     // RESCHEDULE / EDIT FROM THE ROW AND THE PROFILE (founder 2026-12-02: "reschedule button??"): the Interview Calendar's Edit window, here
+    // a Recruiter (owner 2026-12-21: "recruiters ki kuda reschedule option evvu") moves the day and time of their own candidate; the rest stays with the BDE
     if (is('bde', 'tl', 'recruiter', 'hr') && (maySchedule(user) || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) out.push({ id: 'reschedule', label: 'Reschedule / edit interview', kind: 'ivedit' });
+    else if (is('recruiter')) out.push({ id: 'reschedule', label: 'Reschedule interview', kind: 'ivedit', dateOnly: true });
   } else if (stage === 'SELECTED') {
     // e2e gap 2: the offer is made here (TL approves, then it is sent) —
     // "Move step" no longer jumps to Offer.
@@ -891,7 +893,7 @@ export function CandidateActions({
           onDone={async (text) => { setOfferOpen(false); if (onFlash) onFlash(text); if (onChanged) await onChanged(); }}
         />
       )}
-      {ivEdit && app && <InterviewEditModal applicationId={app.id} name={c.name} onClose={() => setIvEdit(false)} onSaved={(msg) => { setIvEdit(false); if (onFlash) onFlash(msg); if (onChanged) onChanged(); }} />}
+      {ivEdit && app && <InterviewEditModal applicationId={app.id} name={c.name} dateOnly={!(maySchedule(user) || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'))} onClose={() => setIvEdit(false)} onSaved={(msg) => { setIvEdit(false); if (onFlash) onFlash(msg); if (onChanged) onChanged(); }} />}
       {schedule && app && (
         // a real booking, as on the calendar (2026-12-01): it shows on the Interview Calendar with its slot and interviewer
         <ScheduleInterview

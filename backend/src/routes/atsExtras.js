@@ -542,23 +542,34 @@ router.get('/calendar/ai', async (req, res) => {
 //             Schedule Interview / edit
 //   feedback  (record the internal feedback)  Interview Feedback / create
 //   either    (did not attend: asked from the feedback form)  either one
+//   reschedule (a new day and time only)  Schedule Interview / edit, OR a Recruiter (owner 2026-12-21: "recruiters ki kuda reschedule
+//             option evvu" - the interview date had passed and the recruiter could not fix a new day). Booking, cancelling, the panel, the
+//             meeting link, the type and the place stay with the BDE (Schedule Interview / edit); a Recruiter's reach is the calendar
+//             scope, so only their own candidates.
+const isRecruiterLogin = (user) => require('../utils/permissions').stageRoleOf(user) === 'RECRUITER'; // eslint-disable-line global-require
+const canMoveInterview = async (user) => (await can(user, 'ats', 'interviews', 'Schedule Interview', 'edit')) || isRecruiterLogin(user);
+// the interview is already done: its time is not "moved" any more (the BDE records the time it was held)
+const RESCHEDULE_DONE = 'This interview is already done, so its date cannot be moved. The client manager (BDE) can book the next round.';
 const SCHEDULE_BY_BDE = 'Interviews are booked, moved and cancelled by the client manager (BDE). Press "Ask the client manager to book" on the candidate and they will do it.';
 async function loadInterview(req, res, need = 'schedule') {
   const asks = {
     schedule: [['Schedule Interview', 'edit']],
     feedback: [['Interview Feedback', 'create']],
     either: [['Schedule Interview', 'edit'], ['Interview Feedback', 'create']],
+    reschedule: [['Schedule Interview', 'edit']],
   }[need];
   let allowed = false;
   for (const [feature, action] of asks) {
     // eslint-disable-next-line no-await-in-loop
     if (await can(req.user, 'ats', 'interviews', feature, action)) { allowed = true; break; }
   }
+  if (!allowed && need === 'reschedule' && isRecruiterLogin(req.user)) allowed = true;
   if (!allowed) {
     // BOOKING IS THE BDE'S (user, 2026-10-12): say it in plain words, and point to the way forward.
+    const bdeOnly = need === 'schedule' || need === 'reschedule';
     res.status(403).json({
-      error: need === 'schedule' ? SCHEDULE_BY_BDE : "This action isn't included in your role's permissions",
-      ...(need === 'schedule' ? { code: 'BDE_BOOKS' } : {}),
+      error: bdeOnly ? SCHEDULE_BY_BDE : "This action isn't included in your role's permissions",
+      ...(bdeOnly ? { code: 'BDE_BOOKS' } : {}),
     });
     return null;
   }
@@ -887,8 +898,8 @@ router.post('/interviews/:id/no-show', async (req, res) => {
   }
   let when = null;
   if (req.body.rescheduleAt) {
-    // A NEW TIME is a booking: the BDE's (the plain "did not attend" stays with the feedback holders).
-    if (!(await can(req.user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) {
+    // A NEW TIME is a booking: the BDE's, and the recruiter's own candidate (owner 2026-12-21; the plain "did not attend" stays with the feedback holders).
+    if (!(await canMoveInterview(req.user))) {
       return res.status(403).json({ error: SCHEDULE_BY_BDE, code: 'BDE_BOOKS' });
     }
     when = new Date(req.body.rescheduleAt);
@@ -924,9 +935,18 @@ router.post('/interviews/:id/no-show', async (req, res) => {
 // an interview already held: a time given now is the time it was held, and nobody is sent a new invite for it
 const DONE_NO_TIME = ['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED'];
 router.put('/interviews/:id/details', async (req, res) => {
-  const app = await loadInterview(req, res);
+  const app = await loadInterview(req, res, 'reschedule');
   if (!app) return;
   const b = req.body || {};
+  // A RECRUITER (owner 2026-12-21) moves the date and time only: the type, mode, interviewer, place, link and round stay with the BDE
+  // (a Recruiter's own window sends just the date, the time and the reason), and a finished interview is not moved.
+  if (!(await can(req.user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) {
+    if (['interviewType', 'interviewMode', 'interviewer', 'interviewLocation', 'interviewMeetingLink', 'interviewRound'].some((k) => b[k] !== undefined && b[k] !== '')) {
+      return res.status(403).json({ error: 'The type, mode, interviewer, place, link and round are changed by the client manager (BDE). You can move the date and time.', code: 'BDE_BOOKS' });
+    }
+    if (!(b.date && b.time)) return res.status(400).json({ error: 'Pick the new date and time.' });
+    if (DONE_NO_TIME.includes(app.interviewStatus)) return res.status(409).json({ error: RESCHEDULE_DONE });
+  }
   const data = {};
   const changes = [];
   const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
@@ -1002,7 +1022,7 @@ router.put('/interviews/:id/details', async (req, res) => {
 
 // Every reschedule is appended to the history — the old slot is never lost.
 router.post('/interviews/:id/reschedule', async (req, res) => {
-  const app = await loadInterview(req, res);
+  const app = await loadInterview(req, res, 'reschedule');
   if (!app) return;
   const { interviewAt } = req.body;
   const reason = (req.body.reason || '').trim();
@@ -1010,6 +1030,11 @@ router.post('/interviews/:id/reschedule', async (req, res) => {
   if (!reason) return res.status(400).json({ error: 'A reason is required' });
   const when = new Date(interviewAt);
   if (Number.isNaN(when.getTime())) return res.status(400).json({ error: 'That date is not valid' });
+  // A RECRUITER (owner 2026-12-21) moves an interview that is still open to a time that has not passed; a finished one is the BDE's
+  if (!(await can(req.user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) {
+    if (DONE_NO_TIME.includes(app.interviewStatus)) return res.status(409).json({ error: RESCHEDULE_DONE });
+    if (when.getTime() < Date.now() - 5 * 60000) return res.status(400).json({ error: 'That time has already passed - pick a later time.' });
+  }
   // THE SAME MOVE TWICE IS NOT A NEW RESCHEDULE (2026-12-02: one Reschedule was saved 6 times in 4 seconds - "moved 6x")
   if (app.interviewAt && Math.abs(new Date(app.interviewAt).getTime() - when.getTime()) < 60000) return res.status(409).json({ error: 'The interview is already at that time.', code: 'SAME_TIME' });
 

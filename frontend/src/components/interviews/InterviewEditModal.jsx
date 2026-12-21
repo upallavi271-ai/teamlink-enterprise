@@ -3,7 +3,9 @@
 // Rescheduled / Interview fixed). The same window as the Interview Calendar's Edit: date and time, type, mode, interviewer, round,
 // place, meeting link (PUT /ats/interviews/:id/details). A new day / time counts as a reschedule; a night time (9 PM - 7 AM) is
 // confirmed first; the button saves once.
-//   <InterviewEditModal applicationId name onClose onSaved(message) />
+//   <InterviewEditModal applicationId name onClose onSaved(message) dateOnly />
+// dateOnly (owner 2026-12-21, "recruiters ki kuda reschedule option evvu"): a Recruiter moves the date and time only - the window shows just those
+// two and the reason, and sends nothing else (the type, mode, interviewer, place, link and round stay with the BDE).
 // ---------------------------------------------------------------------------
 import { useEffect, useState } from 'react';
 import api from '../../api';
@@ -16,7 +18,7 @@ const h12Of = (hm) => { if (!/^\d{2}:\d{2}$/.test(hm || '')) return ''; const h 
 const dayOf = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '');
 
-export default function InterviewEditModal({ applicationId, name, onClose, onSaved }) {
+export default function InterviewEditModal({ applicationId, name, onClose, onSaved, dateOnly = false }) {
   const [row, setRow] = useState(null);
   const [v, setV] = useState(null);
   const [err, setErr] = useState('');
@@ -37,7 +39,7 @@ export default function InterviewEditModal({ applicationId, name, onClose, onSav
     e.preventDefault();
     if (busy || (night && !nightOk)) return;
     setBusy(true); setErr('');
-    const body = { ...v, nightOk };
+    const body = dateOnly ? { date: v.date, time: v.time, reason: v.reason, nightOk } : { ...v, nightOk };
     if (!moved) { delete body.date; delete body.time; }
     try {
       const r = await api.put(`/ats/interviews/${applicationId}/details`, body);
@@ -48,7 +50,7 @@ export default function InterviewEditModal({ applicationId, name, onClose, onSav
     }
   };
   return (
-    <Modal title={`Reschedule / edit interview${name ? ` — ${name}` : ''}`} onClose={onClose}>
+    <Modal title={`${dateOnly ? 'Reschedule interview' : 'Reschedule / edit interview'}${name ? ` — ${name}` : ''}`} onClose={onClose}>
       {err && <div className="error-text" style={{ marginBottom: 10 }}>{err}</div>}
       {!v && !err && <div className="small-muted">Loading the interview…</div>}
       {v && (
@@ -57,18 +59,20 @@ export default function InterviewEditModal({ applicationId, name, onClose, onSav
           <div className="grid-2">
             <label className="field"><span>Date</span><input id="ivm-date" type="date" required value={v.date} onChange={set('date')} /></label>
             <label className="field"><span>{`Time${v.time ? ` (${h12Of(v.time)})` : ''}`}</span><input id="ivm-time" type="time" required value={v.time} onChange={set('time')} /></label>
+            {!dateOnly && <>
             <label className="field"><span>Interview type</span><select id="ivm-type" value={v.interviewType} onChange={set('interviewType')}>{['Client Interview', 'Recruiter Interview', 'TL Interview'].map((t) => <option key={t}>{t}</option>)}</select></label>
             <label className="field"><span>Mode</span><select id="ivm-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t}>{t}</option>)}</select></label>
             <label className="field"><span>Interviewer</span><input id="ivm-who" value={v.interviewer} onChange={set('interviewer')} placeholder="Who takes the interview" /></label>
             <label className="field"><span>Round</span><input id="ivm-round" type="number" min="1" max="10" value={v.interviewRound} onChange={set('interviewRound')} /></label>
             <label className="field"><span>Location</span><input id="ivm-loc" value={v.interviewLocation} onChange={set('interviewLocation')} placeholder="Address (in person)" /></label>
             <label className="field"><span>Meeting link</span><input id="ivm-link" value={v.interviewMeetingLink} onChange={set('interviewMeetingLink')} placeholder="https://… (online)" /></label>
+            </>}
           </div>
           <label className="field"><span>{moved ? 'Reason for the new time' : 'Note (optional)'}</span><input id="ivm-reason" required={moved} value={v.reason} onChange={set('reason')} placeholder={moved ? 'Why is it moving?' : 'What changed and why'} /></label>
           {night && <label className="small-muted" style={{ display: 'block', color: 'var(--danger, #b91c1c)', margin: '6px 0' }}><input type="checkbox" checked={nightOk} onChange={(e) => setNightOk(e.target.checked)} /> {`${h12Of(v.time)} is at night - tick if that is right, or change AM / PM`}</label>}
           <div className="small-muted" style={{ margin: '6px 0 10px' }}>A new date or time counts as a reschedule: everyone is told and the calendar invite is sent again.</div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-primary" type="submit" disabled={busy || (night && !nightOk)}>{busy ? 'Saving…' : 'Save changes'}</button>
+            <button className="btn btn-primary" type="submit" disabled={busy || (night && !nightOk) || (dateOnly && !moved)}>{busy ? 'Saving…' : 'Save changes'}</button>
             <button className="btn" type="button" onClick={onClose}>Cancel</button>
           </div>
         </form>
