@@ -51,7 +51,12 @@ const saysWillCome = (t) => !/\?\s*$/.test(t) && /\bi\s*('|’)?\s*(will|ll|shal
 const aboutThemselves = (t) => !/\?\s*$/.test(t) && /^\s*(my (name|qualification|experience|current)|i am (a |an )?\w+ (graduate|fresher)|i have (done|completed|\d))/i.test(t);
 
 const isGreeting = (t) => /^\s*(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))(\s+(sir|madam|mam|team))?\s*[.!]*\s*$/i.test(t);
-const isThanks = (t) => /^\s*(ok(ay)?[ ,]*)?(thanks?( you)?|thank u|tq|ok(ay)?|sure|fine|bye)(\s+(sir|madam|mam))?\s*[.!]*\s*$/i.test(t);
+// "Sure thank you", "Ok thanks sir", "thank you so much" (founder 2026-12-21: it answered the same "I will confirm with HR" to a thank you): a short message of only such words is a thank you
+const THANK_WORDS = /^(ok|okay|k|sure|fine|thanks?|thank|you|u|so|much|very|tq|tqs|bye|noted|great|good|nice|welcome|sir|madam|mam|ma'am|team|hr|alright|right|got|it|will|do|thankyou|thanku|thx|ty|dhanyavadalu|thanks+|sare|ok+)$/i;
+const isThanks = (t) => {
+  const w = String(t || '').toLowerCase().replace(/[^\p{L}\s']/gu, ' ').split(/\s+/).filter(Boolean);
+  return w.length > 0 && w.length <= 6 && !/\?/.test(t) && w.every((x) => THANK_WORDS.test(x)) && w.some((x) => /^(thanks?|thank|tq|tqs|thankyou|thanku|thx|ty|ok|okay|k|sure|fine|bye|noted|great|good|nice|alright|sare|dhanyavadalu|ok+)$/i.test(x));
+};
 const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bday after\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
 
 // up to three of the document's questions that this message asks (a candidate often asks two at once)
@@ -74,11 +79,17 @@ async function pick(model, input) {
   return FAQ[Number(out && out.n) - 1] || null;
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, model = null } = {}) {
+async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null } = {}) {
+  let cur = state || {}; // the newest state, so a late save never writes an older one over it
+  const save = async (x) => { cur = x; return save0(x); };
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const trusted = [];
   const done = (text) => {
+    // the same "I will confirm with HR" is not sent twice running (founder 2026-12-21): the second time it is one short line
+    if (text === UNKNOWN && cur.lastAnswer === UNKNOWN) text = `Noted. Our HR team will get back to you; you can also call HR on ${HR_PHONE}.`;
+    if (text === UNKNOWN) Promise.resolve(save({ ...cur, lastAnswer: UNKNOWN })).catch(() => {});
+    else if (cur.lastAnswer) Promise.resolve(save({ ...cur, lastAnswer: null })).catch(() => {});
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
   };
