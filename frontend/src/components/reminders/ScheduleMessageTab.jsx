@@ -9,7 +9,7 @@ import AdvancedScheduler, {
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
 import MessageSide, { DeliveryTiles, fillWords, fillTemplate, T_KEYS, isDelivered, DltBlanks, dltBlanks, dltLeft } from './MessageSide.jsx';
-import SmsOwnRequest from './SmsOwnRequest.jsx';
+import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL } from './SmsOwnRequest.jsx';
 import './reminders.css';
 import './compose.css';
 
@@ -209,6 +209,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const formRef = useRef(null);
   const previewRef = useRef(null);
   const [tplKey, setTplKey] = useState(''); // the ready message picked in Template (2026-12-08)
+  const [ownSms, setOwnSms] = useState(false); // an SMS: "Write my own (needs DLT approval)" picked in Template (2026-12-21)
   const [folded, setFolded] = useState({}); // the Compose steps folded shut by the person
   const [flash, setFlash] = useState(false);
   const [drafts, setDrafts] = useState([]); // this login's saved drafts for this candidate
@@ -253,7 +254,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const sendAtIso = fromIst(date, time);
 
   const resetForm = () => {
-    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); choose('tomorrow');
+    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); setOwnSms(false); choose('tomorrow');
     setOthers([]); setFind(''); setFound([]); setDraftId(null); idem.current = newKey();
   };
   // the window of the company (07:00-20:00) as the default of a new recurring schedule
@@ -293,7 +294,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     const cur = d.templates.find((t) => t.key === tplKey);
     const fits = !!cur && (cur.channel ? cur.channel === ch : ch !== 'SMS');
     if (!fits) { setTplKey(''); if (ch === 'SMS' || (cur && cur.locked)) setBody(''); }
-    setChannel(ch); setErr('');
+    setOwnSms(false); setChannel(ch); setErr('');
   };
   // edits and "Send again" open Compose with the form filled
   const toForm = () => { setView('compose'); setFolded({}); setTimeout(() => { try { formRef.current && formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }, 0); };
@@ -594,17 +595,18 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
               </div>
             </Section>
 
-            <Section n={3} title="Template" summary={tpl ? tpl.label : channel === 'SMS' ? 'Pick an approved SMS template' : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
+            <Section n={3} title="Template" summary={tpl ? tpl.label : channel === 'SMS' ? (ownSms ? 'My own words (needs DLT approval)' : 'Pick an approved SMS template') : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
               <label className="csx-f">
-                <select aria-label="Template" value={tpl ? tplKey : ''} onChange={(e) => pickTemplate(e.target.value)}>
+                <select aria-label="Template" value={channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? tplKey : '')} onChange={(e) => { if (e.target.value === OWN_SMS) { setOwnSms(true); setTplKey(''); setBody(''); setErr(''); } else { setOwnSms(false); pickTemplate(e.target.value); } }}>
                   <option value="">{channel === 'SMS' ? 'Pick an approved SMS template' : 'Write my own message'}</option>
+                  {channel === 'SMS' && <option value={OWN_SMS}>{OWN_SMS_LABEL}</option>}
                   {approvedHere.length > 0 && <optgroup label={channel === 'SMS' ? 'Approved SMS templates (DLT)' : 'Approved templates (Administration > Message templates)'}>{approvedHere.map(tplOpt)}</optgroup>}
                   {readyHere.length > 0 && <optgroup label="Ready wordings">{readyHere.map(tplOpt)}</optgroup>}
                 </select>
                 <small className={channel === 'WhatsApp' && isMt && !tpl.waApproved ? 'csx-warn' : ''}>{tplNote}</small>
               </label>
               {channel === 'SMS' && !approvedHere.length && <div className="rem-warn" data-testid="sm-no-sms-tpl">No approved SMS template with a DLT id yet. Add one in Administration &gt; Message templates; until then SMS cannot be scheduled.</div>}
-              {channel === 'SMS' && <SmsOwnRequest />}
+              {channel === 'SMS' && ownSms && <SmsOwnRequest />}
             </Section>
 
             <Section n={4} title="Message" summary={body.trim() ? `${cut(body, 50)} (${body.length})` : 'Not written yet'} open={isOpen('msg')} onToggle={() => toggle('msg')} testid="sm-sec-message">

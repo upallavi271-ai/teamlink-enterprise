@@ -8,7 +8,7 @@ import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import '../../components/reminders/compose.css';
 import PhonePreview from '../../components/reminders/PhonePreview.jsx';
-import SmsOwnRequest from '../../components/reminders/SmsOwnRequest.jsx';
+import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL } from '../../components/reminders/SmsOwnRequest.jsx';
 import { fillTemplate, DltBlanks, dltLeft } from '../../components/reminders/MessageSide.jsx';
 import './CreateSchedule.css';
 
@@ -46,6 +46,7 @@ export default function CreateSchedule() {
     windowStart: '07:00', windowEnd: '20:00',
   });
   const set = (p) => setF((x) => ({ ...x, ...p }));
+  const [ownSms, setOwnSms] = useState(false); // an SMS: "Write my own (needs DLT approval)" picked in Template (2026-12-21)
   const [draftId, setDraftId] = useState(sp.get('draft') || '');
   const [who, setWho] = useState(null); // { eligible, excluded, total, over }
   const [whoBusy, setWhoBusy] = useState(false);
@@ -180,6 +181,7 @@ export default function CreateSchedule() {
   // a way change: a template of another way does not fit; an SMS starts empty (only a DLT-approved template can go)
   const pickChannel = (ch) => {
     if (ch === f.channel) return;
+    setOwnSms(false);
     if (tpl && fits(tpl, ch)) set({ channel: ch });
     else set({ channel: ch, template: '', ...(ch === 'SMS' || (tpl && tpl.locked) ? { body: '' } : {}) });
   };
@@ -239,8 +241,9 @@ export default function CreateSchedule() {
                 <select value={f.messageType} onChange={(e) => set({ messageType: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select>
               </label>
               <label className="csx-f"><span className="csx-lab"><span>Template</span></span>
-                <select value={tpl ? f.template : ''} onChange={(e) => pickTemplate(e.target.value)} aria-label="Template">
+                <select value={f.channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? f.template : '')} onChange={(e) => { if (e.target.value === OWN_SMS) { setOwnSms(true); set({ template: '', body: '' }); } else { setOwnSms(false); pickTemplate(e.target.value); } }} aria-label="Template">
                   <option value="">{f.channel === 'SMS' ? 'Pick an approved SMS template' : 'Write my own'}</option>
+                  {f.channel === 'SMS' && <option value={OWN_SMS}>{OWN_SMS_LABEL}</option>}
                   {approvedHere.length > 0 && <optgroup label={f.channel === 'SMS' ? 'Approved SMS templates (DLT)' : 'Approved templates'}>{approvedHere.map(tplOpt)}</optgroup>}
                   {readyHere.length > 0 && <optgroup label="Ready wordings">{readyHere.map(tplOpt)}</optgroup>}
                 </select>
@@ -248,7 +251,7 @@ export default function CreateSchedule() {
                 {f.channel === 'SMS' && !approvedHere.length && <small className="csx-err" data-testid="cs-no-sms-tpl">No approved SMS template with a DLT id yet: add one in Administration &gt; Message templates.</small>}
               </label>
             </div>
-            {f.channel === 'SMS' && <SmsOwnRequest />}
+            {f.channel === 'SMS' && ownSms && <SmsOwnRequest />}
             <div className="csx-f"><span className="csx-lab"><span>Channel <i>*</i></span></span>
               <div className="csx-ways">
                 {opt.channels.map((c) => (
