@@ -81,6 +81,12 @@ export function JobsKpis({
       key: 'reopened', icon: 'refresh', tone: 'teal', label: 'Reopened', value: num(c.reopened),
       sub: `${fmtNum(num(c.reopenedOpen))} open now`, onClick: onLife ? () => onLife('reopened') : undefined, active: filters.life === 'reopened',
     },
+    // STILL OPEN? (owner 2026-12-21): live requirements with no activity for a while (backend utils/reqLife.js quiet), so a person who inherits
+    // old work can close, hold or keep them. Drawn only when there is something to review (or while it is the chosen list).
+    (num(c.quiet) > 0 || filters.life === 'quiet') && {
+      key: 'quiet', icon: 'clock', tone: 'amber', label: `No activity ${num(c.quietDays) || 60}+ days`, value: num(c.quiet),
+      sub: 'Still open? Close, hold or keep', onClick: onLife ? () => onLife('quiet') : undefined, active: filters.life === 'quiet',
+    },
     c.needsTl !== null && c.needsTl !== undefined && has('needstl') && {
       key: 'needstl', icon: 'user', tone: 'amber', label: 'Needs Team Lead', value: num(c.needsTl),
       sub: 'Nobody leads it yet', onClick: () => onView('needstl'), active: view === 'needstl',
