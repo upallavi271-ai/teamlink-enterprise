@@ -687,9 +687,12 @@ async function askModelOrdinary(conv, cfg, input) {
 async function runTurn(row, defaults, now = Date.now()) {
   const conv = row;
   const cfg = await Cfg.forNumber(defaults, conv.numberId);
-  const waiting = await S.q('SELECT id, body, providerMessageId FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND consumedAt IS NULL ORDER BY at ASC', conv.id);
-  if (!waiting.length) return { skipped: 'nothing_waiting' };
-  await S.run(`UPDATE "OmniWaMessage" SET consumedAt = ? WHERE id IN (${waiting.map(() => '?').join(',')})`, now, ...waiting.map((m) => m.id));
+  const waitingAll = await S.q('SELECT id, body, at, providerMessageId FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND consumedAt IS NULL ORDER BY at ASC', conv.id);
+  if (!waitingAll.length) return { skipped: 'nothing_waiting' };
+  await S.run(`UPDATE "OmniWaMessage" SET consumedAt = ? WHERE id IN (${waitingAll.map(() => '?').join(',')})`, now, ...waitingAll.map((m) => m.id));
+  // days-old messages that were never answered are not part of today's question (founder 2026-12-21: a reschedule from 27 Nov was answered with today's YES)
+  const newestAt = Number(waitingAll[waitingAll.length - 1].at) || now;
+  const waiting = waitingAll.filter((m) => newestAt - (Number(m.at) || newestAt) <= 12 * 3600000);
   const input = waiting.map((m) => m.body).filter(Boolean).join('\n');
   // "typing..." again as the answer is prepared (founder 2026-12-07: it was not seen): the one sent when the message came may have run out
   require('./typing').show(conv, cfg, waiting.map((m) => m.providerMessageId).filter(Boolean).pop()); // eslint-disable-line global-require -- not waited for
