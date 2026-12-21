@@ -483,7 +483,7 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), mfg: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Mfg.reply(conv, input, { state: JSON.parse(conv.collected || '{}').mfg || {}, save, model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
+    return Mfg.reply(conv, input, { state: JSON.parse(conv.collected || '{}').mfg || {}, save, model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), Number(process.env.WA_MFG_MODEL_MS) || 1500); })]) }); // the Manufacturing chat answers within about 1.5 s (founder 2026-12-21): a model step (question matching, Hindi/Kannada translation) that is slower is given up and the scripted answer goes
   }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
