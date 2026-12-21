@@ -779,7 +779,7 @@ export function teamlinkFrontRouter({ root, express }) {
   // RECRUITER HOME NUMBERS (founder 2026-12-21: total / new candidates / applications must count everyone who came in - Naukri / Shine mail,
   // file imports, the ATS, registrations - not only people who applied to this recruiter's posts). Signed-in recruiters and admins.
   // One answer for the whole portal, kept 60 s (the counts walk every candidate once; the portal has one database connection).
-  let homeCache = null;
+  const homeCache = new Map(); // by who asked: a recruiter's own numbers differ from the next one's
   r.get('/api/teamlink/home-counts', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
     const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
@@ -788,23 +788,38 @@ export function teamlinkFrontRouter({ root, express }) {
       const err = await new Promise((done) => mw(req, res, done));
       if (err) return res.status(err.status || 401).json({ error: err.message });
     }
-    if (homeCache && Date.now() - homeCache.at < 60000) return res.json(homeCache.out);
+    const me = req.session && req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
+    const hit = homeCache.get(me);
+    if (hit && Date.now() - hit.at < 60000) return res.json(hit.out);
     const { withUser } = await portal();
+    // "Mine" (founder 2026-12-21: everything related to THIS recruiter): the candidates they own, the ones their imports and their Naukri / Shine mailbox brought
+    // in (a merged duplicate too - its import_id is theirs), and everybody who applied through them or to a job of theirs. An Admin has no "mine": the whole portal.
     const row = await withUser(SYSTEM, async (c) => (await c.query(
-      `select count(*)::int as total,
-              count(*) filter (where x.user_id is not null)::int as registered,
-              count(*) filter (where x.user_id is null and candidate_is_imported(x.id))::int as imported,
-              count(*) filter (where x.created_at >= now() - interval '7 days' or u.created_at >= now() - interval '7 days')::int as new7,
-              count(*) filter (where u.created_at >= now() - interval '7 days')::int as new7_registered,
-              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and x.source_details is distinct from 'TeamLink ATS' and candidate_is_imported(x.id))::int as new7_imported,
-              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and x.source_details = 'TeamLink ATS')::int as new7_ats
-         from candidates x left join users u on u.id = x.user_id`)).rows[0]);
+      `with base as (
+         select x.id, x.created_at, x.user_id, x.source_details, u.created_at as user_created,
+                (x.owner_recruiter_id = $1 or x.import_id in (select i.id from candidate_imports i where i.recruiter_id = $1)) as own,
+                exists (select 1 from applications a left join jobs j on j.id = a.job_id
+                         where a.candidate_id = x.id and (a.recruiter_id = $1 or j.recruiter_id = $1)) as applied
+           from candidates x left join users u on u.id = x.user_id)
+       select count(*)::int as total,
+              count(*) filter (where user_id is not null)::int as registered,
+              count(*) filter (where user_id is null and candidate_is_imported(id))::int as imported,
+              count(*) filter (where created_at >= now() - interval '7 days' or user_created >= now() - interval '7 days')::int as new7,
+              count(*) filter (where user_created >= now() - interval '7 days')::int as new7_registered,
+              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and source_details is distinct from 'TeamLink ATS' and candidate_is_imported(id))::int as new7_imported,
+              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and source_details = 'TeamLink ATS')::int as new7_ats,
+              count(*) filter (where $1 <> '' and (own or applied))::int as mine_total,
+              count(*) filter (where $1 <> '' and own)::int as mine_imported,
+              count(*) filter (where $1 <> '' and applied)::int as mine_applied,
+              count(*) filter (where $1 <> '' and (own or applied) and (created_at >= now() - interval '7 days' or user_created >= now() - interval '7 days'))::int as mine_new7
+         from base`, [me])).rows[0]);
     const out = {
       total: row.total, registered: row.registered, imported: row.imported,
       new7: row.new7, new7Registered: row.new7_registered, new7Imported: row.new7_imported, new7Ats: row.new7_ats,
       new7Other: Math.max(0, row.new7 - row.new7_registered - row.new7_imported - row.new7_ats),
+      mine: me ? { total: row.mine_total, imported: row.mine_imported, applied: row.mine_applied, new7: row.mine_new7 } : null,
     };
-    homeCache = { at: Date.now(), out };
+    homeCache.set(me, { at: Date.now(), out });
     return res.json(out);
   }));
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
