@@ -128,17 +128,18 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   const thanks = async () => {
     if (cur.thanked) return { ctx, calls, reply: '', silent: true, written: true, trusted };
     await save({ ...cur, thanked: true });
-    return { ctx, calls, reply: THANKS_ONCE, written: true, trusted };
+    // someone who said they are not interested is thanked for the response, not wished luck for an interview (founder 2026-12-21)
+    return { ctx, calls, reply: cur.declined ? 'Thank you for your response.' : THANKS_ONCE, written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
   if (state && state.reason && !/\?\s*$/.test(input)) {
     const noMore = notInterested(input) || /^\s*(no+|nothing|no thanks?( you)?|not required|vaddu|ledu)\s*[.!]*\s*$/i.test(input);
-    if (noMore) { await save({ ...state, reason: null }); ctx.handoff = `Not interested: ${about}`; return done(NO_PROBLEM); }
+    if (noMore) { await save({ ...state, reason: null, declined: true }); ctx.handoff = `Not interested: ${about}`; return done(NO_PROBLEM); }
     if (isThanks(input)) return thanks();
     const next = state.reason === 'why' ? reasonAsk(input) : null;
     // a bare reason ("salary", "location issue") is asked about; one that already says what they want is noted
     if (next && String(input).trim().split(/\s+/).length <= 4 && !/\d/.test(input)) {
-      await save({ ...state, reason: 'detail' });
+      await save({ ...state, reason: 'detail', declined: true });
       ctx.handoff = `Not interested, reason: ${about}`;
       return done(next);
     }
@@ -148,7 +149,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   }
   if (notInterested(input)) {
     const next = reasonAsk(input);
-    await save({ ...state, reason: next ? 'detail' : 'why', askedDay: false, askedAvailability: false, update: null });
+    await save({ ...state, declined: true, reason: next ? 'detail' : 'why', askedDay: false, askedAvailability: false, update: null });
     ctx.handoff = `Not interested: ${about}`;
     return done(next || ASK_REASON);
   }
@@ -203,7 +204,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     return done(comeReply(input));
   }
   if (isInterested(input)) {
-    await save({ ...cur, askedDay: true });
+    await save({ ...cur, askedDay: true, declined: false });
     const jd = await jdOf(conv, jdGiven);
     const last = lastDateOf(jd);
     const day = interviewDay(now, 1);

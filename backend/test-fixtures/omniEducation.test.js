@@ -1066,6 +1066,13 @@ console.log('omniEducation: all passed');
   assert.match((await ask('Sure thank you')).reply, /All the best for your interview/);
   assert.equal((await ask('ok')).silent, true);
   assert.match((await H.reply({}, 'yes', { state: {}, save, jd: { closingDate: '2026-12-21' }, now })).reply, /dates for this opening are over/);
+  // not interested: a later thank you or reaction is answered 'Thank you for your response.', once
+  let st2 = {}; const save2 = async (x) => { st2 = JSON.parse(JSON.stringify(x)); };
+  const ask2 = async (q) => H.reply({}, q, { state: st2, save: save2, jd, now });
+  await ask2('No I am not interested because my salary is 4.5');
+  await ask2('5.5 or 6');
+  assert.equal((await ask2('[reaction]')).reply, 'Thank you for your response.');
+  assert.equal((await ask2('ok thanks')).silent, true);
 })().catch((e) => { console.error(e); process.exit(1); });
 console.log('omniEducation working-in-other-sector: passed');
 }
