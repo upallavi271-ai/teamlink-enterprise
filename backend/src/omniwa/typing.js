@@ -13,6 +13,7 @@ async function send(conv, cfg, messageId) {
     if (!cfg.enabled || !messageId || !String(messageId).startsWith('wamid')) return false;
     if (conv.mode !== 'ai' && conv.mode != null) return false;
     if (conv.state === 'stopped') return false;
+    if (!(await require('./doctorChat').allowed(conv))) return false; // the doctor number's test phones only
     if (await require('./education').isEducationNumber(conv.numberId)) {
       if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return false;
     } else if (await require('./hrChat').isHrNumber(conv.numberId)) {

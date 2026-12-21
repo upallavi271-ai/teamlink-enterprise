@@ -15,6 +15,17 @@ async function isDoctorNumber(numberId) {
     return depts.includes('medical') && !depts.includes('education');
   } catch (e) { log(`number not read: ${e.message}`); return false; }
 }
+const TEST_KEY = 'omni.wa.doctorTestPhones';
+/** While the founder tries the bot: with phones listed here, nobody else is answered on a doctor number. No list = everybody. Other numbers: always true. */
+async function allowed(conv, deps = {}) {
+  try {
+    if (!(await (deps.isNumber || isDoctorNumber)(conv.numberId))) return true;
+    const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
+    const row = await prisma.appSetting.findUnique({ where: { key: TEST_KEY } });
+    const list = JSON.parse((row && row.value) || '[]');
+    return !list.length || list.some((p) => String(conv.e164 || '').endsWith(String(p)));
+  } catch (e) { log(`test list not read: ${e.message}`); return false; }
+}
 const handles = (conv, deps = {}) => (deps.isNumber || isDoctorNumber)(conv.numberId).catch(() => false);
 
 // ---------- reading what they wrote ----------
@@ -428,4 +439,4 @@ function resume(s, say, v) {
   else if (s.step === 'reason') say(ID('Is this a good time to chat?', 'Ippudu matladataniki time undaa?'));
 }
 
-module.exports = { reply, handles, isDoctorNumber, STEPS, YES, NO, AMBIG };
+module.exports = { reply, handles, allowed, isDoctorNumber, STEPS, YES, NO, AMBIG };

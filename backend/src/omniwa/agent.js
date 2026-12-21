@@ -724,6 +724,8 @@ async function runTurn(row, defaults, now = Date.now()) {
   if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return skip('not_a_test_number');
   // ...and the manufacturing numbers' own list, so a trial there never touches the Education numbers (omniwa/manufacturingChat.js)
   if (!(await require('./manufacturingChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
+  // ...and the doctor (Medical) number's own list (omniwa/doctorChat.js)
+  if (!(await require('./doctorChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // somebody who said no and writes again ("Yes", a question) is talking again; "bye" / "thanks" ends it; STOP is the isBlocked check below
   if (conv.mode === 'ai' && ((conv.state === 'needs_human' && !STAYS_WITH_PEOPLE.test(conv.handoffReason || '')) || (conv.state === 'not_interested' && !T.isClosing(input)))) {
     await S.run('UPDATE "OmniWaConv" SET state = \'active\', handoffReason = NULL, updatedAt = ? WHERE id = ?', now, conv.id);
