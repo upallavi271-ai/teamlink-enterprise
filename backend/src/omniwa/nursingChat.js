@@ -276,6 +276,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const answer = (text) => (s.step === 'done' || s.step === 'closed' ? done(text) : ask(s.step === 'interest' ? 'interest' : pending(), text));
 
   if (s.step === 'closed') return done('');
+  // "?" or "." alone: the question they owe is asked again, nothing is "confirmed" (founder's test, 2026-12-22)
+  if (!/[\p{L}\p{N}]/u.test(t) && s.step && Q[s.step] && Q[s.step][i]) return done(Q[s.step][i]);
   if (!jobs.length) { tell(`No live nursing opening; they wrote: "${t.slice(0, 100)}"`); return done(s.step === 'told' ? '' : ((s.step = 'told'), L('Our recruitment team will check the current nursing openings and contact you.', 'Current nursing openings maa recruitment team check chesi contact chestundi.'))); }
 
   // ---- stop, wrong number, not looking ----
@@ -445,7 +447,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   if (step === 'resume' && !a.resume) a.resume = 'Pending';
 
   if (JSON.stringify(a) === before && isQ) { s.questions.push(t.slice(0, 80)); tell(`Candidate question to confirm: "${t.slice(0, 100)}"`); return ask(pending(), L('Our recruitment team will confirm that.', 'Adi maa recruitment team confirm chestundi.')); }
-  const ack = step === 'registration' ? L('Okay, thank you for informing me.', 'Sare andi, thank you.')
+  const ack = step === 'registration' ? (/^No/.test(a.registration || '') ? L('Okay, thank you for informing me.', 'Sare andi, thank you.') : L('Okay, thank you.', 'Sare andi, thank you.'))
     : step === 'resume' && a.resume === 'Pending' ? L('That is okay, you can share it when ready.', 'Parledu andi, ready ayyaka share cheyandi.')
       : L('Okay, noted.', 'Sare andi, note chesanu.');
   return ask(nextStep(s), ack);

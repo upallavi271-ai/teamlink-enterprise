@@ -440,7 +440,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (no) { s.step = 'reject'; say(ID('Thank you for your time, Doctor. May I ask the reason, so that we send only suitable roles?', 'Mee time ki thanks Doctor. Reason cheppagalara, suitable roles matrame pampistamu?')); return finish(); }
     if (!ambig && !yes && !INFO(t) && !DETAILS.test(t)) return confirmAsk('share');
     const first = nextPart(s, v);
-    say(ID(`This is the ${role} role${city ? ` in ${city}` : ''}.`, `Idi ${role} role${city ? ` (${city})` : ''}.`));
+    // no job record: no empty "This is the doctor role." line (founder's test, 2026-12-22)
+    if ((v && v.title) || city) say(ID(`This is the ${role} role${city ? ` in ${city}` : ''}.`, `Idi ${role} role${city ? ` (${city})` : ''}.`));
     if (first) { s.step = 'job'; say(ASKS[first]); } else { s.step = 'interest'; say(Q.interest); }
     return finish();
   }
