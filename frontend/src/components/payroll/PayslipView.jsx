@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import { Modal } from '../proto.jsx';
 import logo from '../../assets/teamlink-full-logo.png';
+import nishLogo from '../../assets/nish-logo.png'; // NISH Technologies' own payslip (the NISH copy of the app only, see PayslipSheetNish)
 import { useMediaQuery, PHONE_MQ } from '../useMobileDrawer.js';
 import './payslipPhoneList.css';
 import LopBreakdown, { LopLink } from './LopBreakdown.jsx'; // the LOP number opens the dates behind it (2026-11-19)
@@ -45,6 +46,117 @@ const SHEET_CSS = `
 .ps-foot{text-align:center;color:#1f4fa0;font-size:14px;margin-top:14px;font-family:Georgia,"Times New Roman",serif}
 `;
 
+// NISH TECHNOLOGIES' OWN PAYSLIP on screen (founder 2026-12-22: "only TeamLink payslip is visible, NISH payslip is not"). The NISH copy of the
+// app (server COMPANY_KEY=nish) sends `nishView` with the payslip: every row, name, amount in words and note, worked out by the same server code
+// that draws the NISH PDF (utils/payslipPdfNish.js), so screen, print and PDF read alike. TeamLink's payload has nishView = null: its sheet is
+// the one below, untouched.
+const NISH_CSS = `
+.pn-sheet{font-family:Helvetica,Arial,sans-serif;color:#333;background:#fff;font-size:12.5px;padding:4px 2px}
+.pn-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:1.5px solid #111}
+.pn-title{font-weight:700;font-size:22px;color:#111;line-height:1.1}
+.pn-co{margin-top:10px;line-height:1.45}
+.pn-co b{display:block;color:#111}
+.pn-logo{position:relative;width:190px;height:71px;overflow:hidden;flex:none}
+.pn-logo img{position:absolute;left:-22px;top:-25.6px;width:227px;max-width:none;height:auto}
+.pn-name{font-weight:700;font-size:14px;color:#111;margin:12px 0 8px}
+.pn-grid{display:grid;margin-bottom:4px;border-top:1px solid #ccc;border-left:1px solid #ccc}
+.pn-grid>div{border-right:1px solid #ccc;border-bottom:1px solid #ccc;padding:5px 7px;font-size:11.5px;overflow-wrap:anywhere}
+.pn-grid .pn-h{background:#f2f2f2;color:#111;font-weight:700}
+.pn-grid .pn-v{color:#555}
+.pn-sec{font-weight:700;color:#111;font-size:13px;margin-top:16px;padding-bottom:4px;border-bottom:1.5px solid #111}
+.pn-units{margin:8px 0 12px;color:#111}
+.pn-sheet .lop-link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
+.pn-money{width:100%;border-collapse:collapse;table-layout:fixed}
+.pn-sheet .pn-money tr,.pn-sheet .pn-money td{background:transparent;border:0}
+.pn-money td{padding:3px 4px;vertical-align:top;overflow-wrap:anywhere}
+.pn-money .pn-hd{font-weight:700;color:#111;font-size:13px;padding-bottom:6px}
+.pn-money .pn-a{text-align:right;white-space:nowrap}
+.pn-money tr.pn-tot td{font-weight:700;color:#111;padding-top:8px}
+.pn-net{background:#f4f4f4;padding:14px 13px;margin-top:16px;color:#111}
+.pn-net>div{display:flex;justify-content:space-between;gap:12px}
+.pn-net>div+div{margin-top:12px}
+.pn-net .pn-nw{font-weight:700;text-align:right}
+.pn-notes{margin-top:14px;color:#111;font-size:12px}
+.pn-notes p{margin:0 0 6px;font-style:italic}
+.pn-notes b{font-style:normal}
+.pn-awl{font-size:12px;margin-top:8px;color:#111}
+`;
+const NISH_GRID1 = '30.6% 21% 20.5% 27.9%'; // the PDF's column widths
+const NISH_GRID2 = '22% 21% 37.5% 19.5%';
+
+function NishGrid({ cols, widths }) {
+  return (
+    <div className="pn-grid" style={{ gridTemplateColumns: widths }}>
+      {cols.map(([h]) => <div className="pn-h" key={`h-${h}`}>{h}</div>)}
+      {cols.map(([h, v]) => <div className="pn-v" key={`v-${h}`}>{v}</div>)}
+    </div>
+  );
+}
+
+export function PayslipSheetNish({ p, onLop = null }) {
+  const v = p.nishView;
+  const rows = Math.max(v.earnings.length, v.deductions.length);
+  return (
+    <div className="pn-sheet" data-testid="payslip-nish-sheet">
+      <style>{NISH_CSS}</style>
+      <div className="pn-top">
+        <div>
+          <div className="pn-title">{v.title}</div>
+          <div className="pn-co">
+            <b>{v.companyName}</b>
+            {v.companyAddress.map((l) => <div key={l}>{l}</div>)}
+          </div>
+        </div>
+        <div className="pn-logo"><img src={nishLogo} alt="NISH Technologies" /></div>
+      </div>
+      <div className="pn-name">{v.employeeName}</div>
+      <NishGrid cols={v.grid1} widths={NISH_GRID1} />
+      <NishGrid cols={v.grid2} widths={NISH_GRID2} />
+      <div className="pn-sec">SALARY DETAILS</div>
+      {v.unitsText && (
+        <div className="pn-units">
+          {v.unitsText}
+          {onLop && Number(p.lopDays) > 0 && <> · Unpaid days: <LopLink value={p.lopDays} onOpen={onLop} title="Click to see the unpaid dates, and why" /></>}
+        </div>
+      )}
+      <table className="pn-money">
+        <colgroup><col style={{ width: '33%' }} /><col style={{ width: '16%' }} /><col style={{ width: '2%' }} /><col style={{ width: '32%' }} /><col style={{ width: '17%' }} /></colgroup>
+        <tbody>
+          <tr><td colSpan={2} className="pn-hd">EARNINGS</td><td /><td colSpan={2} className="pn-hd">TAXES &amp; DEDUCTIONS</td></tr>
+          {Array.from({ length: rows }, (_, i) => {
+            const er = v.earnings[i]; const dr = v.deductions[i];
+            return (
+              // eslint-disable-next-line react/no-array-index-key
+              <tr key={i}>
+                <td>{er ? er.label : ''}</td><td className="pn-a">{er ? money(er.amount) : ''}</td><td />
+                <td>{dr ? dr.label : ''}</td><td className="pn-a">{dr ? money(dr.amount) : ''}</td>
+              </tr>
+            );
+          })}
+          <tr className="pn-tot">
+            <td>Total Earnings (A)</td><td className="pn-a">{money(v.totalEarnings)}</td><td />
+            <td>Total Taxes &amp; Deductions (B)</td><td className="pn-a">{money(v.totalDeductions)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="pn-net">
+        <div><span>Net Salary Payable ( A - B )</span><b>{money(v.netPay)}</b></div>
+        <div><span>Net Salary in words</span><span className="pn-nw">{v.netInWords}</span></div>
+      </div>
+      <div className="pn-notes">
+        <p><b>Note:</b> {v.notes[0]}</p>
+        <p>{v.notes[1]}</p>
+      </div>
+      {p.absentNoLeave && (
+        <div className="pn-awl" data-testid="payslip-awl">
+          <b>{p.absentNoLeave.text}</b> — ₹{money(p.absentNoLeave.amount)} (inside the unpaid days amount).
+          {(p.absentNoLeave.dates.length + p.absentNoLeave.halfDates.length) > 0 && <> Dates: {[...p.absentNoLeave.dates, ...p.absentNoLeave.halfDates].join(', ')}.</>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export async function downloadPayslipPdf(slip) {
   const res = await api.get(`/payroll/payslips/${slip.id}/pdf`, { responseType: 'blob' });
   const url = URL.createObjectURL(res.data);
@@ -60,6 +172,7 @@ export async function downloadPayslipPdf(slip) {
 // The sheet itself — an 8-column grid so the three bands (header, 4-column
 // details, earnings | deductions) can each keep the sample's proportions.
 export function PayslipSheet({ p, onLop = null }) {
+  if (p.nishView) return <PayslipSheetNish p={p} onLop={onLop} />; // the NISH copy of the app: NISH Technologies' own layout
   const e = p.employee;
   const grid = [
     ['Employee Code', e.employeeCode, 'PAN Number', e.panNumber],
@@ -168,11 +281,11 @@ export function PayslipPhoneSheet({ p, onLop = null }) {
         <small>{p.periodLabel || p.period}{p.periodRange ? ` · ${p.periodRange}` : ''}</small>
       </div>
       <h4>Earnings</h4>
-      {lines(p.earnings)}
-      <div className="pssheet-row pssheet-tot"><span>Gross salary</span><b>{money(p.gross)}</b></div>
-      <h4>Deductions</h4>
-      {p.deductions.length ? lines(p.deductions) : <div className="pssheet-row"><span>None</span><b>{DASH}</b></div>}
-      <div className="pssheet-row pssheet-tot"><span>Total deductions</span><b>{money(p.totalDeductions)}</b></div>
+      {lines(p.nishView ? p.nishView.earnings : p.earnings)}
+      <div className="pssheet-row pssheet-tot"><span>{p.nishView ? 'Total earnings (A)' : 'Gross salary'}</span><b>{money(p.gross)}</b></div>
+      <h4>{p.nishView ? 'Taxes & deductions' : 'Deductions'}</h4>
+      {(p.nishView ? p.nishView.deductions : p.deductions).length ? lines(p.nishView ? p.nishView.deductions : p.deductions) : <div className="pssheet-row"><span>None</span><b>{DASH}</b></div>}
+      <div className="pssheet-row pssheet-tot"><span>{p.nishView ? 'Total taxes & deductions (B)' : 'Total deductions'}</span><b>{money(p.totalDeductions)}</b></div>
       <h4>Days</h4>
       {rows([['Days worked', p.daysWorked], ['Unpaid days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} title="Click to see the unpaid dates, and why" /> : p.lopDays], ...(p.periodRange ? [['Days in period', p.periodDays]] : []), ...(p.join ? [['Salary from', p.join.joinedText], [`Days from ${p.join.word}`, p.join.daysFromJoining]] : []), ['Monthly gross', `₹${money(p.monthlyGross)}`]])}
       {p.absentNoLeave && (

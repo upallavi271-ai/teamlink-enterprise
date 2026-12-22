@@ -28,7 +28,8 @@ const { can } = require('../utils/permissions');
 const {
   computeStructure, structureFromRow, PT_SLAB, PT_STATE, DEFAULT_RULES, rulesFrom, ctcSum,
 } = require('../utils/salaryRules');
-const { renderPayslip } = require('../utils/payslipPdf');
+const { renderPayslip, styleFor } = require('../utils/payslipPdf');
+const NISH_PAYSLIP = require('../utils/payslipPdfNish'); // NISH Technologies' own payslip layout (PDF and on-screen data)
 // Payroll -> Accounts (SPEC B): versioned structures, the per-employee engine.
 const SV = require('../utils/salaryVersions');
 const PE = require('../utils/payrollEngine');
@@ -874,7 +875,7 @@ async function payslipPayload(slip) {
   if (own) deductions.splice(otherAt, 1, ...own.lines, ...(own.rest > 0 ? [{ label: 'Other Deductions', amount: own.rest }] : []));
   const totalDeductions = deductions.reduce((s, d) => s + (Number(d.amount) || 0), 0);
 
-  return {
+  const payload = {
     id: slip.id,
     month: slip.month,
     period: monthLabel(slip.month),
@@ -925,6 +926,10 @@ async function payslipPayload(slip) {
       lopDays: awlLop, amount: awlAmount, text: ANL.lineText(awl).replace(/LOP days/g, 'unpaid days'), // the payslip never says LOP (founder 2026-12-16)
     } : null,
   };
+  // The NISH copy of the app (COMPANY_KEY=nish) shows NISH Technologies' own payslip on screen too (View / Print), from the same rows as its PDF
+  // (utils/payslipPdfNish.js). TeamLink's payload carries null here and its screen is unchanged.
+  payload.nishView = styleFor() === 'nish' ? NISH_PAYSLIP.screenModel(payload) : null;
+  return payload;
 }
 
 async function slipForReader(req, res) {

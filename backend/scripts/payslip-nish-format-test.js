@@ -127,6 +127,22 @@ const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   const compressed = await render(p, { style: 'nish' });
   ok(compressed.slice(0, 5).toString() === '%PDF-' && compressed.length > 5000, 'the normal (compressed) PDF is produced');
 
+  console.log('\nThe on-screen sheet (View / Print in the NISH copy) is the same data as the PDF');
+  const sm = NISH.screenModel(p);
+  ok(sm.title === 'PAYSLIP NOV 2026' && sm.companyName === 'NISH TECHNOLOGIES INDIA PRIVATE LIMITED' && sm.companyAddress.join('|') === 'EMINENT PLAZA PLOT NO 140 & 141,|KPHB 6TH PHASE RD, K P H B PHASE 6,|KUKATPALLY, HYDERABAD, TELANGANA 500085', 'title, company name and the three address lines');
+  ok(sm.employeeName === 'ABHILASH B M', 'employee name in capitals');
+  ok(sm.grid1.map((r) => r[0]).join('|') === 'Employee Number|Date Joined|Department|Designation' && sm.grid1.map((r) => r[1]).join('|') === 'NT998|2025-03-26|Staffing|Senior Consultant', 'first grid: headings and values');
+  ok(sm.grid2.map((r) => r[0]).join('|') === 'Payment Mode|UAN|PF Number|PAN Number' && sm.grid2.map((r) => r[1]).join('|') === 'Bank Transfer|101217901403|APKKP26461140000010027|BOJPA6608A', 'second grid: headings and values');
+  ok(JSON.stringify(sm.earnings) === JSON.stringify(NISH.earningRows(p)) && JSON.stringify(sm.deductions) === JSON.stringify(NISH.deductionRows(p)), 'the same earning and deduction rows the PDF prints');
+  ok(sum(sm.earnings) === sm.totalEarnings && sum(sm.deductions) === sm.totalDeductions && sm.totalEarnings - sm.totalDeductions === sm.netPay, 'rows add up to the totals, and A - B is the net salary');
+  ok(sm.netInWords === 'One Lakh Thirty Thousand Five Hundred Fifty Rupees Only', 'net salary in words');
+  ok(sm.unitsText === 'Payable Units: 30 Days' && NISH.screenModel(payload({ daysWorked: 27.5, lopDays: 2.5 })).unitsText === 'Payable Units: 27.5 Days' && NISH.screenModel(payload({ daysWorked: null, workingDays: null })).unitsText === null, 'payable units (whole, half, unknown)');
+  ok(sm.notes[0] === 'All amounts displayed in this payslip are in INR' && sm.notes[1] === '* This is computer generated statement, does not require signature.', 'the two notes');
+  ok(NISH.screenModel(payload({ provisional: true })).notes[1].startsWith('* Provisional:'), 'a provisional payslip says so in the last note');
+  const smBlank = NISH.screenModel(payload({ employee: { ...person, uanNumber: null, pfNumber: '', panNumber: undefined, designation: null, dateOfJoiningIso: null, dateOfJoining: null } }));
+  ok(smBlank.grid1[1][1] === '\u2014' && smBlank.grid1[3][1] === '\u2014' && smBlank.grid2[1][1] === '\u2014' && smBlank.grid2[2][1] === '\u2014' && smBlank.grid2[3][1] === '\u2014', 'missing values show a dash');
+  ok(JSON.stringify(sm).indexOf('TeamLink') < 0 && NISH.screenModel(payload({ payMode: 'Stipend', earnings: [{ label: 'Stipend', amount: 15000 }], deductions: [], gross: 15000, totalDeductions: 0, netPay: 15000 })).deductions.length === 0, 'nothing of TeamLink in it; a stipend lists no tax rows');
+
   console.log('\nWhich layout');
   const keep = process.env.COMPANY_KEY;
   delete process.env.COMPANY_KEY;

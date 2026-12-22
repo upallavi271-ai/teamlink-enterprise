@@ -242,4 +242,42 @@ function renderPayslipNish(p, out, opts = {}) {
   return doc;
 }
 
-module.exports = { renderPayslipNish, earningRows, deductionRows, monthTitle, COMPANY };
+// The same sheet as DATA, for the on-screen payslip (View / Print) in the NISH copy: the rows, names, words and notes are worked out here once,
+// so the screen and the PDF above can never differ. Pure.
+function screenModel(p) {
+  const e = p.employee || {};
+  const units = p.daysWorked != null ? p.daysWorked : p.workingDays;
+  return {
+    title: `PAYSLIP ${monthTitle(p)}`,
+    companyName: COMPANY.name,
+    companyAddress: COMPANY.address.slice(),
+    employeeName: show(e.name).toUpperCase(),
+    grid1: [
+      ['Employee Number', show(e.employeeCode)],
+      ['Date Joined', show(e.dateOfJoiningIso || e.dateOfJoining)],
+      ['Department', show(e.department)],
+      ['Designation', show(e.designation)],
+    ],
+    grid2: [
+      ['Payment Mode', 'Bank Transfer'],
+      ['UAN', show(e.uanNumber)],
+      ['PF Number', show(e.pfNumber)],
+      ['PAN Number', show(e.panNumber)],
+    ],
+    unitsText: units != null ? `Payable Units: ${daysText(units)}` : null,
+    earnings: earningRows(p),
+    deductions: deductionRows(p),
+    totalEarnings: Number(p.gross) || 0,
+    totalDeductions: Number(p.totalDeductions) || 0,
+    netPay: Number(p.netPay) || 0,
+    netInWords: amountInWords(p.netPay),
+    notes: [
+      'All amounts displayed in this payslip are in INR',
+      p.provisional
+        ? '* Provisional: this becomes your payslip once payroll is approved. Check with HR if anything looks wrong.'
+        : '* This is computer generated statement, does not require signature.',
+    ],
+  };
+}
+
+module.exports = { renderPayslipNish, screenModel, earningRows, deductionRows, monthTitle, COMPANY };
