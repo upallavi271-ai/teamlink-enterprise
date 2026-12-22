@@ -460,6 +460,15 @@ async function askModelOrdinary(conv, cfg, input) {
   if (await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) return askMarketing(conv, cfg, input);
   // Education numbers: only what was asked, from the job description and the education script (omniwa/education.js, founder 2026-12-01)
   // the Medical department's number (without Education access): the Doctor Recruitment Chat Agent of the founder's v1.4 specification (omniwa/doctorChat.js, 2026-12-21)
+  // the BDE department's number (founder 2026-12-22, "AI Business Development Chatbot" guide): clients' recruitment requirements for the human BDE (omniwa/bdeChat.js)
+  const Bde = require('./bdeChat'); // eslint-disable-line global-require
+  if (await Bde.handles(conv).catch(() => false)) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), bde: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, optOut: (text) => optOut(conv, text) });
+  }
   const Doc = require('./doctorChat'); // eslint-disable-line global-require
   if (await Doc.handles(conv).catch(() => false)) {
     const save = async (state) => {
@@ -727,6 +736,8 @@ async function runTurn(row, defaults, now = Date.now()) {
   if (!(await require('./manufacturingChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // ...and the doctor (Medical) number's own list (omniwa/doctorChat.js)
   if (!(await require('./doctorChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
+  // ...and the BDE number's own list (omniwa/bdeChat.js)
+  if (!(await require('./bdeChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // somebody who said no and writes again ("Yes", a question) is talking again; "bye" / "thanks" ends it; STOP is the isBlocked check below
   if (conv.mode === 'ai' && ((conv.state === 'needs_human' && !STAYS_WITH_PEOPLE.test(conv.handoffReason || '')) || (conv.state === 'not_interested' && !T.isClosing(input)))) {
     await S.run('UPDATE "OmniWaConv" SET state = \'active\', handoffReason = NULL, updatedAt = ? WHERE id = ?', now, conv.id);

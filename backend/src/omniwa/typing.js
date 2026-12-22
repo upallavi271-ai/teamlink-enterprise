@@ -14,9 +14,10 @@ async function send(conv, cfg, messageId) {
     if (conv.mode !== 'ai' && conv.mode != null) return false;
     if (conv.state === 'stopped') return false;
     if (!(await require('./doctorChat').allowed(conv))) return false; // the doctor number's test phones only
+    if (!(await require('./bdeChat').allowed(conv))) return false; // the BDE number's test phones only
     if (await require('./education').isEducationNumber(conv.numberId)) {
       if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return false;
-    } else if (await require('./hrChat').isHrNumber(conv.numberId)) {
+    } else if ((await require('./bdeChat').handles(conv)) || (await require('./hrChat').isHrNumber(conv.numberId))) {
       // the HR number shows "typing..." too (founder 2026-12-21)
     } else {
       // founder 2026-12-18: "typing..." was not shown on the Manufacturing number: it shows there too, for the phones the bot answers (omniwa/manufacturingChat.js)
