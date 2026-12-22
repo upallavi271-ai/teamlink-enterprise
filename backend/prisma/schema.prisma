@@ -2290,6 +2290,21 @@ model PayrollVoucherPayment {
   @@index([payrollRunId])
 }
 
+// A payment (part or full) made against an Office & Expenses bill from the Dashboard's Expense payments section.
+model ExpensePayment {
+  id        String   @id
+  expenseId String
+  amount    Float
+  paidOn    String
+  mode      String?
+  reference String?
+  byId      String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@index([expenseId])
+}
+
 model OfficeExpense {
   id            String   @id @default(cuid())
   category      String
@@ -2395,6 +2410,8 @@ model OfficeExpense {
   // a system timestamp (when the status button was pressed / the sync ran) and
   // is never shown as the payment date.
   paymentDate     String?
+  // 20261222100000_expense_payments - the transaction reference of the payment
+  paymentReference String?
   updatedById     String?
   reimbursedById  String?
   reimbursedAt    DateTime?

@@ -556,6 +556,7 @@ app.use('/api/wa', require('./routes/waChat'));
 app.use('/api/office-expenses', officeRoutes);
 // Smart Scan & Pay (Accounts): scan a UPI QR, confirm, pay (company bank via an authorised provider, or personal UPI + proof), verify, history (routes/smartPay.js).
 app.use('/api/smart-pay', require('./routes/smartPay'));
+app.use('/api/expense-payments', require('./routes/expensePayments')); // Accounts Dashboard: payment dates, part payments
 // Vendor portal: Accounts' review of repair bills vendors UPLOADED as photos / PDFs, read by AI (routes/vendorBillUploads.js). Before /api/vendor-bills.
 app.use('/api/vendor-bills/uploads', require('./routes/vendorBillUploads'));
 // Vendor portal (P3): Accounts review of bills vendors sent (routes/vendorBills.js).
@@ -871,6 +872,7 @@ const server = app.listen(PORT, () => {
   // one tick every 5 minutes, each part sent once a day (utils/pendingWork.js).
   require('./utils/pendingWork').startSweep();
   // Proof reminder: 10:00 and 17:00 IST WhatsApp + e-mail to the Accountant - OFF until an Admin switches it on (utils/proofReminders.js).
+  require('./utils/expenseDue').start(); // Office expenses: payment-date reminders, once a day from 9 am IST
   require('./utils/proofReminders').startSweep();
   // Interview reminders (day before / 1 hour before / feedback missing /
   // guarantee ending), every 15 min — OFF until an Admin switches it on

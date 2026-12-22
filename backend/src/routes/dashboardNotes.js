@@ -53,7 +53,7 @@ function paidByMonth(bills) {
     const d = billPaidOn(b);
     if (!d) continue;
     const m = d.slice(0, 7);
-    const net = (Number(b.monthlyAmount) || 0) + (Number(b.gstAmount) || 0) - (Number(b.tdsAmount) || 0);
+    const net = (Number(b.monthlyAmount) || 0) - (Number(b.tdsAmount) || 0); // the bill amount already includes GST
     const row = by.get(m) || { month: m, bills: 0, amount: 0 };
     row.bills += 1; row.amount = Math.round((row.amount + net) * 100) / 100;
     by.set(m, row);
