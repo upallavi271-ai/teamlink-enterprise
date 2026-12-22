@@ -796,12 +796,17 @@ export function teamlinkFrontRouter({ root, express }) {
     // in (a merged duplicate too - its import_id is theirs), and everybody who applied through them or to a job of theirs. An Admin has no "mine": the whole portal.
     const row = await withUser(SYSTEM, async (c) => (await c.query(
       `with base as (
-         select x.id, x.created_at, x.user_id, x.source_details, u.created_at as user_created,
+         select x.id, x.created_at, x.user_id, x.source_details, x.pool_department, u.created_at as user_created,
                 (x.owner_recruiter_id = $1 or x.import_id in (select i.id from candidate_imports i where i.recruiter_id = $1)) as own,
                 exists (select 1 from applications a left join jobs j on j.id = a.job_id
                          where a.candidate_id = x.id and (a.recruiter_id = $1 or j.recruiter_id = $1)) as applied
-           from candidates x left join users u on u.id = x.user_id)
+           from candidates x left join users u on u.id = x.user_id
+          where (select not bde_is_limited($1)) or x.id in (select bde_visible_ids($1)))
        select count(*)::int as total,
+              (select bde_is_limited($1)) as bde,
+              count(*) filter (where pool_department = 'Education')::int as d_education,
+              count(*) filter (where pool_department = 'Medical')::int as d_medical,
+              count(*) filter (where pool_department = 'Manufacturing')::int as d_manufacturing,
               count(*) filter (where user_id is not null)::int as registered,
               count(*) filter (where user_id is null and candidate_is_imported(id))::int as imported,
               count(*) filter (where created_at >= now() - interval '7 days' or user_created >= now() - interval '7 days')::int as new7,
@@ -817,7 +822,10 @@ export function teamlinkFrontRouter({ root, express }) {
       total: row.total, registered: row.registered, imported: row.imported,
       new7: row.new7, new7Registered: row.new7_registered, new7Imported: row.new7_imported, new7Ats: row.new7_ats,
       new7Other: Math.max(0, row.new7 - row.new7_registered - row.new7_imported - row.new7_ats),
-      mine: me ? { total: row.mine_total, imported: row.mine_imported, applied: row.mine_applied, new7: row.mine_new7 } : null,
+      // a BDE's figures are their team's only (0173): no "mine" split, the departments instead
+      mine: me && !row.bde ? { total: row.mine_total, imported: row.mine_imported, applied: row.mine_applied, new7: row.mine_new7 } : null,
+      bde: !!row.bde,
+      departments: { Education: row.d_education, Medical: row.d_medical, Manufacturing: row.d_manufacturing },
     };
     homeCache.set(me, { at: Date.now(), out });
     return res.json(out);
@@ -1399,6 +1407,8 @@ export function teamlinkFrontRouter({ root, express }) {
           // HRMS decides the department and employee id (the seat's): the mailbox list and its department check read them
           const dept = txt(p.department, 80);
           const code = txt(p.employeeId, 40);
+          // a BDE team lead (0173: sees their team's candidates) is marked in the portal
+          if (p.teamLead === true && dept === 'BDE' && !dryRun) await c.query('update recruiters set is_team_lead = true, updated_at = now() where id = $1 and not is_team_lead', [u.recruiter_id]);
           const change = (dept && dept !== (u.department || '')) || (code && code !== (u.employee_id || ''));
           if (!change) return { email, result: 'exists', id: u.recruiter_id, active: u.status === 'active' };
           if (dryRun) return { email, result: 'would-update', id: u.recruiter_id, from: u.department || null, to: dept || u.department || null };

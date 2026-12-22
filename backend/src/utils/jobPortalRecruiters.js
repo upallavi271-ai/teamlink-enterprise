@@ -161,8 +161,8 @@ function ensureAdminsQuietly(opts = {}) {
 // BDE, title Business Development Executive). A portal login of the old BDE kind on the same address (the portal never had screens for it)
 // is set aside - renamed, not deleted - and replaced (replaceBde). users = one login only (launch).
 async function bdes() {
-  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
-  return rows.filter((u) => String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
+  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, role: true, atsRole: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
+  return rows.filter((u) => String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined, teamLead: u.role === 'TL' || u.atsRole === 'TL' }));
 }
 async function ensureBdes({ apply = false, users = null } = {}) {
   const list = users || await bdes();
@@ -170,7 +170,7 @@ async function ensureBdes({ apply = false, users = null } = {}) {
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
     method: 'POST', timeoutMs: 60000,
-    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, department: 'BDE', designation: 'Business Development Executive', replaceBde: true })), dryRun: !apply },
+    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, teamLead: p.teamLead, department: 'BDE', designation: 'Business Development Executive', replaceBde: true })), dryRun: !apply },
   });
   return { dryRun: !!(res && res.dryRun), results: (res && res.results) || [] };
 }
