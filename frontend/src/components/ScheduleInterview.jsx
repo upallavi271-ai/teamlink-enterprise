@@ -112,6 +112,8 @@ export default function ScheduleInterview({
   const [panel, setPanel] = useState([]);
   // "This interview already happened": it is recorded as done on its real day; nothing is sent to anybody (POST .../record-past)
   const [past, setPast] = useState(false);
+  const [nightOk, setNightOk] = useState(false); // "Yes, this time is right" for a night time (before 7 AM, from 9 PM)
+  useEffect(() => { setNightOk(false); }, [form.time, past]);
   const [venue, setVenue] = useState({}); // venue name, map link, contact person / phone, what to carry (optional, "needed for offline reminders")
   const [rem, setRem] = useState({ steps: [], ready: false }); // the reminder plan chosen below
   const [busy, setBusy] = useState(false);
@@ -151,7 +153,10 @@ export default function ScheduleInterview({
   const needLink = !past && form.mode === 'Online' && !form.meetingLink.trim();
   // a past interview: the day is today or earlier, and today's time is not later than now (the server checks the same)
   const pastOk = !past || (form.date && form.time && (form.date < todayIst() || (form.date === todayIst() && form.time <= nowHmIst())));
-  const ready = chosen && form.date && form.time && panel.length > 0 && (past || !(form.mode === 'Online' && linkState === 'bad')) && !needLink && pastOk;
+  const nightHh = past && /^\d{2}:/.test(form.time || '') ? Number(form.time.slice(0, 2)) : null;
+  const nightPast = nightHh !== null && (nightHh >= 21 || nightHh < 7); // a past interview at night is asked about first (the 3:30 AM slip, 22 Dec 2026)
+  const h12Of = (hm) => (/^\d{2}:\d{2}$/.test(hm || '') ? `${((Number(hm.slice(0, 2)) + 11) % 12) + 1}:${hm.slice(3)} ${Number(hm.slice(0, 2)) < 12 ? 'AM' : 'PM'}` : '');
+  const ready = chosen && form.date && form.time && panel.length > 0 && (past || !(form.mode === 'Online' && linkState === 'bad')) && !needLink && pastOk && !(nightPast && !nightOk);
   const togglePast = (on) => {
     setPast(on);
     setError('');
@@ -165,6 +170,7 @@ export default function ScheduleInterview({
     time: form.time,
     mode: form.mode,
     roundType: form.roundType || undefined,
+    nightOk: nightPast ? nightOk : undefined,
     panel: panel.map((p) => (p.userId ? { userId: p.userId } : { name: p.name, email: p.email || null })),
   } : {
     round: many.length > 1 && !roundAll ? roundOf({ round: row.suggestedRound }) : round,
@@ -396,6 +402,7 @@ export default function ScheduleInterview({
             <input type="time" aria-label="Time" value={form.time} onChange={(e) => set({ time: e.target.value })} />
           </div>
           {past && form.date && form.time && !pastOk && <div className="small-muted" style={{ marginTop: 4, color: 'var(--warn, #b45309)' }}>That time has not come yet. Pick a time that has passed.</div>}
+          {nightPast && <label className="small-muted" style={{ display: 'block', color: 'var(--danger, #b91c1c)', margin: '6px 0' }}><input type="checkbox" checked={nightOk} onChange={(e) => setNightOk(e.target.checked)} /> {`${h12Of(form.time)} is at night - tick if that is right, or change AM / PM`}</label>}
           {many.length > 1 && !past && (
             <div style={{ marginTop: 8 }}>
               <select aria-label="Time for each person" value={gap} onChange={(e) => setGap(Number(e.target.value))}>

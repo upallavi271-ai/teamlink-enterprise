@@ -39,13 +39,20 @@ function check(b, now = Date.now()) {
     round = Number(b.round);
     if (!Number.isInteger(round) || round < 1 || round > 20) return { error: 'Round should be a number from 1 to 20.' };
   }
+  // A NIGHT TIME IS ASKED ABOUT (owner 2026-12-22: a 5 PM interview was saved as 3:30 AM and nothing warned): before 7 AM or from 9 PM the
+  // form must send nightOk (its "Yes, this time is right" tick) - the same rule and words as moving an interview (routes/atsExtras.js details).
+  const hh = Number(time.slice(0, 2));
+  if ((hh >= 21 || hh < 7) && !(b && b.nightOk)) {
+    const h12 = `${((hh + 11) % 12) + 1}:${time.slice(3)} ${hh < 12 ? 'AM' : 'PM'}`;
+    return { error: `${h12} is at night. If you meant the daytime, change AM / PM; if the night time is right, tick "Yes, this time is right".`, night: true };
+  }
   return { date, time, mode, at, round };
 }
 
 // the record, written. Returns { status, body }.
 async function record(user, app, b, { now = Date.now() } = {}) {
   const v = check(b, now);
-  if (v.error) return { status: 400, body: { error: v.error } };
+  if (v.error) return { status: v.night ? 409 : 400, body: v.night ? { error: v.error, code: 'NIGHT_TIME' } : { error: v.error } };
   if (LIVE.includes(app.interviewStatus)) {
     return { status: 409, body: { error: `${app.candidate.name} already has an interview booked. Press "Interview done" on that row in the Interview Calendar instead.` } };
   }
