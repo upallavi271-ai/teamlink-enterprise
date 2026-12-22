@@ -23,6 +23,8 @@ const FIELDS = [
   ['phd', 'Ph.D.', 'ph\\.? ?d\\.?( status)?'],
   ['netset', 'NET / SET / GATE', 'net|set|slet|gate'],
   ['research', 'Publications', 'publications?|research'],
+  ['phdwhen', 'Ph.D. completes', 'ph\\.? ?d\\.? (completes?|completion|year)'],
+  ['phdjoin', 'Join while pursuing Ph.D.', 'join(ing)? while'],
   ['role', 'Role applied for', 'role applied for|applied role'],
   ['registration', 'Registration / licence', 'registration|licen[cs]e'],
   ['dexp', 'Relevant experience', 'relevant experience'],

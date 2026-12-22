@@ -349,6 +349,16 @@ ${q}` }];
   assert.equal(F.nextKey({ ...told, qualification: 'mtech cse', passing: '2022' }), 'ug');
   const al = F.turn('yes i already told you', ug.state, 'u');
   assert.match(al.reply, /Sorry about that/); assert.equal(al.state.key, 'preferred');
+  // an ongoing Ph.D. (founder 2026-12-22): when it completes, when the documents come, ready to join meanwhile; publications are not asked
+  const doing = { campaignId: 'u', key: 'phd', answers: { name: 'A', location: 'Hyd', teaching: '5 years', salary: '5', expected: '8', qualification: 'M.Tech, Ph.D (pursuing)' } };
+  const p1 = F.turn('Ongoing', doing, 'u');
+  assert.equal(p1.state.key, 'phdwhen'); assert.match(p1.reply, /which year will your Ph\.D\. be completed[\s\S]*documents/i); assert.doesNotMatch(p1.reply, /publications|scholars/i);
+  const p2 = F.turn('2027, documents by Dec 2027', p1.state, 'u');
+  assert.equal(p2.state.key, 'phdjoin'); assert.match(p2.reply, /ready to join while your Ph\.D\. is still ongoing/i);
+  const p3 = F.turn('yes ready', p2.state, 'u');
+  assert.ok(!['research', 'phdwhen', 'phdjoin'].includes(p3.state.key), p3.state.key);
+  const done = F.turn('Completed from JNTU 2020', { ...doing, answers: { ...doing.answers, qualification: 'M.Tech, Ph.D' } }, 'u');
+  assert.equal(done.state.key, 'research'); // a completed Ph.D. is asked about publications as before
   // nothing in their place: the open ones nearby are named
   assert.deepEqual(J.nearbyOf(J.placeOf('Vijayawada')).slice(0, 2).map((x) => x.name), ['Andhra Pradesh', 'Telangana']);
   const byPlace = async (t, x, place) => (!place ? { list: '1. Faculty - Delhi' } : place.name === 'Telangana' ? { list: '1. Faculty - CSE - Hyderabad', places: ['Hyderabad'] } : null);

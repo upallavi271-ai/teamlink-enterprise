@@ -8,6 +8,9 @@ const Answers = require('./educationAnswers');
 const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
 
 const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
+// a Ph.D. still being done (founder 2026-12-22): asked when it completes, when the documents come and whether they can join meanwhile - never about publications or guided scholars
+const PHD_ONGOING = /pursu|ongoing|on ?going|\bdoing\b|course ?work|registered|submitted|not (yet )?(complet|awarded|done|finished)|in progress|thesis|appearing|part[- ]?time|will (complete|finish)|expected|still/i;
+const phdOngoing = (a) => hasPhd(a) && PHD_ONGOING.test(a.phd || (a.phd ? '' : a.qualification) || '');
 const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?\s?phil|ph\.?\s?d|\bm\.\s?a\b|\bma\b|\bm\.?\s?com\b/i.test(a.qualification || '');
 const noTeaching = (a) => /fresher|^\s*(no|nil|none|0)\b|no (teaching )?experience|ledu/i.test(a.teaching || '');
 const working = (a) => !/not working|not currently|resigned|relieved|available (now|to join)|^\W*(i am |iam )?((presently|currently) )?available\W*$|imm?[ei]d|ledu|fresher|^\s*no\b/i.test(a.working || '');
@@ -54,7 +57,9 @@ const STEPS = [
   ['expected', null, 'What salary are you expecting? (per month or per year)', 'Meeru entha salary expect chesthunnaru? (monthly / yearly)'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
-  ['research', hasPhd, 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
+  ['research', (a) => hasPhd(a) && !phdOngoing(a), 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
+  ['phdwhen', phdOngoing, 'In which year will your Ph.D. be completed, and when can we expect your Ph.D. documents (degree certificate)?', 'Mee Ph.D. ee year lo complete avutundi? Documents (degree certificate) ennallaku vastayi?'],
+  ['phdjoin', phdOngoing, 'Are you ready to join while your Ph.D. is still ongoing?', 'Ph.D. chestunnappude join avvadaniki ready aa?'],
   // founder 2026-12-17: asked of candidates with 15+ years
   ['ratification', (a) => senior(a), 'In which year was your ratification completed? (say "no" if not ratified)', 'Mee ratification ee year lo complete ayindi? (avvakapothe "no" anandi)'],
   ['netset', hsSubject, 'Have you qualified NET / SET / SLET? If yes, which subject and year?', 'NET / SET / SLET qualify ayyara? Ayite ee subject, ee year?'],

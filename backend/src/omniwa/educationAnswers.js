@@ -62,6 +62,8 @@ const CHECKS = {
   joining: has(/\d|\b(imm?[ei]d\w*|join\w*|any ?time|asap|today|tomorrow|now|ready|days?|weeks?|months?|after|next|notice|academic year|semester|january|february|march|april|may|june|july|august|september|october|november|december|ventane)\b/i),
   netset: has(/^\s*(yes|no|nope|not|nil|none|ledu|avunu)\b|\b(net|set|slet|gate|qualified|preparing|applied|not yet)\b/i),
   phd: has(/\d{4}|\b(complet\w*|ongoing|on going|pursuing|submitted|awarded|done|university|thesis|registered|course ?work)\b|^\s*(yes|no)\b/i),
+  phdwhen: has(/\b(19|20)\d\d\b|\b(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|months?|years?|soon|pending|not sure|don'?t know|viva|defen[cs]e|submitted|next|this|after|before)\b/i),
+  phdjoin: has(/^\s*(yes|yeah|yep|ya|no|nope|avunu|ledu|ok|okay|sure)\b|\b(ready|willing|can|will|join|able|not ready|cannot|can'?t)\b/i),
   research: (t) => (/\d|\b(nil|none|publications?|papers?|scopus|sci|ugc|journals?|guided)\b/i.test(t) || NUMBER_WORD.test(t) || YES_NO.test(t) ? clean(t) : null),
   ug: (t) => (DEGREE.test(t) || DEGREE_CAPS.test(t) || /\b(19|20)\d\d\b|\b(cse|ece|eee|it|mech\w*|civil|chem\w*|computer|electr\w*|math\w*|physics)\b/i.test(t) ? clean(t) : null),
   industry: (t) => (YES_NO.test(t) || NUMBER_WORD.test(t) || /\d|\b(years?|months?|experience|worked|industry|company|corporate|fresher|software)\b/i.test(t) ? clean(t) : null),
