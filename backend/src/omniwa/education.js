@@ -780,6 +780,7 @@ async function answer(conv, typed, deps) {
     // they wrote about something else: the chat goes on and the planned message is dropped
     if (st.awaitTime || st.callAt) { const { awaitTime, callAt, ...rest } = st; await keep(rest); }
   }
+  const hadNearOffer = !!(deps.state && deps.state.nearOffer); // "Shall I share those openings?" was just asked: a place they name next ("Hyderabad", "Hyderabad jobs") is their answer (founder 2026-12-22)
   if (deps.state && deps.state.nearOffer) {
     const { nearOffer, ...rest } = deps.state;
     if (deps.save) await deps.save(rest);
@@ -827,7 +828,7 @@ async function answer(conv, typed, deps) {
   }
   // "interested in Uttar Pradesh": answer about THAT place, say honestly when nothing is open there, and never ask the preferred location again
   const said0 = String(input || '');
-  const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred', 'confirm'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
+  const place = (PLACE_ASK.test(said0) || (hadNearOffer && !SAYS_YES.test(said0) && said0.trim().split(/\s+/).length <= 4)) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred', 'confirm'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
   if (place) {
     const old = deps.state || {};
     const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : freshState(conv, deps, te);

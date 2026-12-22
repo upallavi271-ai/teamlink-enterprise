@@ -357,6 +357,11 @@ ${q}` }];
   assert.match(nb.reply, /no vacancies in Vizag[\s\S]*nearby locations: Hyderabad\.\nShall I share/); assert.doesNotMatch(nb.reply, /Faculty|Delhi/);
   const ys = await E.reply({}, 'yes tell me', { model, history: [], job, openJobs: byPlace, state: held, save: async (x) => { held = x; } });
   assert.match(ys.reply, /Faculty - CSE - Hyderabad[\s\S]*full name/); assert.ok(!held.nearOffer);
+  // the nearby places were offered and the candidate names one of them instead of saying yes (founder 2026-12-22 screenshot: "Hyderabad" got "Sorry, I did not get that")
+  let held2;
+  await E.reply({}, 'any jobs in Vijayawada?', { model, history: [], job, openJobs: byPlace, save: async (x) => { held2 = x; } });
+  const named = await E.reply({}, 'Hyderabad', { model, history: [], job, openJobs: async (t, x, place) => (place && place.name === 'Hyderabad' ? { list: '1. Faculty - CSE - Hyderabad', places: ['Hyderabad'] } : place && place.name === 'Vijayawada' ? null : null), state: held2, save: async (x) => { held2 = x; } });
+  assert.doesNotMatch(named.reply, /did not get that/i); assert.match(named.reply, /Faculty - CSE - Hyderabad/);
   const pr = await E.reply({}, 'Vijayawada', { model, history: [], job, openJobs: byPlace, state: { campaignId: null, key: 'preferred', answers: { name: 'A' } }, save: async () => {} });
   assert.match(pr.reply, /nearby locations: Hyderabad/);
   assert.ok(J.inPlace('Visakhapatnam', J.placeOf('vizag')));
