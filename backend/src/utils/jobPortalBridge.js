@@ -675,6 +675,7 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
   require('./jobPortalRecruiters').ensureQuietly().then(() => require('./mailboxSeats').reconcileQuietly()); // eslint-disable-line global-require
   require('./jobPortalRecruiters').ensureBdesQuietly(); // ...and every BDE a portal login
   require('./jobPortalRecruiters').closeLeftQuietly(); // ...and people who left lose theirs (founder 2026-12-21)
+  require('./portalCandidatePush').pushRecentQuietly(); // new ATS / chatbot candidates appear in the portal // eslint-disable-line global-require
   require('./jobPortalRecruiters').ensureAdminsQuietly(); // ...and every Admin / Super Admin a portal admin login // eslint-disable-line global-require
   try {
     const where = { portalPublished: true, status: { in: REQUIREMENT_LIVE_STATUSES } };

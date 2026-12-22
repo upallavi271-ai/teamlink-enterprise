@@ -811,14 +811,25 @@ export function teamlinkFrontRouter({ root, express }) {
               count(*) filter (where user_id is null and candidate_is_imported(id))::int as imported,
               count(*) filter (where created_at >= now() - interval '7 days' or user_created >= now() - interval '7 days')::int as new7,
               count(*) filter (where user_created >= now() - interval '7 days')::int as new7_registered,
-              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and source_details is distinct from 'TeamLink ATS' and candidate_is_imported(id))::int as new7_imported,
-              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and source_details = 'TeamLink ATS')::int as new7_ats,
+              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and coalesce(source_details,'') not in ('TeamLink ATS','Chatbot') and candidate_is_imported(id))::int as new7_imported,
+              count(*) filter (where created_at >= now() - interval '7 days' and user_created is null and source_details in ('TeamLink ATS','Chatbot'))::int as new7_ats,
+              count(*) filter (where source_details = 'Chatbot')::int as chat_total,
+              count(*) filter (where source_details = 'Chatbot' and created_at >= now() - interval '7 days')::int as chat_new7,
               count(*) filter (where $1 <> '' and (own or applied))::int as mine_total,
               count(*) filter (where $1 <> '' and own)::int as mine_imported,
               count(*) filter (where $1 <> '' and applied)::int as mine_applied,
               count(*) filter (where $1 <> '' and (own or applied) and (created_at >= now() - interval '7 days' or user_created >= now() - interval '7 days'))::int as mine_new7
          from base`, [me])).rows[0]);
+    // the latest people to arrive: registered themselves, chatbot, imported or from the ATS
+    const recent = await withUser(SYSTEM, async (c) => (await c.query(
+      `select x.name, coalesce(x.location,'') as location, greatest(x.created_at, coalesce(u.created_at, x.created_at)) as at,
+              case when x.user_id is not null then 'Registered' when x.source_details = 'Chatbot' then 'Chatbot'
+                   when x.source_details = 'TeamLink ATS' then 'ATS' when x.import_id is not null then 'File import' else coalesce(x.source,'Added') end as how
+         from candidates x left join users u on u.id = x.user_id
+        where (select not bde_is_limited($1)) or x.id in (select bde_visible_ids($1))
+        order by 3 desc limit 10`, [me])).rows);
     const out = {
+      recent, chatbot: { total: row.chat_total, new7: row.chat_new7 },
       total: row.total, registered: row.registered, imported: row.imported,
       new7: row.new7, new7Registered: row.new7_registered, new7Imported: row.new7_imported, new7Ats: row.new7_ats,
       new7Other: Math.max(0, row.new7 - row.new7_registered - row.new7_imported - row.new7_ats),
@@ -848,10 +859,10 @@ export function teamlinkFrontRouter({ root, express }) {
          select r.* from recruiters r
           where $1 = ''
              or r.id = $1
-             or exists (select 1 from recruiters l where l.id = $1 and l.is_team_lead and l.department = 'BDE' and r.department = 'BDE')
-             or exists (select 1 from recruiters l where l.id = $1 and lower(r.tl_email) = lower(l.email))
-             or exists (select 1 from recruiters l join recruiter_assignment_history h on h.tl_id = l.id and h.ended_at is null
-                         where l.id = $1 and l.is_team_lead and h.recruiter_id = r.id)),
+             -- a team lead sees their own department's recruiters only (no department on the lead: those reporting to them)
+             or exists (select 1 from recruiters l
+                         where l.id = $1 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
+                           and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end)),
        files as (
          select recruiter_id, count(*)::int as files, coalesce(sum(total_rows),0)::int as rows_read, coalesce(sum(created_count),0)::int as created,
                 coalesce(sum(merged_count),0)::int as merged, coalesce(sum(skipped_count),0)::int as skipped, max(created_at) as last_import
@@ -1928,7 +1939,8 @@ export function teamlinkFrontRouter({ root, express }) {
       const yrs = Number(x && x.expYears);
       const skills = String((x && x.skills) || '').split(',').map((k) => k.trim()).filter(Boolean).slice(0, 40);
       items.push({ name, email, phone, location: clean(x && x.location, 120), title: clean(x && x.title, 120), company: clean(x && x.company, 120),
-        expYears: Number.isFinite(yrs) && yrs >= 0 && yrs < 60 ? yrs : null, skills, education: clean(x && x.education, 200) });
+        expYears: Number.isFinite(yrs) && yrs >= 0 && yrs < 60 ? yrs : null, skills, education: clean(x && x.education, 200),
+        via: x && x.channel === 'chatbot' ? 'Chatbot' : 'TeamLink ATS' });
     }
     if (items.length) {
       await withUser(SYSTEM, async (c) => {
@@ -1959,8 +1971,8 @@ export function teamlinkFrontRouter({ root, express }) {
           // eslint-disable-next-line no-await-in-loop
           await c.query(
             `insert into candidates (id, name, email, phone, location, title, current_company, exp_years, skills, education, source, source_details)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10, candidate_source_canonical('TeamLink ATS'), 'TeamLink ATS')`,
-            [id, i.name, i.email, i.phone, i.location, i.title, i.company, i.expYears, i.skills, i.education]);
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10, candidate_source_canonical('TeamLink ATS'), $11)`,
+            [id, i.name, i.email, i.phone, i.location, i.title, i.company, i.expYears, i.skills, i.education, i.via]);
           out.added += 1;
         }
       });
