@@ -1457,7 +1457,9 @@ const HANDLERS = {
       const fields = pick(data);
       fields.interviewRound = round;
       // With a time, local clock time; a date alone is kept as that date.
-      if (data._date) {
+      // A SHEET WITHOUT A TIME NEVER MOVES AN INTERVIEW OF THE SAME DAY (founder 2026-12-22: booked 1:30 PM and 4 PM interviews all became 10 AM).
+      const sameDay = app.interviewAt && new Date(new Date(app.interviewAt).getTime() + 330 * 60000).toISOString().slice(0, 10) === data._date;
+      if (data._date && (data._time || !sameDay)) {
         // a date with no time reads 10:00 AM India time (2026-12-01: midnight UTC showed on the calendar as 5:30 AM)
         fields.interviewAt = data._time ? new Date(`${data._date}T${data._time}:00`) : new Date(`${data._date}T10:00:00+05:30`);
       }

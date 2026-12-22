@@ -66,26 +66,77 @@ function wordsIn(short, long) {
   }
   return true;
 }
-// the one client the sheet's college name means, when it is not written exactly as on file (null when none or several)
-async function clientLike(college) {
-  const first = wordsOf(college)[0];
-  if (!first) return null;
-  const rows = await prisma.client.findMany({ where: { name: { contains: first }, status: { not: 'Archived' } }, select: { id: true, name: true } });
-  const hits = rows.filter((c) => wordsIn(college, c.name) || wordsIn(c.name, college));
-  return hits.length === 1 ? hits[0] : null;
-}
-// the one person already in the ATS at this client with this name (null when none, or when the name fits two people)
-async function personAtClient(clientId, name) {
-  const first = wordsOf(name)[0];
-  if (!first || !clientId) return null;
-  const apps = await prisma.application.findMany({
-    where: { requirement: { clientId }, candidate: { name: { contains: first } } },
-    select: { id: true, candidateId: true, requirementId: true, updatedAt: true, candidate: { select: { name: true } }, requirement: { select: { reqCode: true } } },
-    orderBy: { updatedAt: 'desc' },
+// A SHEET IS TYPED BY HAND (founder 2026-12-22: an interview sheet's results went onto new duplicate people: "Avanthi College" became a
+// second client, a name with one letter different became a second person, and the real records stayed "waiting for feedback"). So the
+// sheet's words are compared by SOUND, the college by its own words ("college / institute / engineering" say nothing), and the person first
+// among the interviews of THAT DAY at that college. When it could be somebody on file but is not sure, the row is refused with the name it
+// looks like - never a silent second copy.
+const soundKey = (w) => String(w || '').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/([bcdgjkpstz])h/g, '$1').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+const GENERIC = new Set(['college', 'colleges', 'institute', 'institutes', 'institution', 'institutions', 'engineering', 'engg', 'technology', 'tech', 'university', 'school', 'group', 'autonomous', 'science', 'sciences', 'management']);
+const collegeKeys = (s) => wordsOf(s).filter((w) => w.length > 1 && !GENERIC.has(w)).map(soundKey);
+// every client on file the sheet's college name can mean
+async function clientsLike(college) {
+  const rows = await prisma.client.findMany({ where: { status: { not: 'Archived' } }, select: { id: true, name: true } });
+  const want = collegeKeys(college);
+  return rows.filter((c) => {
+    if (wordsIn(college, c.name) || wordsIn(c.name, college)) return true;
+    const have = collegeKeys(c.name);
+    return want.length > 0 && want.every((w) => have.includes(w));
   });
-  const hits = apps.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name));
-  const people = [...new Set(hits.map((a) => a.candidateId))];
-  return people.length === 1 ? hits[0] : null;
+}
+
+// a person's name: titles and initials do not count; very common names alone do not identify anybody
+const TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'prof']);
+const COMMON = new Set(['kumar', 'reddy', 'rao', 'sai', 'sri', 'devi', 'raj', 'babu', 'prasad', 'lakshmi', 'sharma', 'singh', 'venkata', 'naga'].map(soundKey));
+const nameKeys = (s) => String(s || '').toLowerCase().replace(/[^a-z]+/g, ' ').split(' ').filter((w) => w.length > 1 && !TITLES.has(w)).map(soundKey);
+function samePerson(sheet, onFile) {
+  const a = nameKeys(sheet); const b = nameKeys(onFile);
+  if (!a.length || !b.length || a.every((w) => COMMON.has(w))) return false;
+  // one side writes as one word what the other writes as two ("Yuv Raj" = "K. Yuvraj", "Vijaykumar" = "Vijay Kumar Janga")
+  const spans = (whole, words) => whole.length >= 5 && words.some((_, i) => words.some((__, j) => j >= i && words.slice(i, j + 1).join('') === whole));
+  if (spans(a.join(''), b) || spans(b.join(''), a)) return true;
+  return a.every((w) => b.includes(w));
+}
+function mayBeSamePerson(sheet, onFile) {
+  const y = nameKeys(onFile).join('');
+  return nameKeys(sheet).some((w) => w.length >= 4 && !COMMON.has(w) && y.includes(w));
+}
+
+const APP_PICK = { id: true, candidateId: true, requirementId: true, updatedAt: true, interviewAt: true, interviewRound: true, interviewResult: true, candidate: { select: { name: true, externalRef: true } }, requirement: { select: { reqCode: true } } };
+const madeBySheet = (a) => String(a.candidate.externalRef || '').startsWith('SCR:'); // a copy an earlier sheet made
+
+// the person already in the ATS that this row means: { app } | { ask: message } | null (nobody like them)
+async function personOnFile(clientIds, name, date) {
+  if (!clientIds.length) return null;
+  const at = { requirement: { clientId: { in: clientIds } } };
+  const start = date ? new Date(`${date}T00:00:00+05:30`) : null;
+  const day = start ? await prisma.application.findMany({
+    where: { ...at, interviewAt: { gte: start, lt: new Date(start.getTime() + 86400000) } }, select: APP_PICK, orderBy: { updatedAt: 'desc' },
+  }) : [];
+  const dmy = String(date || '').split('-').reverse().join('/');
+  const same = day.filter((a) => samePerson(name, a.candidate.name));
+  const real = same.filter((a) => !madeBySheet(a));
+  const people = [...new Set(real.map((a) => a.candidateId))];
+  if (people.length === 1) return { app: real[0] };
+  if (people.length > 1) return { ask: `"${name}" fits ${people.length} people interviewed on ${dmy} (${[...new Set(real.map((a) => a.candidate.name))].join(', ')}) - write the full name as in the ATS, or add the phone number` };
+  // not sure: somebody on that day looks like them and still has no result
+  const near = day.filter((a) => !madeBySheet(a) && !a.interviewResult && mayBeSamePerson(name, a.candidate.name));
+  if (near.length) return { ask: `"${name}" looks like "${[...new Set(near.map((a) => a.candidate.name))].join('" or "')}" (interview on ${dmy}) - if it is the same person, write the name that way or add the phone number` };
+  if (same.length) return { app: same[0] };
+  // another day: the whole name must be there, and only one person may fit
+  const first = wordsOf(name)[0];
+  if (!first) return null;
+  const all = await prisma.application.findMany({ where: { ...at, candidate: { name: { contains: first } } }, select: APP_PICK, orderBy: { updatedAt: 'desc' } });
+  let hits = all.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name));
+  if (hits.some((a) => !madeBySheet(a))) hits = hits.filter((a) => !madeBySheet(a));
+  if (new Set(hits.map((a) => a.candidateId)).size !== 1) return null;
+  // an interview of another day that already has its result is finished: a sheet never writes over it
+  const one = hits[0];
+  if (start && one.interviewResult && one.interviewAt) {
+    const was = new Date(new Date(one.interviewAt).getTime() + 330 * 60000).toISOString().slice(0, 10);
+    if (was !== date) return { ask: `"${name}" already has a result for the interview of ${was.split('-').reverse().join('/')} (${one.candidate.name}) - if this is another interview, add the phone number or e-mail` };
+  }
+  return { app: one };
 }
 
 // Whoever may import interview schedules (the route checks that) may have this
@@ -98,30 +149,32 @@ async function ensureScreeningRefs({ ctx, data, note, HANDLERS, isDry }) {
   const title = String(data._requirementTitle || '').trim() || SCREENING_TITLE;
   // 1. the college, as a client
   let clientId = ix.client.get(ix.ckey(college)) || ix.clientByAlias(college);
-  if (!clientId) {
-    const like = await clientLike(college);
-    if (like) { clientId = like.id; ix.client.set(ix.ckey(college), like.id); note(`"${college}" read as the client "${like.name}"`); }
+  const like = await clientsLike(college);
+
+  // 1b. the person already in the ATS at this college: the interview goes on THAT application - no new requirement, no new profile
+  const found = await personOnFile([...new Set([clientId, ...like.map((c) => c.id)].filter((id) => id && !isDry(id)))], name, data._date);
+  if (found && found.ask) throw new Error(found.ask);
+  if (found && found.app.requirement && found.app.requirement.reqCode) {
+    const known = found.app;
+    const ref = `ref:EXISTING:${known.candidateId}`;
+    ix.candidate.set(ix.norm(ref), known.candidateId);
+    ix.requirement.set(ix.norm(known.requirement.reqCode), known.requirementId);
+    data._candidate = ref;
+    data._requirement = known.requirement.reqCode;
+    // the sheet has no round column: it speaks of the interview that is on the application (round 2 or 3 stays round 2 or 3)
+    if (data.interviewRound === null || data.interviewRound === undefined) data.interviewRound = known.interviewRound || 1;
+    if (known.candidate.name !== name) note(`"${name}" read as "${known.candidate.name}", already in the ATS (${known.requirement.reqCode})`);
+    return { planned: false };
   }
+
+  if (!clientId && like.length === 1) { clientId = like[0].id; ix.client.set(ix.ckey(college), clientId); note(`"${college}" read as the client "${like[0].name}"`); }
+  if (!clientId && like.length > 1) throw new Error(`"${college}" fits ${like.length} clients (${like.map((c) => c.name).slice(0, 4).join(' / ')}) - write the college name as in the ATS`);
   if (!clientId) {
     const dep = departmentForNew(ctx, data, college);
     if (!dep) throw new Error(`"${college}" is not a client yet and its department is not known: add a Department column (Education, Medical or Manufacturing)`);
     await HANDLERS.client({ data: { name: college, ownerDepartment: dep.dept }, ix, dry });
     clientId = ix.client.get(ix.ckey(college));
     note(`new client "${college}" (${dep.dept}, from ${dep.from})`);
-  }
-
-  // 1b. the person already in the ATS at this client: the interview goes on THAT application - no new requirement, no new profile
-  if (!isDry(clientId)) {
-    const known = await personAtClient(clientId, name);
-    if (known && known.requirement && known.requirement.reqCode) {
-      const ref = `ref:EXISTING:${known.candidateId}`;
-      ix.candidate.set(ix.norm(ref), known.candidateId);
-      ix.requirement.set(ix.norm(known.requirement.reqCode), known.requirementId);
-      data._candidate = ref;
-      data._requirement = known.requirement.reqCode;
-      if (known.candidate.name !== name) note(`"${name}" read as "${known.candidate.name}", already in the ATS (${known.requirement.reqCode})`);
-      return { planned: false };
-    }
   }
 
   // 2. its requirement (made once, then reused)
