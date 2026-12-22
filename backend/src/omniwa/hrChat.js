@@ -139,6 +139,8 @@ const isThanks = (t) => {
   const w = String(t || '').toLowerCase().replace(/[^\p{L}\s']/gu, ' ').split(/\s+/).filter(Boolean);
   return w.length > 0 && w.length <= 6 && !/\?/.test(t) && w.every((x) => THANK_WORDS.test(x)) && w.some((x) => /^(thanks?|thank|tq|tqs|thankyou|thanku|thx|ty|ok|okay|k|sure|fine|bye|noted|great|good|nice|alright|sare|dhanyavadalu|ok+)$/i.test(x));
 };
+// "Welcome", "Good" ... is no question (founder 2026-12-22: it got "thank you for your question"): only a question or a request gets the HR-will-confirm line
+const asksSomething = (t) => /\?/.test(t) || /^\W*(what|when|where|which|why|who|how|can|could|may|shall|is|are|am|do|does|did|will|would|have|has|any|tell|send|share|give|pls|plz|please|kindly)\b|\b(i (want|need|have a (doubt|question|query))|please|plz|pls|kindly|send me|tell me|details|doubt|enti|ekkada|eppudu|entha|ela|unda|undha|cheppandi|chepandi|kavali|pampandi|kya|kab|kahan|kitna|bataiye)\b/i.test(t);
 const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bday after\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
 
 // up to three of the document's questions that this message asks (a candidate often asks two at once)
@@ -327,6 +329,10 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     const chosen = await pick(model, input);
     if (chosen && chosen.q === 'When will I get interview feedback?') { await save({ ...state, update: 'when' }); return done(ASK_WHEN); }
     if (chosen) hits = [chosen];
+  }
+  if (!hits.length && !asksSomething(input) && !asksToCome(input)) {
+    if (!/^\W*(you(\W*(are|re))?\W*)?(most\W*)?welcome\b|^\W*(good|nice|great|super|cool)\W*$/i.test(input)) ctx.handoff = `They wrote (not a question): "${String(input).slice(0, 120)}"`;
+    return thanks();
   }
   // "can I come today / on Monday": yes, with the address (a narrower question, e.g. after 3 PM or next week, keeps its own answer)
   if (asksToCome(input) && !cannotCome(input) && (!hits.length || (hits.length === 1 && hits[0].q === 'Can I attend tomorrow?'))) {
