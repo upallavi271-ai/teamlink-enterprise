@@ -184,6 +184,7 @@ app.use('/api/office-expenses/monthly-plan/read', express.json({ limit: '5mb' })
 app.use('/api/dashboard/ats/home/report-file', express.json({ limit: '2mb' })); // the rows of a report's box, to be made into an Excel / CSV file
 app.use('/api/dashboard/ats/home/report-imports', express.json({ limit: '200kb' })); // a team's daily report as text
 app.use('/api/followup-report/import', express.json({ limit: '2mb' })); // the follow-up import's choices: one per row of a sheet of up to 5,000 rows
+app.use('/api/admin/letter-signatory', express.json({ limit: '4mb' })); // Company Setup > the stamp and signature picture, as a data URL (a phone photo, shrunk on the screen first)
 // Market wave C: a job board's signed application webhook needs the raw body for its HMAC (routes/mktPublic.js).
 app.use('/api/public/mkt/boards', express.raw({ type: () => true, limit: '2mb' }));
 app.use('/api/crm-public/razorpay', express.raw({ type: () => true, limit: '1mb' })); // the Razorpay webhook is checked against its raw bytes (crm/payLink.js)

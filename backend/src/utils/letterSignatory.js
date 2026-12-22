@@ -9,8 +9,9 @@ const prisma = require('../db');
 const { logAudit } = require('./audit');
 
 const KEY = 'letter-signatory';
-const MAX_BYTES = 300 * 1024; // the picture as uploaded, and again after it is shrunk
-const MAX_WIDTH = 520; // pixels; plenty for a signature in a letter
+const MAX_BYTES = 400 * 1024; // the picture as kept, after it is shrunk and cleaned
+const MAX_UPLOAD = 3 * 1024 * 1024; // the picture as sent (a phone photo, already shrunk on the screen)
+const MAX_WIDTH = 800; // pixels; plenty for a stamp with a signature across it
 
 const cleanText = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -56,20 +57,50 @@ async function summary() {
   return { name: s.name, title: s.title, hasSignature: !!s.png, builtIn: !s.custom && !!s.png, signatureUpdatedAt: s.signatureUpdatedAt, updatedByName: s.updatedByName, updatedAt: s.updatedAt };
 }
 
-// A data URL (PNG or JPEG) -> a small PNG. -> { png } | { error }
+// A photo of a stamp and signature on paper has a white background that would print as a box over the letter. This turns the paper
+// transparent and keeps the ink (blue stamp, black pen) as it is: each pixel is compared with the paper around it (a heavy blur of the
+// picture), the darker it is than the paper the more solid the ink. -> a PNG buffer with transparency
+async function liftFromPaper(buf) {
+  const sharp = require('sharp'); // eslint-disable-line global-require
+  const { data, info } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const paper = await sharp(buf).removeAlpha().blur(Math.max(8, Math.round(info.width / 18))).raw().toBuffer();
+  const n = info.width * info.height;
+  const out = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) {
+    const o = i * 3;
+    const b0 = Math.max(1, paper[o]); const b1 = Math.max(1, paper[o + 1]); const b2 = Math.max(1, paper[o + 2]);
+    let a = 1 - Math.min(data[o] / b0, data[o + 1] / b1, data[o + 2] / b2);
+    a = Math.max(0, Math.min(1, (a - 0.10) / 0.30)); // drop the paper's grain, make the ink solid
+    if (a > 0.001) {
+      out[i * 4] = Math.max(0, Math.min(255, (data[o] - (1 - a) * b0) / a));
+      out[i * 4 + 1] = Math.max(0, Math.min(255, (data[o + 1] - (1 - a) * b1) / a));
+      out[i * 4 + 2] = Math.max(0, Math.min(255, (data[o + 2] - (1 - a) * b2) / a));
+    }
+    out[i * 4 + 3] = Math.round(a * 255);
+  }
+  return sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
+
+// A data URL (PNG or JPEG) -> a small PNG with a transparent background, trimmed to the ink. -> { png } | { error }
 async function normalise(dataUrl) {
   const m = /^data:(image\/(?:png|jpeg|jpg));base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl || ''));
-  if (!m) return { error: 'Choose a PNG or JPEG picture of the signature.' };
+  if (!m) return { error: 'Choose a PNG or JPEG picture of the stamp and signature.' };
   const raw = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
-  if (!raw.length) return { error: 'The signature picture is empty.' };
-  if (raw.length > MAX_BYTES) return { error: 'The signature picture is larger than 300 KB. Use a smaller picture.' };
+  if (!raw.length) return { error: 'The picture is empty.' };
+  if (raw.length > MAX_UPLOAD) return { error: 'The picture is larger than 3 MB. Use a smaller picture.' };
   let png;
   try {
-    png = await require('sharp')(raw).resize({ width: MAX_WIDTH, withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer(); // eslint-disable-line global-require
+    const sharp = require('sharp'); // eslint-disable-line global-require
+    const upright = await sharp(raw).rotate().resize({ width: MAX_WIDTH, withoutEnlargement: true }).png().toBuffer(); // rotate(): a phone photo's own orientation
+    const opaque = (await sharp(upright).stats()).isOpaque; // a picture that already has a transparent background is kept as it is
+    const clear = opaque ? await liftFromPaper(upright) : upright;
+    png = await sharp(clear).trim({ threshold: 5 }).png({ compressionLevel: 9 }).toBuffer();
+    const meta = await sharp(png).metadata();
+    if (!meta.width || meta.width < 40 || meta.height < 20) return { error: 'There is no stamp or signature in that picture. Crop close to it and use a clear photo.' };
   } catch {
     return { error: 'That file is not a readable PNG or JPEG picture.' };
   }
-  if (png.length > MAX_BYTES) return { error: 'The signature picture is too large even after shrinking. Use a simpler picture.' };
+  if (png.length > MAX_BYTES) return { error: 'The picture is too detailed. Use a simpler, closer crop.' };
   return { png };
 }
 
@@ -107,4 +138,4 @@ async function save(body, user) {
   return { ok: true, value: await summary() };
 }
 
-module.exports = { KEY, MAX_BYTES, BUILT_IN_FILE, builtIn, load, summary, save, normalise };
+module.exports = { KEY, MAX_BYTES, MAX_UPLOAD, BUILT_IN_FILE, builtIn, load, summary, save, normalise };

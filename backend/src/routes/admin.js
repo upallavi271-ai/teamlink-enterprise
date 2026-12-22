@@ -1071,6 +1071,14 @@ router.put('/letter-signatory', requirePerm(null, 'administration', 'Company Set
     return res.json(out.value);
   } catch (err) { return next(err); }
 });
+// What a picture will look like once it is cleaned (paper turned transparent, trimmed), so HR sees it before saving. Nothing is kept.
+router.post('/letter-signatory/preview', requirePerm(null, 'administration', 'Company Setup', 'edit'), async (req, res, next) => {
+  try {
+    const out = await require('../utils/letterSignatory').normalise(req.body && req.body.signatureDataUrl);
+    if (out.error) return res.status(400).json({ error: out.error });
+    return res.json({ dataUrl: `data:image/png;base64,${out.png.toString('base64')}` });
+  } catch (err) { return next(err); }
+});
 router.get('/letter-signatory/picture', requirePerm(null, 'administration', 'Company Setup', 'view'), async (req, res, next) => {
   try {
     const s = await require('../utils/letterSignatory').load();

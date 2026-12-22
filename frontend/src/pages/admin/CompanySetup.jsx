@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import PasswordAlertSetting from '../../components/PasswordAlertSetting.jsx';
 
@@ -6,23 +6,27 @@ import PasswordAlertSetting from '../../components/PasswordAlertSetting.jsx';
 // field: a two-column screen with Company Information and Employment Policies
 // on the left, Departments, Working Locations and Teams on the right.
 
-// LETTER SIGNATORY (2026-11-25): the CEO / authorised signatory on every TeamLink letter. Set once here; every letter uses it.
+// THE COMPANY STAMP AND SIGNATURE on every TeamLink letter, printed above "Authorised Signatory / HR Department".
+// TeamLink's own stamp and signature is built in (2026-12-22). When the signatory changes, HR (no developer) chooses a photo of the new
+// stamp and signature here: it is shrunk, the paper turned transparent and shown BEFORE it is saved; "Use the built-in one" goes back.
 function LetterSignatoryCard() {
   const [sig, setSig] = useState(null);
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
-  const [picture, setPicture] = useState(null); // a new picture, as a data URL
-  const [removePicture, setRemovePicture] = useState(false);
+  const [picture, setPicture] = useState(null); // the cleaned new picture (a data URL), shown before it is saved
+  const [rot, setRot] = useState(0);
   const [preview, setPreview] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const source = useRef(null); // the chosen photo, kept so it can be turned
+  const sourceKind = useRef('image/jpeg');
 
   function apply(s) {
-    setSig(s); setName(s.name || ''); setTitle(s.title || ''); setPicture(null); setRemovePicture(false);
+    setSig(s); setName(s.name || ''); setTitle(s.title || ''); setPicture(null); setRot(0); source.current = null;
   }
   useEffect(() => {
-    api.get('/admin/letter-signatory').then((r) => apply(r.data)).catch(() => setErr('Could not load the letter signatory.'));
+    api.get('/admin/letter-signatory').then((r) => apply(r.data)).catch(() => setErr('Could not load the stamp and signature.'));
   }, []);
   useEffect(() => {
     if (!sig || !sig.hasSignature) { setPreview(''); return undefined; }
@@ -31,61 +35,106 @@ function LetterSignatoryCard() {
       .then((r) => { url = URL.createObjectURL(r.data); setPreview(url); })
       .catch(() => setPreview(''));
     return () => { if (url) URL.revokeObjectURL(url); };
-  }, [sig && sig.signatureUpdatedAt, sig && sig.hasSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig && sig.signatureUpdatedAt, sig && sig.hasSignature, sig && sig.builtIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function chooseFile(e) {
+  // the photo, turned and shrunk (the longest side 1200 px), as a data URL
+  function sendable(bmp, turns) {
+    const sideways = turns % 2 === 1;
+    const w = sideways ? bmp.height : bmp.width;
+    const h = sideways ? bmp.width : bmp.height;
+    const k = Math.min(1, 1200 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext('2d');
+    g.translate(c.width / 2, c.height / 2); g.rotate((turns * Math.PI) / 2); g.scale(k, k);
+    g.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    return sourceKind.current === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88);
+  }
+  async function show(turns) {
+    if (!source.current) return;
+    setBusy(true); setErr(''); setMsg('');
+    try {
+      const r = await api.post('/admin/letter-signatory/preview', { signatureDataUrl: sendable(source.current, turns) });
+      setPicture(r.data.dataUrl); setRot(turns);
+    } catch (e) {
+      setPicture(null);
+      setErr(e.response?.data?.error || 'That picture could not be read.');
+    } finally { setBusy(false); }
+  }
+  async function chooseFile(e) {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    if (!/^image\/(png|jpeg)$/.test(f.type)) { setErr('Choose a PNG or JPEG picture of the signature.'); return; }
-    if (f.size > 300 * 1024) { setErr('The signature picture is larger than 300 KB. Use a smaller picture.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => { setPicture(String(reader.result)); setRemovePicture(false); setErr(''); };
-    reader.readAsDataURL(f);
+    if (!/^image\/(png|jpeg)$/.test(f.type)) { setErr('Choose a PNG or JPEG picture.'); return; }
+    if (f.size > 15 * 1024 * 1024) { setErr('That picture is larger than 15 MB. Use a smaller picture.'); return; }
+    try {
+      source.current = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      sourceKind.current = f.type;
+    } catch { setErr('That file could not be opened as a picture.'); return; }
+    await show(0);
   }
+  const turn = (d) => show((rot + d + 4) % 4);
 
-  async function save() {
+  async function save({ builtIn = false } = {}) {
     setBusy(true); setErr(''); setMsg('');
     try {
       const body = { name: name.trim(), title: title.trim() };
-      if (picture) body.signatureDataUrl = picture;
-      else if (removePicture) body.signatureDataUrl = '';
+      if (builtIn) body.signatureDataUrl = '';
+      else if (picture) body.signatureDataUrl = picture;
       const r = await api.put('/admin/letter-signatory', body);
       apply(r.data);
-      setMsg('Saved. Every letter uses this signature from now on.');
+      setMsg(builtIn ? 'The built-in stamp and signature is back. Letters made from now on use it.' : 'Saved. Letters made from now on use this stamp and signature.');
     } catch (e) {
       setErr(e.response?.data?.error || 'That could not be saved.');
     } finally { setBusy(false); }
   }
 
+  const shown = picture || preview;
   return (
     <div className="card section">
-      <h3 style={{ fontSize: 14, marginBottom: 6 }}>Letter signatory</h3>
+      <h3 style={{ fontSize: 14, marginBottom: 6 }}>Company stamp and signature</h3>
       <div className="small-muted" style={{ marginBottom: 10 }}>
-        The person who signs every TeamLink letter (offer, relieving and service letters). Set it once; it is the same for everyone.
+        Printed above "Authorised Signatory / HR Department" on every letter (offer, appointment, appraisal, relieving, service and internship letters).
+        TeamLink's own stamp and signature is already built in. If the signatory ever changes, choose a photo of the new stamp and signature below.
       </div>
       {err && <div className="error-text" style={{ marginBottom: 8 }}>{err}</div>}
       {msg && <div className="notice" style={{ marginBottom: 8 }}>{msg}</div>}
-      <div className="grid-2">
-        <div className="field"><label>Name</label>
-          <input type="text" value={name} placeholder="e.g. the CEO's name" onChange={(e) => setName(e.target.value)} /></div>
-        <div className="field"><label>Title</label>
-          <input type="text" value={title} placeholder="e.g. Chief Executive Officer" onChange={(e) => setTitle(e.target.value)} /></div>
-      </div>
-      <div className="field"><label>Signature picture <span className="small-muted">(PNG or JPEG, up to 300 KB; a PNG with a transparent background looks best)</span></label>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-          {picture || (preview && !removePicture) ? (
-            <img alt="Signature" src={picture || preview} style={{ height: 52, border: '1px solid var(--line, #d9dce1)', borderRadius: 4, background: '#fff', padding: 4 }} />
-          ) : <span className="small-muted">No signature picture yet.</span>}
-          <input type="file" accept="image/png,image/jpeg" onChange={chooseFile} />
-          {(sig && sig.hasSignature && !removePicture && !picture) && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRemovePicture(true)}>Remove picture</button>
-          )}
-          {removePicture && <span className="small-muted">The picture will be removed when you save.</span>}
+      <div className="field">
+        <label>{picture ? 'New stamp and signature (not saved yet)' : (sig && sig.builtIn ? 'In use now: the built-in stamp and signature' : 'In use now: the picture uploaded here')}</label>
+        <div style={{ border: '1px solid var(--line, #d9dce1)', borderRadius: 4, background: '#fff', padding: 8, display: 'inline-block', minWidth: 200, minHeight: 80 }}>
+          {shown ? <img alt="Stamp and signature" src={shown} style={{ height: 120, display: 'block' }} /> : <span className="small-muted">No picture.</span>}
         </div>
       </div>
-      <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save signatory'}</button>
+      <div className="field">
+        <label>Choose a new photo <span className="small-muted">(PNG or JPEG. Crop close to the stamp and signature, on plain white paper, in good light. The white paper is removed for you.)</span></label>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="file" accept="image/png,image/jpeg" onChange={chooseFile} disabled={busy} />
+          {source.current && picture && (
+            <>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => turn(-1)}>Turn left</button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => turn(1)}>Turn right</button>
+            </>
+          )}
+          {busy && <span className="small-muted">Working…</span>}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary btn-sm" disabled={busy || !picture} onClick={() => save()}>Save new stamp and signature</button>
+        {picture && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => { setPicture(null); setRot(0); source.current = null; setErr(''); }}>Cancel</button>}
+        {sig && !sig.builtIn && !picture && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => save({ builtIn: true })}>Use the built-in one</button>}
+      </div>
+      <details style={{ marginTop: 12 }}>
+        <summary className="small-muted" style={{ cursor: 'pointer' }}>Name and title (optional)</summary>
+        <div className="grid-2" style={{ marginTop: 8 }}>
+          <div className="field"><label>Name</label>
+            <input type="text" value={name} placeholder="e.g. the CEO's name" onChange={(e) => setName(e.target.value)} /></div>
+          <div className="field"><label>Title</label>
+            <input type="text" value={title} placeholder="e.g. Chief Executive Officer" onChange={(e) => setTitle(e.target.value)} /></div>
+        </div>
+        <button className="btn btn-sm" disabled={busy} onClick={() => save()}>Save name and title</button>
+      </details>
       {sig && sig.updatedByName && <div className="small-muted" style={{ marginTop: 8 }}>Last saved by {sig.updatedByName}.</div>}
+      <div className="small-muted" style={{ marginTop: 6 }}>A letter already saved in someone's Documents keeps the stamp it was made with. Open the employee's HR letters and save it again to give it the new one.</div>
     </div>
   );
 }
