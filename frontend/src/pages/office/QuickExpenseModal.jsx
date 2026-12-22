@@ -41,6 +41,7 @@ const when = (v) => {
 function fromRow(r) {
   return {
     expenseDate: r.expenseDate || todayIso(),
+    dueDate: r.dueDate || '',
     category: r.category || '',
     description: r.description || '',
     vendor: r.vendor || '',
@@ -59,7 +60,7 @@ function fromRow(r) {
   };
 }
 const BLANK = () => ({
-  expenseDate: todayIso(), category: '', description: '', vendor: '', paymentMode: '', amount: '', gstPct: '0', tdsPct: '0',
+  expenseDate: todayIso(), dueDate: '', category: '', description: '', vendor: '', paymentMode: '', amount: '', gstPct: '0', tdsPct: '0',
   billNumber: '', notes: '', status: 'PENDING', reason: '', howOften: 'once', paidByPerson: '', returned: false, returnedOn: '',
 });
 
@@ -165,6 +166,7 @@ export default function QuickExpenseModal({
       billNumber: f.billNumber.trim(),
       remarks: f.notes.trim(),
     };
+    if (editing ? f.dueDate !== fromRow(row).dueDate : !!f.dueDate) body.dueDate = f.dueDate; // the day it is to be paid
     if (moneyTouched) {
       body.baseAmount = String(r2(amount));
       body.gstRatePct = String(gstPct);
@@ -296,6 +298,9 @@ export default function QuickExpenseModal({
         <label className={`field${bad('expenseDate') ? ' oe-qx-bad' : ''}`} data-invalid={inv('expenseDate')} onBlur={touch('expenseDate')}><span>Expense Date</span>
           <input type="date" value={f.expenseDate} onChange={set('expenseDate')} max="2100-12-31" aria-invalid={bad('expenseDate') ? true : undefined} />
           {bad('expenseDate') && <em className="oe-qx-err">{errors.expenseDate}</em>}
+        </label>
+        <label className="field"><span>Payment date (when it is to be paid)</span>
+          <input type="date" value={f.dueDate} onChange={set('dueDate')} max="2100-12-31" />
         </label>
         <div className={`field${bad('category') ? ' oe-qx-bad' : ''}`} data-invalid={inv('category')} onBlur={touch('category')}><span>Category (optional)</span>
           <Combo creatable={!!acc.approver} value={f.category} onChange={set('category')} placeholder="Others, if left empty" aria-label="Category">

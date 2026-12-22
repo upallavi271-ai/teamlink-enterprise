@@ -1517,6 +1517,7 @@ function ledgerRow(r, names, txnDates, payment) {
     id: r.id,
     expenseCode: r.expenseCode || null,
     expenseDate: r.expenseDate || null,
+    dueDate: r.dueDate || r.expenseDate || null, // the day it is to be paid ("Payment date" in the table)
     category: r.category || null,
     repeats: repeatsOf(r), // "Monthly" / "Quarterly" / ... / "One-time"
     description: r.monthShare ? `${r.description || r.category || ''} (yearly bill of ₹${r.monthShare.full.toLocaleString('en-IN')}: ${r.monthShare.months} of 12 months${r.monthShare.span ? `: ${r.monthShare.span}` : ''})`.trim() : (r.description || null),

@@ -195,7 +195,7 @@ export default function ExpenseLedger({
     if (e.target.closest('button, a, input, select, label')) return;
     setOpenId(r.id);
   };
-  const cols = 18;
+  const cols = 19;
   const summary = rows.find((r) => r.id === openId);
 
   return (
@@ -249,7 +249,8 @@ export default function ExpenseLedger({
               <Sortable k="paid" num order={order} setOrder={setOrder}>Paid</Sortable>
               <Sortable k="pending" num order={order} setOrder={setOrder}>Pending</Sortable>
               <th>Status</th>
-              <th>Payment date</th>
+              <th title="The day the payment is to be made">Payment date</th>
+              <th title="The day it was actually paid">Payment done date</th>
               <th>Proof</th>
               <th className="oe-lg-actions-h">Action</th>
             </tr>
@@ -314,6 +315,10 @@ export default function ExpenseLedger({
                   {payChip(r.payment) && <div className="oe-lg-pay"><span className={payChip(r.payment).cls} title={payChip(r.payment).title}>{payChip(r.payment).text}</span></div>}
                 </td>
                 <td className="oe-nowrap">
+                  {r.dueDate ? fmtD(r.dueDate) : <span className="cell-muted">—</span>}
+                  {['PENDING', 'APPROVED'].includes(r.status) && r.dueDate && r.dueDate < new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) && <div><span className="status priority-high">Overdue</span></div>}
+                </td>
+                <td className="oe-nowrap">
                   {r.paymentDate
                     ? <span title={r.paymentDateSource === 'bank' ? 'The date on the bank statement line that paid it' : (r.paymentDateSource === 'marked' ? 'The day it was marked paid - no bank line or payment date is on record' : 'The payment date recorded on the bill')}>{fmtD(r.paymentDate)}{r.paymentDateSource === 'marked' && <span className="cell-muted"> (marked)</span>}</span>
                     : <span className="cell-muted" title={r.status === 'PAID' ? 'No payment date is on record for this bill' : 'Not paid yet'}>{r.status === 'PAID' ? 'date not recorded' : '—'}</span>}
@@ -366,7 +371,7 @@ export default function ExpenseLedger({
                 <td className="num" title={money2(t.total)}>{money(t.total)}</td>
                 <td className="num" title={money2(t.paid)}>{money(t.paid)}</td>
                 <td className="num" title={money2(t.pending)}>{money(t.pending)}</td>
-                <td colSpan={4} />
+                <td colSpan={5} />
               </tr>
             </tfoot>
           )}
