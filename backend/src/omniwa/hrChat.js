@@ -119,6 +119,9 @@ const asksVirtual = (t) => {
     || new RegExp(`\\b${MODE}\\b[^.?!\\n]{0,20}\\b${AFTER_MODE}\\b`, 'i').test(x)
     || new RegExp(`\\b(interview|connect|attend)\\b[^.?!\\n]{0,25}\\b(online|virtual|video|tele-?phonic|zoom|google meet|g-?meet|skype|(on|through|over|via|by) (the )?(phone|call))\\b`, 'i').test(x);
 };
+// "are you AI / a human?" (founder 2026-12-22: Manojna's name): the truth, with the HR person they can speak to
+const WHO_AM_I = 'I am the virtual assistant of the TeamLink HR team. Manojna from our HR team can speak with you directly. Please call 9032321414.';
+const asksIfAi = (t) => /\b(are|r) (you|u) (an? |the )?(real |actual )?(ai|a\.i\.?|bot|chat ?bot|robot|human|person|machine|computer)\b(?! (engineer|developer|interview))|\bis (this|it) (an? )?(ai|bot|chat ?bot|robot|automated|human|real person)\b(?! (engineer|developer|interview|job|role))|\b(talking|chatting|speaking) (to|with) (an? )?(real )?(ai|bot|robot|human|person|machine)\b|\b(nuvvu|nuvu|meeru|miru)\b.{0,15}\b(ai|bot|human|manishi)\b|^\s*(ai|bot|human|robot)\s*(aa+|ah+|na|enti)?\s*\?+\s*$/i.test(String(t || ''));
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
 const THANKS_ONCE = 'Thank you for your response.';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
@@ -217,6 +220,10 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, declined: true, reason: next ? 'detail' : 'why', askedDay: false, askedAvailability: false, update: null });
     ctx.handoff = `Not interested: ${about}`;
     return done(next || ASK_REASON);
+  }
+  if (asksIfAi(input)) {
+    ctx.handoff = `Asked whether this is AI or a person (told: virtual assistant): ${about}`;
+    return done(WHO_AM_I);
   }
   if (asksVirtual(input)) {
     ctx.handoff = `Asked for a virtual interview (told no, asked to come): ${about}`;
@@ -350,4 +357,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
