@@ -1073,6 +1073,8 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
   // Item 14: tell the employee (in-app, and email per the Admin setting).
   if (status === 'Approved') require('../utils/attendanceTasks').closeFixedFor(existing.employeeId); // an approved leave fixes the day: its attendance task closes
   if (status === 'Approved' || status === 'Rejected') hrmsNotify.leaveDecided({ leave, employee: existing.employee, by: req.user }).catch((e) => console.error('[leave] notify failed', e.message));
+  // Payroll hears about it now (utils/payrollLeaveRefresh.js): a draft record is recalculated, a hand-set one is flagged. After the response; never throws.
+  require('../utils/payrollLeaveRefresh').afterLeaveChange(leave.id);
   let view = null;
   try { view = await workflow.view(WF, leave.id, req.user, { canAct: false }); } catch { view = null; }
   return res.json({ ...leave, workflow: view });
@@ -1938,6 +1940,8 @@ router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approv
       hrmsNotify.leaveRaised({ leave: waiting, employee: existing.employee, toUserId: first.approverUserId, note: `The earlier approval was taken back by ${by}. Reason: ${reason}` })
         .catch((e) => console.error('[leave] telling the approver failed', e.message));
     }
+    // Payroll hears about it now (utils/payrollLeaveRefresh.js): a draft record is recalculated, a hand-set one is flagged. After the response; never throws.
+    require('../utils/payrollLeaveRefresh').afterLeaveChange(existing.id);
     return res.json({ ok: true, waitingFor, message: `${existing.employee ? `${existing.employee.name}'s` : 'The'} ${existing.type} of ${when} is waiting for approval again${waitingFor ? `, now with ${waitingFor}` : ''}. The days are back in the balance.` });
   } catch (err) {
     return next(err);
@@ -1989,6 +1993,8 @@ router.post('/:id/cancel', async (req, res, next) => {
     await logAudit({ userId: req.user.id, action: 'Leave cancelled by the employee', entity: 'LeaveRequest', entityId: leave.id, fromValue: existing.status, toValue: reason ? `Cancelled - ${reason}` : 'Cancelled' });
     await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
     await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month
+    // Payroll hears about it now (utils/payrollLeaveRefresh.js): a draft record is recalculated, a hand-set one is flagged. After the response; never throws.
+    require('../utils/payrollLeaveRefresh').afterLeaveChange(leave.id);
     return res.json({ ...leave, message: 'Your leave is cancelled.' });
   } catch (err) {
     return next(err);

@@ -39,6 +39,7 @@ async function reject(leave) {
     const row = await prisma.leaveRequest.findUnique({ where: { id: leave.id } });
     if (employee) await require('./hrmsNotify').leaveDecided({ leave: row, employee, by: { name: BY } }); // eslint-disable-line global-require
   } catch (e) { console.error('[leave] telling about the automatic rejection failed', e.message); }
+  require('./payrollLeaveRefresh').afterLeaveChange(leave.id); // eslint-disable-line global-require
   return true;
 }
 

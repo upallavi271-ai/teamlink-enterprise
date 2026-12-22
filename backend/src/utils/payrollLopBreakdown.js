@@ -467,7 +467,8 @@ async function forEntry(entry, { desk = true } = {}) {
     }
   }
   if (fromSummary) {
-    notes.push(`There are no day-by-day marks for this pay period. The payroll uses the attendance summary imported for ${fromSummary.from} to ${fromSummary.to}: ${fromSummary.payable} payable day(s) of ${workingDays}, so ${less(fromSummary.lop)} LOP day(s). The dates below are what the attendance module shows day by day (there are none).`);
+    const lateLeave = fromSummary.leaveAdded > 0 ? ` Leave approved after the sheet was imported adds ${less(fromSummary.leaveAdded)} paid day(s), so the payable days count as ${less(fromSummary.present)}.` : '';
+    notes.push(`There are no day-by-day marks for this pay period. The payroll uses the attendance summary imported for ${fromSummary.from} to ${fromSummary.to}: ${fromSummary.payable} payable day(s) of ${workingDays}, so ${less(fromSummary.lop)} LOP day(s).${lateLeave} The dates below are what the attendance module shows day by day (there are none).`);
   } else if (!override && typedByHand) {
     notes.push(entry.importNote
       ? `These LOP days were imported from the team's pay register (${String(entry.importNote).slice(0, 160)}), not worked out from attendance. The dates below are what the attendance module shows.`
