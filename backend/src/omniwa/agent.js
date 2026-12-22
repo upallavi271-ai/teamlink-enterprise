@@ -469,6 +469,15 @@ async function askModelOrdinary(conv, cfg, input) {
     };
     return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, optOut: (text) => optOut(conv, text) });
   }
+  // a STAFF NURSE on the Medical or Manufacturing numbers: the founder's nursing guide (omniwa/nursingChat.js, 22 Dec 2026)
+  const Nurse = require('./nursingChat'); // eslint-disable-line global-require
+  if (await Nurse.handles(conv, input).catch(() => false)) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), nurse: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Nurse.reply(conv, input, { state: JSON.parse(conv.collected || '{}').nurse || {}, save, optOut: (text) => optOut(conv, text) });
+  }
   const Doc = require('./doctorChat'); // eslint-disable-line global-require
   if (await Doc.handles(conv).catch(() => false)) {
     const save = async (state) => {

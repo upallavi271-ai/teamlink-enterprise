@@ -1,0 +1,70 @@
+// Staff Nurse chat: the founder's nursing training guide (22 Dec 2026). One question a turn, only the guide's openings and pay.
+'use strict';
+const assert = require('assert');
+const N = require('../src/omniwa/nursingChat');
+
+const ALL = Object.keys(N.JOBS);
+async function chat(msgs, start = {}) {
+  let st = JSON.parse(JSON.stringify(start));
+  const out = [];
+  for (const m of msgs) {
+    const r = await N.reply({}, m, { state: st, save: async (x) => { st = JSON.parse(JSON.stringify(x)); }, optOut: async () => {}, open: ALL });
+    out.push({ said: m, text: r.silent ? '' : r.reply, handoff: r.ctx.handoff });
+  }
+  return { out, st, last: out[out.length - 1] };
+}
+const at = (step, answers = {}) => ({ lang: 'en', step, answers: { name: 'Sita', qualification: 'GNM', ...answers }, asked: [], questions: [] });
+const show = process.argv.includes('--show');
+
+(async () => {
+  // the whole talk, in order
+  const full = await chat(['Hi', 'Yes', 'Sita Lakshmi', 'B.Sc Nursing', '3 years', 'ICU', 'Ventilator, monitors, IV lines', 'Vijayawada', 'Hyderabad', 'Yes', '16000 and 19000', 'Yes 60 days', 'Yes negotiable', '60 days', 'resume.pdf']);
+  if (show) full.out.forEach((x) => console.log(`C: ${x.said}\nA: ${x.text}`));
+  assert(/Are you looking for a Staff Nurse job/.test(full.out[0].text));
+  assert(/full name/.test(full.out[1].text) && /qualification/.test(full.out[2].text) && /years of experience/.test(full.out[3].text));
+  assert(/critical-care equipment/.test(full.out[5].text) && /current location/.test(full.out[6].text) && /Registration/.test(full.out[8].text));
+  assert(/negotiable/.test(full.out[11].text), full.out[11].text);
+  assert(/Thank you for sharing your details/.test(full.last.text), full.last.text);
+  assert(/Multiple Requirements/.test(full.last.handoff) && /Kompally/.test(full.last.handoff) && /Negotiable/.test(full.last.handoff));
+  for (const x of full.out) assert((x.text.match(/\?/g) || []).length <= 1, x.text);
+
+  const cases = [
+    ['I have three years of general ward experience', at('experience'), /current location|location would you prefer/],
+    ['I completed B.Sc Nursing and have four years of experience', at('qualification', { qualification: undefined }), /Which department/],
+    ['I am a fresher', at('experience'), /internship/],
+    ['What nursing jobs do you have?', at('interest'), /BMT Nurse/],
+    ['Where are the jobs located?', at('experience'), /Mancherial/],
+    ['No, I am not looking right now', {}, /No problem/],
+    ['I want to speak with HR', at('experience'), /convenient/],
+    ['What is the salary for the Chennai job?', at('experience'), /18,000–₹23,000/],
+    ['Will the hospital provide accommodation?', at('current'), /hospital’s policy.*current location/],
+    ['Can you guarantee me this job?', at('current'), /cannot guarantee/],
+    ['When is my interview?', at('current'), /not scheduled/],
+    ['Do you have an Emergency Nurse vacancy?', at('current'), /not in the openings/],
+    ['I am looking for a job in Bengaluru', at('preferred'), /willing to relocate/],
+    ['Can I apply for Gynecology?', at('current', { experience: '2 years', units: ['General Ward'] }), /maternity experience/],
+    ['I have ICU experience but never worked in BMT', at('department', { experience: '2 years' }), /not the same as BMT/],
+    ['I worked in a transplant unit', at('department', { experience: '2 years' }), /Bone Marrow/],
+    ['I do not have Nursing Council Registration', at('registration'), /thank you for informing me/i],
+    ['My notice period is 60 days', at('working', { fresher: undefined, experience: '2 years', units: ['General Ward'], current: 'Guntur', preferred: 'Chennai', registration: 'Yes', salary: '18000' }), /negotiable/],
+    ['I do not have an updated resume right now', at('resume', { experience: '2 years', units: ['General Ward'], current: 'x', preferred: 'Chennai', registration: 'Yes', salary: '1', working: 'No', joining: 'now' }), /share it when ready/],
+    ['salary entha?', at('current', { units: ['OT'] }), /25,000/],
+  ];
+  for (const [msg, start, want] of cases) {
+    const r = await chat([msg], start);
+    if (show) console.log(`C: ${msg}\nA: ${r.last.text}`);
+    assert(want.test(r.last.text), `${msg} -> ${r.last.text}`);
+    assert((r.last.text.match(/\?/g) || []).length <= 1, r.last.text);
+  }
+  const te = await chat(['naaku staff nurse job kavali']);
+  assert(/full name cheppagalara/.test(te.last.text), te.last.text);
+  // only the Medical and Manufacturing numbers, and a doctor stays with the doctor chat
+  const dep = (d) => ({ departments: async () => d, prisma: { requirement: { findUnique: async () => null } } });
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'I am a staff nurse', dep(['medical'])), true);
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'GNM completed', dep(['manufacturing'])), true);
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'I am a staff nurse', dep(['education'])), false);
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'I am a staff nurse', dep(['hr'])), false);
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'I am a doctor, MBBS', dep(['medical'])), false);
+  assert.strictEqual(await N.handles({ collected: '{}' }, 'Sales Officer job', dep(['manufacturing'])), false);
+  console.log('omniNursing: all passed');
+})().catch((e) => { console.error(e.message); process.exit(1); });
