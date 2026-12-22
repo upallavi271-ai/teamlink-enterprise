@@ -32,6 +32,7 @@ Never synced through Git (on purpose): databases, `.env` files, uploads, `node_m
 - What is it doing? `tail -50 /opt/teamlink-sync/sync.log` and `cat /opt/teamlink-sync/STATUS`.
 - If `/opt/teamlink-sync/ALERT` exists, something needs you: a failed build (rolled back automatically), or a VPS edit that clashes with a newer GitHub change. Resolve with `teamlink-sync.sh accept-github` (keep GitHub's version) or `accept-vps` (keep the VPS version).
 - Going back to an older release by hand: `.\deploy-local-to-vps.ps1 -RollbackTo <stamp>` still works (the folders `backend-old-<stamp>` are kept, the 3 newest).
+- Job Portal data saved before a deploy: the folder `portal-var` in `/root/teamlink-backups/<stamp>-before-auto-deploy/` (it was `portal-var.tgz` before). To put it back: `pm2 stop teamlink-enterprise`, rename the live `job_portal-main/var` aside, `cp -a <backup>/portal-var <live>/job-portal-app/job_portal-main/var`, `pm2 start teamlink-enterprise`.
 - Green Start: `gs-api/src` and `green-start-web/src` on the VPS are kept exactly equal to the pinned Green Start commit, so a file deleted in the Green Start repo is deleted on the VPS too. Each deploy first saves the code (`/opt/teamlink-sync/backups/greenstart-<stamp>/gs-code.tar.gz`) and the database. A failed deploy puts that code back exactly and restarts Green Start.
 
 ## Green Start: a rollback that did not finish (`/opt/teamlink-sync/gs-hold` exists)

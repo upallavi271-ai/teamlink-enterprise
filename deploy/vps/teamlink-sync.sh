@@ -497,26 +497,50 @@ deploy_teamlink() {   # new commit  [changed areas]
   if [[ $areas != *" job-portal-app "* ]] && [ $((be + fe)) -gt 0 ] && [ -d "$LIVE/backend/node_modules" ] && [ -d "$LIVE/frontend" ]; then
     deploy_teamlink_fast "$1" "$be" "$fe" "$BK"; return $?
   fi
-  log "TeamLink deploy of ${1:0:8} starting (backup $BK)"
+  # THE SLOW PARTS ARE DONE BEFORE ANYTHING IS STOPPED (22 Dec 2026: a Job Portal change stopped TeamLink for 5 minutes, and the WhatsApp AI answered late). The new
+  # screens are built and the new server prepared next to the live ones; the Job Portal's var/ (7 GB) is copied while it runs, and only what changed since is copied
+  # again after the stop. The saved copy of var/ is a folder in the backup (hard links of the mirror), no longer a tar made while everything waits.
+  local NEWB="$LIVE/backend-new-$STAMP" NEWF="$LIVE/frontend-new-$STAMP" VAR="$LIVE/job-portal-app/job_portal-main/var" MIR="$STATE/portal-var-mirror"
+  log "TeamLink deploy of ${1:0:8} starting (backup $BK): made ready while TeamLink keeps running"
+  rm -f "$STATE/switched"
   (
     set -e
     S() { echo "$1" > "$STATE/laststep"; }
-    S stopping; pm2 stop "$PM2_NAME"
+    rm -rf "$NEWB" "$NEWF"
+    S "building the screens (TeamLink still running)"
+    cp -a "$PKG/frontend" "$NEWF"; cd "$NEWF"
+    if cmp -s "$LIVE/frontend/package-lock.json" package-lock.json && [ -d "$LIVE/frontend/node_modules" ]; then cp -al "$LIVE/frontend/node_modules" node_modules; rm -rf node_modules/.vite node_modules/.cache; else npm install --no-audit --no-fund; fi
+    npm run build
+    S "preparing the server (TeamLink still running)"
+    cp -a "$PKG/backend" "$NEWB"; cd "$NEWB"
+    if cmp -s "$LIVE/backend/package-lock.json" package-lock.json && [ -d "$LIVE/backend/node_modules" ]; then cp -al "$LIVE/backend/node_modules" node_modules; rm -rf node_modules/.prisma; else npm install --no-audit --no-fund; fi
+    npx prisma generate
+    if [ -d "$VAR" ]; then
+      S "copying the Job Portal data (TeamLink still running)"
+      mkdir -p "$MIR"
+      # the database is being written while this first copy runs: files that change or vanish are copied again after the stop
+      nice -n 10 rsync -a --delete "$VAR/" "$MIR/" || true
+    fi
+    if [ "$portal" = 1 ] && [ -d "$LIVE/job-portal-app/job_portal-main" ]; then tar -czf "$BK/job-portal-code.tar.gz" -C "$LIVE/job-portal-app" --exclude=node_modules --exclude=var --exclude=run . ; fi
+    S stopping; echo 1 > "$STATE/switched"; pm2 stop "$PM2_NAME"
     # the Job Portal's own database (var/) is saved too: its migrations run when it starts, and the rollback below does not undo them
-    if [ -d "$LIVE/job-portal-app/job_portal-main/var" ]; then
+    if [ -d "$VAR" ]; then
       # the Job Portal runs its own Postgres inside var/dev-db; it needs a few seconds to shut down after "pm2 stop". Copy it only when it is down.
-      PIDF="$LIVE/job-portal-app/job_portal-main/var/dev-db/postmaster.pid"; w=0
+      PIDF="$VAR/dev-db/postmaster.pid"; w=0
       portal_pg_up() { [ -f "$PIDF" ] && kill -0 "$(head -1 "$PIDF" 2>/dev/null)" 2>/dev/null; }
       S "waiting for the Job Portal database to stop"
       while portal_pg_up && [ $w -lt 90 ]; do sleep 1; w=$((w+1)); done
       if portal_pg_up; then echo "the Job Portal database is still running after 90 s: not saving it, deploy stopped"; exit 1; fi
       [ $w -gt 0 ] && echo "waited ${w}s for the Job Portal database to stop"
       S "saving the Job Portal database"
-      tar -czf "$BK/portal-var.tgz" -C "$LIVE/job-portal-app/job_portal-main" var || [ $? -eq 1 ]     # exit 1 = a file changed while reading; fine once Postgres is down
+      # --modify-window=-1: times are compared to the nanosecond (a Postgres file keeps its size when it is written again within the same second)
+      rsync -a --delete --modify-window=-1 "$VAR/" "$MIR/"
+      cp -al "$MIR" "$BK/portal-var"      # rsync replaces a changed file instead of writing into it, so this copy stays as it is
     fi
     OLDB="$LIVE/backend-old-$STAMP"; OLDF="$LIVE/frontend-old-$STAMP"
+    S "switching the server"
     mv "$LIVE/backend" "$OLDB"; mv "$LIVE/frontend" "$OLDF"
-    cp -a "$PKG/backend" "$LIVE/backend"; cp -a "$PKG/frontend" "$LIVE/frontend"
+    mv "$NEWB" "$LIVE/backend"; mv "$NEWF" "$LIVE/frontend"
     cp "$OLDB/.env" "$LIVE/backend/.env"
     # the live database is KEPT (never replaced by a deploy). WAL mode: the newest committed rows sit in dev.db-wal until a checkpoint,
     # so the -wal / -shm files go WITH it (FIX 2026-10-24: deleting them threw those rows away). TeamLink is stopped here, so they are consistent.
@@ -528,7 +552,6 @@ deploy_teamlink() {   # new commit  [changed areas]
     rsync -a --ignore-existing --exclude=node_modules --exclude=/src --exclude=/scripts --exclude=/test-fixtures --exclude=/prisma/migrations --exclude='*.db-wal' --exclude='*.db-shm' --exclude='*.db-journal' "$OLDB/" "$LIVE/backend/"
     if [ "$portal" = 1 ]; then
       R=$LIVE; mkdir -p "$R/job-portal-app"
-      if [ -d "$R/job-portal-app/job_portal-main" ]; then tar -czf "$BK/job-portal-code.tar.gz" -C "$R/job-portal-app" --exclude=node_modules --exclude=var --exclude=run . ; fi
       ( cd "$PKG/job-portal-app" && tar cf - . ) | ( cd "$R/job-portal-app" && tar xf - )
       ( cd "$R/job-portal-app/job_portal-main" && npm install --include=dev --no-audit --no-fund )
       ( cd "$R/job-portal-app/job_portal-main/api" && npm install --omit=dev --no-audit --no-fund )
@@ -538,16 +561,17 @@ deploy_teamlink() {   # new commit  [changed areas]
       grep -q '^JOB_PORTAL_PUSH_SECRET=' "$ENVF" || echo "JOB_PORTAL_PUSH_SECRET=$(openssl rand -hex 24)" >> "$ENVF"
       grep -q '^JOBPORTAL__AUTH_SECRET=' "$ENVF" || echo "JOBPORTAL__AUTH_SECRET=$(openssl rand -hex 32)" >> "$ENVF"
     fi
-    S "installing backend"
-    cd "$LIVE/backend"
-    if cmp -s "$OLDB/package-lock.json" package-lock.json && [ -d "$OLDB/node_modules" ]; then cp -al "$OLDB/node_modules" node_modules; else npm install --no-audit --no-fund; fi
-    S "database migrations"; npx prisma migrate deploy
-    npx prisma generate
-    S "building the frontend"; cd "$LIVE/frontend" && npm install --no-audit --no-fund && npm run build
-    S restarting; cd "$LIVE/backend" && pm2 restart "$PM2_NAME" --update-env && pm2 save
-    sleep 5
+    S "database migrations"; cd "$LIVE/backend" && npx prisma migrate deploy
+    S restarting; pm2 restart "$PM2_NAME" --update-env && pm2 save
+    sleep 3
   ) >>"$LOG" 2>&1
   local rc=$?
+  if [ $rc -ne 0 ] && [ ! -f "$STATE/switched" ]; then
+    rm -rf "$NEWB" "$NEWF"
+    alert "TeamLink deploy of ${1:0:8} FAILED while $(cat "$STATE/laststep" 2>/dev/null). Nothing was switched: the live site kept running the previous release."
+    return 1
+  fi
+  rm -rf "$NEWB" "$NEWF"
   if [ $rc -eq 0 ] && health_teamlink; then
     log "TeamLink is healthy on ${1:0:8}"
     # the base is what is LIVE now (the package plus the data that stayed), so data files are never mistaken for VPS code edits
