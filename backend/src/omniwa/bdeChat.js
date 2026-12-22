@@ -74,7 +74,7 @@ const I = [];
 const Ik = (id, re, answer, tag) => I.push({ id, re, answer, tag });
 Ik('stop', STOPWORDS, () => 'Understood. We respect your preference and will record your request to stop further communication.', 'OPTED_OUT');
 Ik('candcomplaint', /\b(candidates?|profiles?|(doctor|faculty|employee|staff) (you sent|sent))\b[^.?]{0,40}\b(not suitable|unsuitable|rejected|failed|absconded|left without|did not join|didn'?t join|mistake|wrong profile|poor|bad|not good)\b|\b(profiles?|candidates?) (are|were) not suitable\b/i, () => 'Thank you for the feedback. I have noted it and will forward it to the concerned BDE.', ESCALATE);
-Ik('discount', /\b(reduce|discount|waive|special (rate|price|pricing)|lower (the )?(fee|charges?)|negotiat\w+[^.?]{0,15}(fee|charges?|rate)|too (high|much|costly|expensive)|bulk[^.?]{0,15}(rate|price|charges?))\b/i, () => 'We understand your expectations. We can discuss your commercial requirements with our authorized team, and any special rate needs their approval.', ESCALATE);
+Ik('discount', /\b(negot\w*|negoc\w*|nego)\b[^.?]{0,40}(\d+\s*%|percent|fee|charges?|commission|rate|price|terms)|\b(till|upto|up to|only|at)\s*\d+(\.\d+)?\s*%|\d+(\.\d+)?\s*%\s*(\+|plus|and)?\s*(\d+\s*%\s*)?gst|how much (will |can |could )?you (will |can |could )?(provide|offer|give|reduce|charge)|\b(reduce|discount|waive|special (rate|price|pricing)|lower (the )?(fee|charges?)|negotiat\w+[^.?]{0,15}(fee|charges?|rate)|too (high|much|costly|expensive)|bulk[^.?]{0,15}(rate|price|charges?))\b/i, () => 'Noted. We will discuss this with our management and inform you.', ESCALATE);
 Ik('cheaper', /\banother (consultancy|agency|firm)[^.?]{0,25}(less|cheaper|lower)\b|\b(charges?|fees?|rates?) (less|lower|cheaper)\b/i, () => 'We understand that commercial terms are important. We would be happy to explain our service process and discuss your expectations with our authorized team.', ESCALATE);
 Ik('refund', /\brefund\b/i, () => 'I understand your concern. Refunds are subject to the signed agreement and management approval. I can record your request and arrange a discussion with our authorized representative.', ESCALATE);
 Ik('replext', /\b(replacement)\b[^.?]{0,30}\b(\d+|two|three|four|six)\s*months?\b|\b(\d+|two|three|four|six)\s*months?\b[^.?]{0,25}\breplacement\b|\bextended replacement\b/i, () => 'Our standard policy includes one month of free replacement, subject to the signed agreement. We can discuss an extended period and any applicable additional charges with our authorized team.', ESCALATE);
@@ -268,7 +268,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   const usable = (stepAnswer && !asking) ? real.filter((h) => ['fee', 'discount', 'refund', 'replext', 'replcase', 'cheaper', 'free', 'candcomplaint', 'ceo', 'badexp', 'human', 'bot', 'agreement', 'nda'].includes(h.id)) : real;
   if (usable.length && (asking || !stepAnswer || usable.some((h) => h.tag === ESCALATE))) {
     const first = usable[0];
-    say(first.answer());
+    // the second time the client presses on the fee: only "we will inform you" (founder 2026-12-22)
+    if (first.id === 'discount' && s.flags.includes('DISCOUNT_ASKED')) say('We will inform you once we hear from our management.'); else say(first.answer());
+    if (first.id === 'discount') s.flags.push('DISCOUNT_ASKED');
     if (first.tag === 'OPTED_OUT') { s.step = 'closed'; if (typeof optOut === 'function') await optOut(t).catch(() => {}); tell('OPTED_OUT'); return finish(); }
     if (first.id === 'stopfuture' || first.id === 'novacancy') { s.step = 'future'; s.flags.push('COLD'); tell('COLD - no requirement now'); return finish(); }
     if (first.tag) { tell(first.tag === ESCALATE ? `ESCALATION - ${first.id}` : first.tag); }
@@ -365,6 +367,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     if (AMBIG.test(t) || YES.test(t) || NO.test(t)) { say(nextQ()); return finish(); }
     // a scenario sentence is a question to ask back, then the flow resumes
     const sc = !asking && SCEN.find(([re]) => re.test(t) && (key === 'salary' || !/accommodation|food|relocat/i.test(t)));
+    if (key === 'vacancies' && !numberIn(t) && asking) { say(nextQ()); return finish(); }
     if (key === 'vacancies') {
       p.vacancies = String(numberIn(t) || t.slice(0, 40));
       // "CSE 3, ECE 2": each position takes its own number

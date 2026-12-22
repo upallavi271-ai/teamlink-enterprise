@@ -45,9 +45,13 @@ const questions = (t) => (String(t).match(/\?/g) || []).length;
   // commercial questions: answered from the terms, never approved
   ({ out } = await chat(['What are your charges?', 'Can you reduce your charges?', 'We need three months replacement', 'I want a refund']));
   assert(/8\.33%/.test(out[0].text), 'fee');
-  assert(/authorized team/i.test(out[1].text) && /ESCALATION/.test(out[1].handoff) && !/\b(yes|approved|reduced)\b/i.test(out[1].text), 'discount goes to the BDE');
+  assert(/discuss this with our management and inform you/i.test(out[1].text) && /ESCALATION/.test(out[1].handoff) && !/\b(yes|approved|reduced)\b/i.test(out[1].text), 'discount goes to management, nothing is approved');
   assert(/extended/i.test(out[2].text) && /ESCALATION/.test(out[2].handoff), 'extended replacement goes to the BDE');
   assert(/management approval/i.test(out[3].text) && /ESCALATION/.test(out[3].handoff), 'refund goes to the BDE');
+  // in the middle of the details (founder 2026-12-22 screenshot): the negotiation is noted, then the vacancies question goes on
+  ({ out } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'assistant professor and associate professor 3', 'no can we negocicate till 7 % + 15% gst', 'for how much you will provide?']));
+  assert(/discuss this with our management and inform you/i.test(out[5].text) && /how many vacancies/i.test(out[5].text) && !/8\.33/.test(out[5].text), 'negotiation answered, then vacancies again');
+  assert(/inform you/i.test(out[6].text) && /ESCALATION/.test(out[5].handoff), 'asked again: we will inform');
   // a candidate complaint is not discussed
   ({ out } = await chat(['The profiles you sent are not suitable']));
   assert(/forward it to the concerned BDE/i.test(out[0].text) && !/why|reason/i.test(out[0].text), 'candidate complaint forwarded, not investigated');
