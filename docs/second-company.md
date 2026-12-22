@@ -102,7 +102,9 @@ TeamLink's own deploy script is not changed. Pause the company only: `touch /opt
 
 * **Wording and logo.** The company's own screens carry its name. Payslips, agreements, certificates and the password-reset e-mail draw a logo from
   `frontend/src/assets/teamlink-full-logo.png`; the company's copy has no such file, so those documents carry no logo until the company gives one
-  (save it as `/opt/company-nish/config/logo.png`, the next release uses it). The text of agreements, broadcast mails and AI-call greetings still says "TeamLink Consultants"
+  (save it as `/opt/company-nish/config/logo.png`, the next release uses it). **The payslip PDF is the exception** (2026-12-22): a copy started with
+  `COMPANY_KEY=nish` prints NISH Technologies' own payslip layout (`utils/payslipPdfNish.js`, from the sample the founder gave) with the NISH logo kept in
+  `backend/assets/nish-logo.png`; TeamLink's payslip is unchanged. Test: `node scripts/payslip-nish-format-test.js`. The text of agreements, broadcast mails and AI-call greetings still says "TeamLink Consultants"
   in about 100 places: a separate wording pass is needed before this company uses those features with its own customers. A few screen labels also still say
   "TeamLink" (for example the Invoices page header "TeamLink Accounts / Invoice"); they are wording, not data.
 * **Green Start (Omni-Channel, AI Marketing) and the Job Portal** for this company: separate installs (own database, own ports, own address). Not done.

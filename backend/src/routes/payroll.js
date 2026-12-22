@@ -901,6 +901,7 @@ async function payslipPayload(slip) {
       esiNumber: e.esiNumber || null,
       pfNumber: e.pfNumber || null,
       dateOfJoining: fmtDoj(e.dateOfJoining),
+      dateOfJoiningIso: e.dateOfJoining && !Number.isNaN(new Date(e.dateOfJoining).getTime()) ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null, // NISH payslip prints 2025-03-26
       department: e.department || null,
       designation: e.designation || null,
       location: e.location || e.branch || null,

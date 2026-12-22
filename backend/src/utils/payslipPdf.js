@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const LS = require('./letterStyle');
+const NISH = require('./payslipPdfNish');
 
 const LOGO = path.resolve(__dirname, '../../../frontend/src/assets/teamlink-full-logo.png');
 
@@ -58,8 +59,15 @@ function show(v) {
   return v === null || v === undefined || v === '' ? DASH : String(v);
 }
 
+// Which layout: the NISH copy of the app (COMPANY_KEY=nish) prints NISH Technologies' own payslip (utils/payslipPdfNish.js, founder
+// 2026-12-22); everything else - TeamLink itself - keeps the layout below. opts.style ('nish' | 'teamlink') forces one, for tests.
+function styleFor(opts) {
+  return (opts && opts.style) || (String(process.env.COMPANY_KEY || '').toLowerCase() === 'nish' ? 'nish' : 'teamlink');
+}
+
 // Writes the PDF for one payslip payload to `out` (an HTTP response or a file stream).
-function renderPayslip(p, out) {
+function renderPayslip(p, out, opts = {}) {
+  if (styleFor(opts) === 'nish') return NISH.renderPayslipNish(p, out, opts);
   const doc = new PDFDocument({
     size: 'A4',
     margin: 0,
@@ -226,4 +234,4 @@ function renderPayslip(p, out) {
   return doc;
 }
 
-module.exports = { renderPayslip };
+module.exports = { renderPayslip, styleFor };
