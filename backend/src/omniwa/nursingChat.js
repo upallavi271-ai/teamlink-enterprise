@@ -42,7 +42,8 @@ async function handles(conv, input, deps = {}) {
   if (!depts.some((d) => d === 'medical' || d === 'manufacturing') || depts.includes('education')) return false;
   let mem = {};
   try { mem = JSON.parse(conv.collected || '{}'); } catch { /* empty */ }
-  if (mem.nurse) return true;
+  // a talk already started stays on the number it was started on: the same phone writing to the Manufacturing number gets that number's own chat (22 Dec 2026)
+  if (mem.nurse && (mem.nurse.numberId ? mem.nurse.numberId === conv.numberId : depts.includes('medical'))) return true;
   const t = String(input || '');
   if (NURSE.test(t) && !DOCTOR.test(t)) return true;
   if (!conv.requirementId || (mem.doc && mem.doc.step)) return false;
@@ -200,6 +201,7 @@ function summary(s) {
 async function reply(conv, input, { state = {}, save = async () => {}, optOut, open, prisma } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const s = { lang: null, step: null, ...state, answers: { ...(state.answers || {}) }, asked: [...(state.asked || [])], questions: [...(state.questions || [])] };
+  if (conv && conv.numberId) s.numberId = conv.numberId;
   const a = s.answers;
   const t = String(input || '').trim();
   const d = digits(t);
