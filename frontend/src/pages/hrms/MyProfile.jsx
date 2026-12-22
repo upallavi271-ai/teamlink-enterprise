@@ -19,6 +19,7 @@ import ListFilterBar, { useListFilters, ListEmpty } from '../../components/ui/Li
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { employeeStatusField, EMPLOYEE_OPENING } from '../../hrStatus';
 import ReferPanel from '../../components/referrals/ReferPanel.jsx'; // ATS-100 B6.1
+import LetterAccept from '../../components/LetterAccept.jsx';
 
 // Only STL/TL are restricted to their own department — Manager/Assistant
 // Manager have cross-department oversight (matches backend/src/routes/employees.js).
@@ -100,6 +101,7 @@ export default function MyProfile() {
   const [olBusy, setOlBusy] = useState(false);
   const [olError, setOlError] = useState('');
   const [apBusy, setApBusy] = useState(false);
+  const [lettersVersion, setLettersVersion] = useState(0); // an accepted letter is filed again: the appraisal card reads its document again
   const [apError, setApError] = useState('');
   // the relieving letter / service certificate HR issued: the file route checks it is this employee's own
   const [xlBusy, setXlBusy] = useState('');
@@ -356,7 +358,8 @@ export default function MyProfile() {
         </div>
       )}
 
-      {employee.id && <MyAppraisalLetter employee={employee} />}
+      {employee.id && <MyAppraisalLetter key={lettersVersion} employee={employee} />}
+      {employee.id && <LetterAccept onAccepted={() => setLettersVersion((v) => v + 1)} />}
 
       {employee.exitLetters && (
         <div className="card section">

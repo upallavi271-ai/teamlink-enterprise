@@ -343,6 +343,12 @@ async function pdfFor(employeeId, kind, typed, facts) {
   // the day typed on the screen; else the day set on the facts (the employee's own copy); else the day it was released; else today
   const letterDate = input.letterDate || f.letterDate || await releasedOf(kind, f) || today();
   const model = modelOf(kind, { ...f, letterDate }, input);
+  // the employee accepted exactly this letter with a one-time code (utils/letterAccept.js): the acceptance is printed where they sign
+  const LA = require('./letterAccept'); // eslint-disable-line global-require
+  if (LA.KINDS.includes(kind)) {
+    const acc = await LA.acceptedFor(f.employee.id, kind, LA.fingerprint(model)).catch(() => null);
+    if (acc) model.accepted = { name: acc.name, lines: LA.linesFor(acc) };
+  }
   return { pdf: await exitLetters.renderPdf(model), fileName: model.fileName, facts: f, model, letterDate };
 }
 
@@ -382,6 +388,15 @@ async function keep(kind, made, actor) {
   await remember(f.employee.id, meta.docType, made.letterDate, { ...releaseOf(kind, f), user: actor });
   await logAudit({ userId: actor ? actor.id : null, action: `${meta.title} generated`, entity: 'Employee', entityId: f.employee.id, toValue: `${f.name} (${f.code})` });
   return {};
+}
+
+// The employee accepted their letter: make it again (it now carries the acceptance) and keep it in their documents, in their own name.
+// ownFacts: the facts the employee's own copy is made from (ownAppointment below). -> { error } | { ok: true }
+async function fileFor(employeeId, kind, actor, { ownFacts } = {}) {
+  const made = await pdfFor(employeeId, kind, {}, ownFacts);
+  if (made.error) return { error: made.error };
+  const kept = await keep(kind, made, actor);
+  return kept.error ? { error: kept.error } : { ok: true };
 }
 
 // HR pressed Save to Documents: kept on the file, nothing emailed. -> { state: 'SAVED', fileName } | { state: 'NOT_SAVED', message }
@@ -441,4 +456,4 @@ async function ownAppointment(employeeId) {
   return why ? { why } : { facts };
 }
 
-module.exports = { ownAppointment, KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, listFor, save, send, sendEnabled, payLetterHidden };
+module.exports = { ownAppointment, KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, fileFor, listFor, save, send, sendEnabled, payLetterHidden };

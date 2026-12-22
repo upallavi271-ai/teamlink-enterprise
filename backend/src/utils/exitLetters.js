@@ -257,8 +257,13 @@ async function renderPdf(m) {
         doc.moveDown(m.compact ? 0.8 : 1.6);
         doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text('Accepted and agreed', L, doc.y, { width: W });
         doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), { width: W });
-        doc.moveDown(m.compact ? 1 : 1.4);
-        doc.text('Signature: ______________________          Date: ______________', { width: W });
+        if (m.accepted) { // the employee accepted with a one-time code (utils/letterAccept.js): said in words where they would sign
+          doc.moveDown(0.4);
+          m.accepted.lines.forEach((line, i) => doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === 0 ? 10 : 9.5).fillColor(i === 0 ? '#1f6b3a' : '#222').text(t(line), L, doc.y, { width: W }));
+        } else {
+          doc.moveDown(m.compact ? 1 : 1.4);
+          doc.text('Signature: ______________________          Date: ______________', { width: W });
+        }
       }
       if (m.annexure) {
         // on the same page when the whole table fits below the signature, otherwise on its own page
