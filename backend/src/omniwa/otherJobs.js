@@ -26,7 +26,8 @@ function read(r) {
 
 async function openJobs(prisma) {
   const p = prisma || require('../db'); // eslint-disable-line global-require
-  return p.requirement.findMany({ where: { status: 'OPEN' }, select: { id: true, title: true, department: true, location: true, experience: true, salary: true, jobDescription: true, description: true }, take: 200 });
+  const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
+  return p.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, select: { id: true, title: true, department: true, location: true, experience: true, salary: true, jobDescription: true, description: true }, take: 200 });
 }
 
 /** Up to three jobs for what they wrote. place = a place they named that some job is in. */

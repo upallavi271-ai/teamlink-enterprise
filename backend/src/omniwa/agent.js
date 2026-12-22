@@ -517,6 +517,16 @@ async function askModelOrdinary(conv, cfg, input) {
   }
   // the Manufacturing department's numbers: the Sales Officer screening of the founder's document (omniwa/manufacturingChat.js, 2026-12-16)
   const Mfg = require('./manufacturingChat'); // eslint-disable-line global-require
+  // a promotion of another Manufacturing job (Hardware Engineer ...): that job's own chat, never the Sales Officer's (omniwa/mfgRole.js, 2026-12-22)
+  const Role = require('./mfgRole'); // eslint-disable-line global-require
+  const roleJobs = await Role.jobsFor(conv);
+  if (roleJobs.length) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), role: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Role.reply(conv, input, { jobs: roleJobs, state: JSON.parse(conv.collected || '{}').role || {}, save });
+  }
   if (await Mfg.handles(conv).catch(() => false)) {
     const save = async (state) => {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), mfg: state });
