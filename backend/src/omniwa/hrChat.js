@@ -71,6 +71,16 @@ const lastDateOf = (jd) => { // the JD's closing date: the last day an interview
   if (!Number.isFinite(t)) return null;
   const d = new Date(t); return new Date(Date.UTC(d.getFullYear() > 2000 ? d.getUTCFullYear() : d.getFullYear(), d.getUTCMonth(), d.getUTCDate()));
 };
+// AT THE OFFICE (founder 2026-12-22: a candidate waiting in the office was answered with timings, "tomorrow" and reschedule): once they say they have arrived, the rest
+// of that day's chat is read with that in mind. The chat goes to HR.
+const ARRIVED = /\b(i\s*am|i'?m|iam|we are)\b[^.?!\n]{0,25}\b(in|at|inside|outside)\b[^.?!\n]{0,15}\b(office|reception|ground floor|building|gate)\b|\b(reached|arrived)\b|\bwaiting\b[^.?!\n]{0,15}\b(office|reception|outside|downstairs)\b|\boffice (lo|daggara) v?unna|\bvacch?anu\b/i;
+const NOT_YET = /\b(not|never|haven'?t|will|shall|once|after|when|before|if)\b[^.?!\n]{0,14}\b(reach|reached|arrive|arrived)\b|\b(reached|arrived) home\b/i;
+const LOST = /\b(unable|not able|can'?t|cannot|couldn'?t)\b[^.?!\n]{0,15}\b(find|locate)\b|\bwhich floor\b|\bground floor\b/i;
+const FORM = /\bqr\b|\bscan\w*|\bform\b|\b(mobile?|mobil|phone)\b[^.?!\n]{0,15}\bnot (support|work|scann|open)\w*/i;
+const AT_OFFICE = `Thank you for coming. Please wait at our office, 6th floor, 606; our HR team will meet you. If nobody has met you yet, please call HR on ${HR_PHONE}.`;
+const FIND_US = `Please come to the 6th floor, office 606.\n\nTeamLink Consultants\n${ADDRESS}\nMap: ${MAP}\n\nIf you cannot find it, call HR on ${HR_PHONE}.`;
+const FORM_HELP = 'No problem. Please tell our team at the office, they will help you with the form.';
+const STILL_HERE = `Please stay at the office; this chat is marked for our HR team. You can also call HR on ${HR_PHONE}.`;
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
 const THANKS_ONCE = 'Thank you. All the best for your interview!';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
@@ -134,6 +144,24 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     return { ctx, calls, reply: interested ? THANKS_ONCE : 'Thank you for your response.', written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
+  const today = istDate(now).toISOString().slice(0, 10);
+  const here = state && state.arrived === today;
+  const arriving = ARRIVED.test(input) && !NOT_YET.test(input);
+  if (arriving || LOST.test(input) || (here && FORM.test(input))) {
+    const text = LOST.test(input) ? FIND_US : here && FORM.test(input) ? FORM_HELP : !here ? AT_OFFICE : STILL_HERE;
+    ctx.handoff = `URGENT - the candidate is at the office now: ${about}`;
+    // the same line is not sent over and over
+    if (here && cur.atOffice === text) return { ctx, calls, reply: '', silent: true, written: true, trusted };
+    await save({ ...cur, arrived: today, atOffice: text, askedDay: false, askedAvailability: false, update: null, declined: false });
+    return done(text);
+  }
+  // still at the office: "yes", "but why ..?" are not a new interview day; a real question (salary, role, reschedule) is answered below
+  if (here && !notInterested(input) && !isThanks(input) && !/salary|\bctc\b|package|\brole\b|\bjob\b|experience|location|document|resume|re-?schedul|another day|contact|number|whom/i.test(input)) {
+    ctx.handoff = `URGENT - the candidate is at the office now: ${about}`;
+    if (cur.atOffice === STILL_HERE) return { ctx, calls, reply: '', silent: true, written: true, trusted };
+    await save({ ...cur, atOffice: STILL_HERE });
+    return done(STILL_HERE);
+  }
   if (state && state.reason && !/\?\s*$/.test(input)) {
     const noMore = notInterested(input) || /^\s*(no+|nothing|no thanks?( you)?|not required|vaddu|ledu)\s*[.!]*\s*$/i.test(input);
     if (noMore) { await save({ ...state, reason: null, declined: true }); ctx.handoff = `Not interested: ${about}`; return done(NO_PROBLEM); }
