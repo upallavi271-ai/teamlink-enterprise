@@ -157,7 +157,7 @@ function parts(f, i, { notice, joined, acceptBy }) {
       p(`${pay} Salary is paid for the period from the 16th to the 15th of the next month and is credited by the 30th. It is subject to applicable taxes and statutory deductions.`),
       H('3. Probation and confirmation'),
       p(`You will be on probation for ${months} from the date of joining. On successful completion, with performance that meets the company’s standards, you will be confirmed in writing as a permanent employee, with the benefits that apply to permanent employees. Any revision of your salary depends on your performance and is given to you in writing.`),
-      { room: 150 },
+      { room: 150 + (f.signatory && f.signatory.png ? require('./letterStyle').SEAL_ROOM : 0) }, // the stamp and signature need more room above the line // eslint-disable-line global-require
       p(`Your employment is governed by the terms and conditions in Annexure B. The notice period is ${notice}. Please sign and return a copy of this letter${acceptBy ? ` by ${acceptBy}` : ''} to confirm your acceptance.`),
       { signs: true },
       { annexure: true },

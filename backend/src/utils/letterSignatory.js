@@ -21,14 +21,29 @@ function parse(r) {
   try { const v = r && r.value ? JSON.parse(r.value) : {}; return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
 
-// -> { name, title, png (Buffer | null), signatureUpdatedAt, updatedByName, updatedAt }
+// THE BUILT-IN STAMP AND SIGNATURE (founder, 2026-12-22): the company stamp with the signatory's signature across it, a transparent
+// picture that ships with TeamLink (backend/assets/letter-stamp-sign.png). Every letter prints it above "Authorised Signatory / HR
+// Department", so nobody uploads anything. A picture uploaded in Company Setup (if HR ever changes) replaces it; removing that
+// picture brings the built-in one back.
+const BUILT_IN_FILE = require('path').resolve(__dirname, '../../assets/letter-stamp-sign.png');
+let builtInCache;
+function builtIn() {
+  if (builtInCache !== undefined) return builtInCache;
+  try { builtInCache = require('fs').readFileSync(BUILT_IN_FILE); } catch { builtInCache = null; } // eslint-disable-line global-require
+  return builtInCache;
+}
+
+// -> { name, title, png (Buffer | null), custom, signatureUpdatedAt, updatedByName, updatedAt }
+// png = the picture uploaded in Company Setup, else the built-in stamp and signature; custom = the uploaded one is in use
 async function load() {
   const r = await row();
   const v = parse(r);
+  const uploaded = v.signaturePng ? Buffer.from(v.signaturePng, 'base64') : null;
   return {
     name: cleanText(v.name, 80),
     title: cleanText(v.title, 120),
-    png: v.signaturePng ? Buffer.from(v.signaturePng, 'base64') : null,
+    png: uploaded || builtIn(),
+    custom: !!uploaded,
     signatureUpdatedAt: v.signatureUpdatedAt || null,
     updatedByName: r ? r.updatedByName : null,
     updatedAt: r ? r.updatedAt : null,
@@ -38,7 +53,7 @@ async function load() {
 // What the Company Setup screen shows (never the picture's bytes; that has its own route).
 async function summary() {
   const s = await load();
-  return { name: s.name, title: s.title, hasSignature: !!s.png, signatureUpdatedAt: s.signatureUpdatedAt, updatedByName: s.updatedByName, updatedAt: s.updatedAt };
+  return { name: s.name, title: s.title, hasSignature: !!s.png, builtIn: !s.custom && !!s.png, signatureUpdatedAt: s.signatureUpdatedAt, updatedByName: s.updatedByName, updatedAt: s.updatedAt };
 }
 
 // A data URL (PNG or JPEG) -> a small PNG. -> { png } | { error }
@@ -92,4 +107,4 @@ async function save(body, user) {
   return { ok: true, value: await summary() };
 }
 
-module.exports = { KEY, MAX_BYTES, load, summary, save, normalise };
+module.exports = { KEY, MAX_BYTES, BUILT_IN_FILE, builtIn, load, summary, save, normalise };

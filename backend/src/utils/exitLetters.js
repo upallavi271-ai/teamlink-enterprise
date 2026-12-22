@@ -238,14 +238,16 @@ async function renderPdf(m) {
 
     if (!m.signInBody) { // a letter with annexures places its signatures and annexure itself (utils/letterBlocks.js)
       // signature (kept on one page)
-      const signRoom = (m.accept ? 200 : 130) - (m.compact ? 45 : 0);
+      const more = m.sign.png ? LSTYLE.SEAL_ROOM : 0; // the stamp and signature need room above the line
+      const signRoom = (m.accept ? 200 : 130) - (m.compact ? 45 : 0) + more;
       if (doc.y > doc.page.height - doc.page.margins.bottom - signRoom) doc.addPage();
       doc.moveDown(m.compact ? 0.2 : 0.6);
       doc.font('Helvetica').fontSize(10.5).fillColor('#222').text('Yours sincerely,', L, doc.y, { width: W });
       doc.font('Helvetica-Bold').text(t(`For ${m.sign.company}`), { width: W });
       doc.moveDown(m.compact ? 2.6 : 3);
+      doc.y += more;
       const sy = doc.y;
-      if (m.sign.png) { try { doc.image(m.sign.png, L, sy - 36, { height: 32 }); } catch { /* the line stands alone */ } }
+      if (m.sign.png) { try { doc.image(m.sign.png, L, sy - LSTYLE.SEAL_H - 1, { height: LSTYLE.SEAL_H }); } catch { /* the line stands alone */ } }
       doc.moveTo(L, sy).lineTo(L + 200, sy).lineWidth(0.8).strokeColor('#8b93a3').stroke();
       doc.y = sy + 5;
       doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text(t(m.sign.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: W });

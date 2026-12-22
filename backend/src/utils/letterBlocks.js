@@ -62,7 +62,8 @@ function bullets(doc, list, { L, W, t }) {
 // company on the left, the employee on the right; kept together on one page
 function signatures(doc, { L, W, t, model }) {
   const s = model.sign;
-  room(doc, 108);
+  const more = s.png ? LSTYLE.SEAL_ROOM : 0; // the stamp and signature need room above the line
+  room(doc, 108 + more);
   doc.moveDown(0.15);
   const colW = W / 2 - 12;
   const R = L + W / 2 + 12;
@@ -70,8 +71,8 @@ function signatures(doc, { L, W, t, model }) {
   doc.font('Helvetica-Bold').fontSize(10.2).fillColor('#111').text(t(`For ${s.company}`), L, top, { width: colW });
   const leftEnd = doc.y;
   doc.text('Employee', R, top, { width: colW });
-  const sy = Math.max(leftEnd, doc.y) + 30;
-  if (s.png) { try { doc.image(s.png, L, sy - 29, { height: 27 }); } catch { /* the line stands alone */ } }
+  const sy = Math.max(leftEnd, doc.y) + 30 + more;
+  if (s.png) { try { doc.image(s.png, L, sy - LSTYLE.SEAL_H - 1, { height: LSTYLE.SEAL_H }); } catch { /* the line stands alone */ } }
   [L, R].forEach((x) => doc.moveTo(x, sy).lineTo(x + 190, sy).lineWidth(0.8).strokeColor(RULE).stroke());
   doc.font('Helvetica-Bold').fontSize(10.2).fillColor('#111').text(t(s.name || LSTYLE.SIGNATORY_FALLBACK), L, sy + 5, { width: colW });
   if (s.title) doc.font('Helvetica').fontSize(9.8).fillColor('#333').text(t(s.title), L, doc.y, { width: colW });

@@ -440,7 +440,7 @@ const hRuns = (s) => esc(s).replace(BOLD_RE, '<b>$1</b>'); // esc leaves the bol
 const para = (text, mb = 12) => String(text || '').split(/\n{2,}/).map((p) => `<p style="margin:0 0 ${mb}px 0;line-height:1.5">${hRuns(p).replace(/\n/g, '<br>')}</p>`).join('');
 function renderHtml(m, { logoSrc = null, withCover = true, signatureSrc = null } = {}) {
   const sigSrc = signatureSrc || (m.signatory && m.signatory.png ? `data:image/png;base64,${m.signatory.png.toString('base64')}` : null);
-  const sigImg = sigSrc ? `<img src="${esc(sigSrc)}" alt="" height="44" style="display:block;height:44px;width:auto;border:0;margin:0 0 2px 0">` : '<br><br>';
+  const sigImg = sigSrc ? `<img src="${esc(sigSrc)}" alt="" height="${LS.SEAL_H}" style="display:block;height:${LS.SEAL_H}px;width:auto;border:0;margin:0 0 2px 0">` : '<br><br>';
   const font = 'Arial,Helvetica,sans-serif';
   const ul = (items) => `<ul style="margin:0 0 10px 0;padding-left:24px">${items.map((i) => `<li style="margin:0 0 6px 0;line-height:1.5">${i}</li>`).join('')}</ul>`;
   // the points: one-line points share a bullet list; a point written on several lines is a bold heading and its own list
@@ -612,7 +612,8 @@ async function renderPdf(m) {
     const closingH = m.closing ? heightOfRuns(runsOf(m.closing), W) + 16 : 0;
     font(false);
     const accH = m.acceptance.line ? doc.heightOfString(t(m.acceptance.line), { width: W / 2 - 10 }) : 0;
-    need(closingH + 120 + accH);
+    const more = m.signatory.png ? LSTYLE.SEAL_ROOM : 0; // the stamp and signature need room above the line (utils/letterStyle.js)
+    need(closingH + 120 + accH + more);
     if (m.closing) { paragraphs(m.closing, 1.6); }
     const top = doc.y;
     const colW = W / 2 - 10;
@@ -623,8 +624,8 @@ async function renderPdf(m) {
     const leftHead = doc.y;
     font(false);
     const rightHead = top + lineH + (m.acceptance.line ? doc.heightOfString(t(m.acceptance.line), { width: colW }) : 0);
-    const signY = Math.max(leftHead, rightHead) + lineH * 2 + (m.signatory.png ? 34 : 0); // both signature lines on one row, as in the reference
-    if (m.signatory.png) { try { doc.image(m.signatory.png, L, signY - 38, { height: 34 }); } catch { /* the line stands alone */ } }
+    const signY = Math.max(leftHead, rightHead) + lineH * 2 + (m.signatory.png ? 34 + more : 0); // both signature lines on one row, as in the reference
+    if (m.signatory.png) { try { doc.image(m.signatory.png, L, signY - LSTYLE.SEAL_H - 4, { height: LSTYLE.SEAL_H }); } catch { /* the line stands alone */ } }
     font(false).text(SIGN_LINE, L, signY, { width: colW });
     font(true).text(t(m.signatory.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: colW });
     if (m.signatory.title) font(false).text(t(m.signatory.title), L, doc.y, { width: colW });

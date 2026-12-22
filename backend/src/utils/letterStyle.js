@@ -10,6 +10,10 @@ const CYAN = '#0096FF'; // the logo's cyan-blue
 const TEXT = '#000000';
 const MUTED = '#555555';
 const SIGNATORY_FALLBACK = 'Authorised Signatory';
+// The company stamp with the signature across it (utils/letterSignatory.js), drawn above the signature line. A signature picture
+// that HR uploads is a thin strip; the built-in stamp is a roundel, so it needs more room above the line.
+const SEAL_H = 88; // points: the picture's height on the letter (the stamp itself is about 2.4 cm across)
+const SEAL_ROOM = SEAL_H - 28; // the extra room the picture needs above the line, beyond the old 28 pt signature strip
 
 // The header at the top of EVERY page (2026-12-11: the logo was on page 1 only). Call it once, right after the document is made: it
 // draws page 1 and keeps the same room free at the top of every later page; drawFooters() then puts the header there.
@@ -63,4 +67,4 @@ function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v, fit = 
   }
 }
 
-module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, drawHeader, drawFooters };
+module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, SEAL_H, SEAL_ROOM, drawHeader, drawFooters };
