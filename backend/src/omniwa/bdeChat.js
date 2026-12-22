@@ -296,6 +296,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   }
 
   // ---- the flow ----
+  // the campaign's own message asked the requirement question (Yes / No buttons): a first "YES" (even with "good morning" in front) answers it
+  const tt = t.replace(/^\s*((hi+|hello+|hey+|hai|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\s,.!]*)+/i, '').trim();
+  if (!s.step && tt && tt !== t && (YES.test(tt) || NO.test(tt))) {
+    if (NO.test(tt)) { s.step = 'future'; say('No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?'); tell('COLD - no requirement now'); return finish(); }
+    newReq(null); say('Great!'); say(nextQ()); return finish();
+  }
   if (!s.step) {
     if (YES.test(t)) { newReq(deptOf(t)); say('Great!'); say(nextQ()); return finish(); }
     s.step = 'req';

@@ -63,6 +63,9 @@ const questions = (t) => (String(t).match(/\?/g) || []).length;
   // another department after a finished requirement: a separate record
   ({ out, st } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'Assistant Professor', '3', 'M.Tech', '5 years', '40k', 'Hyderabad', 'immediately', 'none', 'We also need doctors for our hospital', 'Sunrise Hospital']));
   assert(st.reqs.length === 2 && st.reqs[0].dept === 'Education' && st.reqs[1].dept === 'Medical' && st.reqs[1].org === 'Sunrise Hospital', 'a second department keeps the first and starts a new record');
+  // the campaign's own Yes button: a first "good morning\nYES" answers its requirement question
+  ({ out } = await chat(['good morning\nYES', 'education']));
+  assert(/which department/i.test(out[0].text) && !/Greetings/i.test(out[0].text) && /school, college or university/i.test(out[1].text), 'campaign YES is taken as yes');
   // stop
   ({ out, st } = await chat(['Do not contact me again', 'hi']));
   assert(/stop further communication/i.test(out[0].text) && out[1].silent, 'stop is obeyed, then silence');
