@@ -108,6 +108,17 @@ function jdAnswer(t) {
   if (/qualification|eligib|which degree|degree (required|needed|enti)|can (a )?fresher|freshers? (can|allowed|ok)/i.test(x) && !/fresher/i.test(x)) return JD_QUAL;
   return null;
 }
+// no virtual interview (founder 2026-12-22, his words): whoever asks for online / video / phone is told no and asked to come
+const NO_VIRTUAL = `No, we do not conduct virtual interviews. If you are interested, please come to our office for the interview. For any doubts, contact 9032321414.`;
+const MODE = '(online|video|tele-?phonic|telephone|phone|zoom|google meet|g-?meet|skype|call)';
+const AFTER_MODE = '(interview|round|mode|connect|attend|possible|available|option)';
+const asksVirtual = (t) => {
+  const x = String(t || '');
+  if (/\b(work|job|apply|applied|assistant)\b/i.test(x)) return false;
+  return /\bvirtual(ly)?\b/i.test(x)
+    || new RegExp(`\\b${MODE}\\b[^.?!\\n]{0,20}\\b${AFTER_MODE}\\b`, 'i').test(x)
+    || new RegExp(`\\b(interview|connect|attend)\\b[^.?!\\n]{0,25}\\b(online|virtual|video|tele-?phonic|zoom|google meet|g-?meet|skype|(on|through|over|via|by) (the )?(phone|call))\\b`, 'i').test(x);
+};
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
 const THANKS_ONCE = 'Thank you for your response.';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
@@ -206,6 +217,10 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, declined: true, reason: next ? 'detail' : 'why', askedDay: false, askedAvailability: false, update: null });
     ctx.handoff = `Not interested: ${about}`;
     return done(next || ASK_REASON);
+  }
+  if (asksVirtual(input)) {
+    ctx.handoff = `Asked for a virtual interview (told no, asked to come): ${about}`;
+    return done(NO_VIRTUAL);
   }
   const when = async () => { // step 2: when the interview was done
     if (saysToday(input)) { await save({ ...state, update: null }); ctx.handoff = `Interview update asked (interview today): ${about}`; return done(IN_TWO_DAYS); }
@@ -335,4 +350,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
