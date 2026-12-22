@@ -73,6 +73,13 @@ const registeredMessage = (te) => (te
   ? `Thank you andi, meeru maa Job Portal lo register ayyaru. Ikkada chaala manchi jobs unnayi: login ayyi meeku nachina jobs ki apply cheyyandi:\n${require('./educationFlow').REGISTER_LINK}` // eslint-disable-line global-require
   : `Thank you, you are registered on our TeamLink Job Portal. There are many good jobs there: please log in and apply to the ones you like:\n${require('./educationFlow').REGISTER_LINK}`); // eslint-disable-line global-require
 
+// THE HR NUMBER (founder 22 Dec 2026): somebody who has not said either way, and has not answered for an hour, is asked once whether the role interests them.
+const hrAsk = (te) => (te
+  ? 'Sir / Madam, meeku ee job role interest unda? Interest unte "Interested" ani, lekapothe "Not interested" ani reply ivvandi.'
+  : 'Sir / Madam, are you interested in this job role? Please reply "Interested" if you are, or "Not interested" if you are not.');
+/** Has this HR candidate said neither yes nor no yet? */
+const hrUndecided = (mem) => { const h = (mem && mem.hr) || {}; return !(h.declined || h.askedDay || h.askedAvailability || h.update || h.availability); };
+
 /** The question the AI is waiting on, as one line; '' = it asked nothing. */
 function askedLine(text) {
   const lines = String(text || '').split('\n').map((l) => l.split(/(?<=[.?!])\s+/).filter((s) => !OFFER.test(s)).join(' ').trim()).filter((l) => l.includes('?') && !/https?:\/\//i.test(l));
@@ -125,6 +132,7 @@ async function writtenInOmni(conv, since) {
     return false;
   } catch (err) {
     console.error('[omni-wa] reminder, Omni-Channel check:', err && err.message); // eslint-disable-line no-console
+    if (/too many requests|throttl/i.test(String(err && err.message))) throttled = true;
     return true;
   }
 }
@@ -146,16 +154,19 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const T = require('./tools');
   const toRegister = !!(mem.edu && (mem.edu.registerAsk || mem.edu.portalSent) && !mem.edu.key && !(mem.edu.answers && mem.edu.answers.registered));
   // founder 2026-12-18: "Ok" / "Okay" / a thumbs-up to a screening question still open is not an answer and not goodbye: the reminders go on
-  const questionOpen = !!(mem.edu && mem.edu.key) && JUST_OK.test(said);
+  const hr = await require('./hrChat').isHrNumber(conv.numberId).catch(() => false) && hrUndecided(mem);
+  const questionOpen = (!!(mem.edu && mem.edu.key) || hr) && JUST_OK.test(said);
   if (toRegister ? REFUSED.test(said) && !/reloca|location/i.test(said) : (!questionOpen && (T.isClosing(said) || THANKS.test(said))) || T.isNo(said) || [LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
   const done = sentSoFar(mem, lastIn);
   // the Education talk's own "are you busy?" after 20 minutes (educationRemind.js) is one of the three
   const early = (await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND at > ? AND (body LIKE \'%are you busy right now%\' OR body LIKE \'%busy ga unnara%\') LIMIT 1', conv.id, lastIn)).length;
   if (done + early >= rule.max) return false;
+  // the interested-or-not question goes once in a silence (also to somebody already asked "are you busy?"), nothing after it
+  if (hr && done && mem.silent && mem.silent.hr) return false;
   // the first reminder needs a question of the AI's still unanswered; the later ones follow it
   // "any other doubts? ask us here" and "please reply" wait for them too (founder 2026-12-17: no reminder went after a voice note)
   const waitingOn = askedLine(lastOut.body) || OFFER.test(String(lastOut.body || '')) || /\bplease reply\b|reply ivvandi/i.test(String(lastOut.body || ''));
-  if (!done && !toRegister && !waitingOn && !(mem.edu && mem.edu.key)) return false;
+  if (!done && !hr && !toRegister && !waitingOn && !(mem.edu && mem.edu.key)) return false;
   const G = require('./guard');
   if ((await Cfg.forNumber(cfg, conv.numberId)).numberOff && !(Number(mem.aiByBotUntil) > now)) return false;
   if (!G.insideHours(cfg, now)) return false;
@@ -179,14 +190,15 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
     await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, edu: doneEdu, silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te } }), conv.id);
     return !!(await Agent.sendText(fresh, registeredMessage(te))).ok;
   }
-  const text = message(done + 1 + early, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
+  const text = hr ? hrAsk(te) : message(done + 1 + early, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
   // counted first: a send that fails is not tried again and again
   const edu = cur.edu && cur.edu.awaitTime ? { ...cur.edu, awaitTime: false } : cur.edu;
-  await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, ...(edu ? { edu } : {}), silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te } }), conv.id);
+  await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, ...(edu ? { edu } : {}), silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te, ...(hr ? { hr: true } : {}) } }), conv.id);
   return !!(await Agent.sendText(fresh, text)).ok;
 }
 
 let busy = false;
+let throttled = false; // Omni-Channel said "too many requests": the round ends, the rest wait for the next minute
 /** omni / sandboxToo are for the test: the real run asks Omni-Channel and never runs in the sandbox. */
 async function sweep(now = Date.now(), { omni = writtenInOmni, sandboxToo = false } = {}) {
   if (busy || (!sandboxToo && require('../utils/sandbox').isSandbox())) return { sent: 0 }; // eslint-disable-line global-require
@@ -200,8 +212,9 @@ async function sweep(now = Date.now(), { omni = writtenInOmni, sandboxToo = fals
     const cfg = await require('./config').read();
     if (!cfg.enabled) return { sent };
     const rows = await S.q('SELECT * FROM "OmniWaConv" WHERE mode = \'ai\' AND lastInboundAt >= ? AND lastInboundAt <= ? ORDER BY lastInboundAt ASC', now - BEFORE, now - rule.everyHours * HOUR);
+    throttled = false;
     for (const conv of rows) {
-      if (sent >= PER_ROUND) break;
+      if (sent >= PER_ROUND || throttled) break;
       if (!open(conv, now, rule, cfg.testNumbers)) continue;
       try { if (await remindOne(conv, { now, rule, cfg, omni })) sent += 1; } catch (e) { console.error('[omni-wa] reminder:', e && e.message); } // eslint-disable-line no-console
     }
@@ -216,4 +229,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS, JUST_OK, registeredMessage, onPortal };
+module.exports = { hrAsk, hrUndecided, read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS, JUST_OK, registeredMessage, onPortal };
