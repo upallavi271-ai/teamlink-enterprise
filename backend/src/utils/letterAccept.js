@@ -89,11 +89,11 @@ async function freshModel(employee, kind, { ownFacts } = {}) {
   return { model: made.model, made };
 }
 
-// which facts the employee's own copy is made from: the appointment letter is about the day of joining (hrLetters.ownAppointment) unless HR filed a copy
+// Which facts the employee's own copy is made from: the appointment letter is about the day of joining (hrLetters.ownAppointment), always.
+// Once the accepted copy is filed the letter must still be the SAME letter, so this never switches to HR's current facts (a later raise
+// would change the figures, the fingerprint would differ and the acceptance would read "changed").
 async function factsFor(employee, kind) {
   if (kind !== 'appointment') return undefined;
-  const filed = await prisma.employeeDocument.findFirst({ where: { employeeId: employee.id, docType: { in: ['Appointment Letter', 'TL Appointment Letter'] } }, select: { id: true } });
-  if (filed) return undefined;
   const own = await require('./hrLetters').ownAppointment(employee.id); // eslint-disable-line global-require
   return own.why ? undefined : own.facts;
 }
