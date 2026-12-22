@@ -941,7 +941,7 @@ export function teamlinkFrontRouter({ root, express }) {
     if (!pushSecret()) return res.status(503).json({ error: 'The chat cannot be read just now.' });
     try {
       const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/candidate-chat?phones=${encodeURIComponent(phones)}`, {
-        headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(15000),
+        headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(20000),
       });
       if (!out.ok) throw new Error(`status ${out.status}`);
       const chat = await out.json();

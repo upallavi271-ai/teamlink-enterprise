@@ -19,9 +19,20 @@ const say = (id, e164, direction, body, at, ai = 0) => prisma.$executeRawUnsafe(
   await say('pc1', '919000000011', 'out', 'Are you interested?', 1000, 1);
   await say('pc2', '919000000011', 'in', 'Yes', 2000);
   await say('pc3', '919000000012', 'in', 'somebody else', 3000);
-  const mine = await chatFor(['+91 90000 00011']);
+  const none = { green: async () => ({ list: [], missed: 0 }) };
+  const mine = await chatFor(['+91 90000 00011'], none);
   assert.deepEqual(mine.messages.map((m) => [m.inbound, m.text, m.by]), [[false, 'Are you interested?', 'Assistant'], [true, 'Yes', '']]);
   console.log('PASS only this number, oldest first');
+
+  const gs = { green: async () => ({ missed: 0, list: [
+    { createdAt: new Date(1500).toISOString(), direction: 'inbound', text: 'from Green Start', type: 'text' },
+    { createdAt: new Date(2000).toISOString(), direction: 'inbound', text: 'Yes', type: 'text' }] }) };
+  const both = await chatFor(['9000000011'], gs);
+  assert.deepEqual(both.messages.map((m) => [m.text, m.via]), [['Are you interested?', 'Omni-channel'], ['from Green Start', 'Green Start'], ['Yes', 'Omni-channel']]);
+  const down = await chatFor(['9000000011'], { green: async () => { throw new Error('down'); } });
+  assert.equal(down.messages.length, 2);
+  assert.match(down.note, /Green Start/);
+  console.log('PASS Green Start is mixed in by time, a repeat shows once, and its failure is said');
 
   assert.deepEqual((await chatFor([''])).messages, []);
   assert.deepEqual((await chatFor(['123'])).messages, []);
@@ -29,7 +40,7 @@ const say = (id, e164, direction, body, at, ai = 0) => prisma.$executeRawUnsafe(
 
   const emp = await prisma.employee.findFirst({ select: { id: true } });
   await prisma.employee.update({ where: { id: emp.id }, data: { phone: '+91 90000 00012' } });
-  const theirs = await chatFor(['9000000012']);
+  const theirs = await chatFor(['9000000012'], none);
   assert.equal(theirs.messages.length, 0);
   assert.match(theirs.note, /employee/);
   console.log("PASS an employee's chat is not shown");
