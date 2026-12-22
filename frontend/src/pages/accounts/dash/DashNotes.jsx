@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import api from '../../../api';
 import { money2, todayIso } from '../../invoices/invFormat';
 import { NEW_MODES } from '../../office/QuickExpenseModal.jsx';
+import ScanPayQuick from '../smartpay/ScanPayQuick.jsx';
 
 const STOP = new Set(['payment', 'pay', 'the', 'and', 'for', 'bill', 'details', 'of', 'to']);
 const words = (t) => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
@@ -35,6 +36,7 @@ export default function DashNotes() {
   const [bills, setBills] = useState(null); // unpaid Office & Expenses bills the entry may be
   const [billId, setBillId] = useState(NONE);
   const [payBusy, setPayBusy] = useState(false);
+  const [scan, setScan] = useState(null); // the entry being paid by Scan & Pay, with the unpaid bills it may be
 
   const load = () => api.get('/dashboard-notes').then((r) => { setNotes(r.data.notes || []); setMonths(r.data.paidByMonth || []); }).catch(
 (e) => { setNotes([]); setMsg(e.response?.status === 403 ? '' : 'The notes could not be loaded - reload the page.'); });
@@ -60,6 +62,25 @@ export default function DashNotes() {
       const hit = rows.find((b) => Math.abs(Number(b.net) - Number(n.pending)) <= 0.51 && words(`${b.vendor} ${b.description} ${b.category}`).some((x) => w.includes(x)));
       if (hit) setBillId(hit.id);
     } catch (err) { setBills([]); }
+  }
+  async function openScan(n) {
+    setMsg(''); setPayFor('');
+    let rows = [];
+    try {
+      const r = await api.get('/office-expenses', { params: { status: 'PENDING|APPROVED', pageSize: 100, sort: 'date', dir: 'desc' } });
+      rows = (r.data.rows || []).filter((b) => b.entryKind !== 'hand');
+    } catch { /* no expense access: the proof stays on the entry */ }
+    const w = words(n.text);
+    const hit = rows.find((b) => Math.abs(Number(b.net) - Number(n.pending)) <= 0.51 && words(`${b.vendor} ${b.description} ${b.category}`).some((x) => w.includes(x)));
+    setScan({ n, rows, hit: hit ? hit.id : '' });
+  }
+  async function viewProof(n) {
+    try {
+      const r = await api.get(`/dashboard-notes/${n.id}/proof/file`, { responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a'); a.href = url; a.download = n.proof.name || 'proof'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch { setMsg('The proof could not be opened.'); }
   }
   async function paid(n, undo) {
     setMsg('');
@@ -97,6 +118,10 @@ export default function DashNotes() {
   return (
     <section className="acd-sec" id="dash-notes" data-testid="acd-notes">
       <h2>Pending to pay</h2>
+      {scan && (
+        <ScanPayQuick heading={scan.n.text || 'Pending to pay'} amount={scan.n.pending} note={scan.n} bills={scan.rows} pickBill={scan.hit}
+          onClose={() => setScan(null)} onDone={async (m) => { setScan(null); await load(); setMsg(m); }} />
+      )}
       <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. It is not added to the dashboard figures.</p>
       <form onSubmit={save} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="acd-notes-form">
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date (optional)
@@ -148,6 +173,7 @@ export default function DashNotes() {
                     ) : (
                       <>
                         <button type="button" className="btn btn-sm btn-primary" title="Paid - pick the day it was paid" onClick={() => openPay(n)}>Paid</button>{' '}
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => openScan(n)}>📲 Scan &amp; Pay</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => edit(n)}>Edit</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => remove(n)}>Delete</button>
                       </>
@@ -191,7 +217,7 @@ export default function DashNotes() {
                       <td>{n.text || '—'}</td>
                       <td style={{ textAlign: 'right' }}>{n.pending != null ? money2(n.pending) : '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dayName(n.paidOn)}</td>
-                      <td className="small-muted">{n.paidVia ? `Paid on Office & Expenses${n.paidVia.code ? ` (${n.paidVia.code})` : ''}${n.paidVia.proof ? ' · proof attached' : ' · no proof yet'}` : `Marked paid here${n.paidBy ? ` by ${n.paidBy}` : ''}`}</td>
+                      <td className="small-muted">{n.paidVia ? `Paid on Office & Expenses${n.paidVia.code ? ` (${n.paidVia.code})` : ''}${n.paidVia.proof ? ' · proof attached' : ' · no proof yet'}` : `Marked paid here${n.proof ? ' with proof' : ''}${n.paidBy ? ` by ${n.paidBy}` : ''}`}</td>
                       <td><button type="button" className="btn btn-sm" onClick={() => paid(n, true)}>Back to pending</button></td>
                     </tr>
                   ))}

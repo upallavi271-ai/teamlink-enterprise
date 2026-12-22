@@ -27,6 +27,7 @@ import '../../components/ui/ui.css';
 import ExpenseDrawer from './ExpenseDrawer.jsx';
 import BillPreview from './BillPreview.jsx';
 import AddVendorModal from './AddVendorModal.jsx';
+import ScanPayQuick from '../accounts/smartpay/ScanPayQuick.jsx';
 import VendorListModal from './VendorListModal.jsx';
 import { ApprovalBadge, detailCache } from './approval.jsx';
 import { payChip } from './paymentProof';
@@ -76,6 +77,7 @@ export default function ExpenseLedger({
   const boxRef = useRef(null); // the table's scrolling box (ScrollSync fit mode)
   const endMark = useRef(null); // an empty line at the END of the box's rows
   const [openId, setOpenId] = useState(null);
+  const [scan, setScan] = useState(null); // the unpaid bill being paid by Scan & Pay
   const [bill, setBill] = useState(null);
   const [del, setDel] = useState(null);
   const [delBusy, setDelBusy] = useState(false);
@@ -337,6 +339,7 @@ export default function ExpenseLedger({
                 </td>
                 <td className="oe-lg-actions">
                   <button type="button" className="link-btn" onClick={() => setOpenId(r.id)}>View</button>
+                  {canManage && ['PENDING', 'APPROVED'].includes(r.status) && <button type="button" className="link-btn" onClick={() => setScan(r)}>Scan &amp; Pay</button>}
                   {canManage && (
                     <button type="button" className="link-btn" disabled={!canEditRow(r)}
                       title={canEditRow(r) ? (r.status === 'PENDING' ? 'Edit' : 'Admin correction — a reason is asked for') : 'Only a Pending expense can be edited'}
@@ -400,6 +403,10 @@ export default function ExpenseLedger({
         />
       )}
       {bill && <BillPreview expense={bill} onClose={() => setBill(null)} />}
+      {scan && (
+        <ScanPayQuick heading={scan.vendor || scan.category || scan.expenseCode} amount={scan.pending || scan.total} billId={scan.id}
+          onClose={() => setScan(null)} onDone={(m) => { setScan(null); window.alert(m); onChanged(); }} />
+      )}
       {vendorList && <VendorListModal onClose={() => setVendorList(false)} />}
       {addVendor && (
         <AddVendorModal

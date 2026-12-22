@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const prisma = require('../db');
 const { requireAuth, requirePerm, requireProduct } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
+const attachments = require('../utils/attachments');
 
 const router = express.Router();
 const KEY = 'accounts.dashboard.notes';
@@ -166,6 +167,35 @@ router.post('/:id/paid', async (req, res) => {
   if (out.error) return res.status(404).json({ error: out.error });
   await logAudit({ userId: req.user.id, action: undo ? 'Dashboard note back to pending' : 'Dashboard note marked paid', entity: 'AppSetting', entityId: KEY, toValue: `${out.note.date} ${String(out.note.text).slice(0, 80)} pending ${out.note.pending ?? '-'}` }).catch(() => null);
   res.json({ note: out.note });
+});
+
+// The payment proof of an entry that is not an Office & Expenses bill (founder 2026-12-22: scan, pay, then attach the proof).
+router.post('/:id/proof', async (req, res) => {
+  let stored;
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  let old = null;
+  const out = await change((list) => {
+    const i = list.findIndex((n) => n.id === req.params.id);
+    if (i < 0) return { error: 'That entry is no longer there.' };
+    old = list[i].proof || null;
+    const note = { ...list[i], proof: { name: stored.billName, mime: stored.billMime, file: stored.billFile, by: who(req), at: new Date().toISOString() } };
+    return { list: list.map((n, k) => (k === i ? note : n)), note };
+  });
+  if (out.error) { attachments.remove(stored.billFile); return res.status(404).json({ error: out.error }); }
+  if (old && old.file) attachments.remove(old.file);
+  await logAudit({ userId: req.user.id, action: 'Dashboard note proof attached', entity: 'AppSetting', entityId: KEY, toValue: stored.billName }).catch(() => null);
+  return res.json({ ok: true });
+});
+
+router.get('/:id/proof/file', async (req, res) => {
+  const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
+  const note = (row ? parse(row) : []).find((n) => n.id === req.params.id);
+  const full = note && note.proof && attachments.resolveStored(note.proof.file);
+  if (!full) return res.status(404).json({ error: 'No proof is attached to that entry.' });
+  res.setHeader('Content-Type', note.proof.mime || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(note.proof.name)}"`);
+  return res.sendFile(full);
 });
 
 router.delete('/:id', async (req, res) => {
