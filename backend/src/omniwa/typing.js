@@ -4,7 +4,8 @@
 // Founder 2026-12-11: "reply within 3 seconds" - 2.5 s of that was this wait, so "typing..." now shows for a short 1.2 s.
 // Founder 2026-12-18: "replies fast ga": no wait at all now; "typing..." still shows while the answer is prepared (about a second).
 // Founder 2026-12-21: "typing... is not even coming, the reply must be within 1.5 seconds": the answer goes 1 s after "typing..." started (it was 0 and the 50 ms answer wiped it at once).
-const SHOW_MS = 1000;
+// Founder 2026-12-22: "reply within 1.5 seconds": measured, the answer left about 2.1 s after their message (1 s of this wait + about 1 s for WhatsApp to take it): the wait is 0.5 s now.
+const SHOW_MS = 500;
 const shown = new Map(); // conv id -> { at, done: Promise<boolean> } of the last "typing..." sent
 
 async function send(conv, cfg, messageId) {

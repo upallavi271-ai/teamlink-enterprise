@@ -266,9 +266,11 @@ async function windowOpen(conv) {
 async function sendText(conv, text, { user = null, ai: byAi = true } = {}) {
   const body = String(text || '').trim();
   if (!body) return { ok: false, error: 'Nothing to send.' };
-  if (byAi && !user && conv.id) await require('./typing').hold(conv.id); // eslint-disable-line global-require -- "typing..." is seen before the answer (founder 2026-12-07)
+  // "typing..." is seen before the answer (founder 2026-12-07); the wait runs while the checks below are made, so it costs no extra time (2026-12-22)
+  const typingSeen = byAi && !user && conv.id ? require('./typing').hold(conv.id) : null; // eslint-disable-line global-require
   if (await isBlocked(conv.e164)) return { ok: false, code: 'OPTED_OUT', error: 'This person asked us to stop. Nothing can be sent.' };
   if (!(await windowOpen(conv))) return { ok: false, code: 'OUTSIDE_24H', error: 'More than 24 hours since their last message: only an approved template can go now.' };
+  if (typingSeen) await typingSeen;
   const actor = user ? user.id : conv.ownerUserId || null;
   // founder 2026-12-18: a message the chatbot sends carries the name of the person who ran the campaign ("Ravi (AI chatbot)"); no owner = "AI assistant"
   const name = user ? user.name : (byAi && conv.ownerName ? `${String(conv.ownerName).slice(0, 60)} (AI chatbot)` : AI_NAME);
