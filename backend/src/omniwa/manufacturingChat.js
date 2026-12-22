@@ -243,7 +243,7 @@ async function translate(model, text, lang) {
   return out && typeof out.t === 'string' && out.t.trim() ? out.t.trim() : text;
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, model = null, jobs = null } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, model = null, jobs = null, allJobs = null } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const s = { lang: null, step: null, asked: null, wait: null, answers: {}, flags: [], ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])] };
@@ -291,6 +291,16 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     say(DONE);
     tell('INT - Interested Candidate (resume received)');
     return done();
+  }
+  // "not this one, I want other jobs": the ATS is searched and the answer comes from each job's JD (founder 2026-12-22, omniwa/otherJobs.js)
+  {
+    const r = await require('./otherJobs').turn(t, s.other, { rows: allJobs, exclude: JOB.requirementId }); // eslint-disable-line global-require
+    if (r) {
+      s.other = r.memory; s.wait = null; s.step = 'done';
+      say(r.say);
+      if (r.tag) tell(r.tag);
+      return done();
+    }
   }
   // the answer to "what time?" / "may we follow up?" / "may we keep your profile?"
   if (s.wait) {
