@@ -123,6 +123,8 @@ const asksVirtual = (t) => {
 const WHO_AM_I = 'I am the virtual assistant of the TeamLink HR team. Manojna from our HR team can speak with you directly. Please call 9032321414.';
 const asksIfAi = (t) => /\b(are|r) (you|u) (an? |the )?(real |actual )?(ai|a\.i\.?|bot|chat ?bot|robot|human|person|machine|computer)\b(?! (engineer|developer|interview))|\bis (this|it) (an? )?(ai|bot|chat ?bot|robot|automated|human|real person)\b(?! (engineer|developer|interview|job|role))|\b(talking|chatting|speaking) (to|with) (an? )?(real )?(ai|bot|robot|human|person|machine)\b|\b(nuvvu|nuvu|meeru|miru)\b.{0,15}\b(ai|bot|human|manishi)\b|^\s*(ai|bot|human|robot)\s*(aa+|ah+|na|enti)?\s*\?+\s*$/i.test(String(t || ''));
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
+const asksSalary = (t) => /\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am|stipend|in.?hand|take.?home|break.?up|how much\b.{0,25}\b(expect|get|paid|offer)/i.test(t) && !/deduct|\bpf\b|\besi|credit|\bwhen\b|\bdate\b/i.test(t);
+const SALARY_FAQ = ['Is the salary negotiable?', 'What is the salary package?', 'What is the monthly in-hand salary?'];
 const THANKS_ONCE = 'Thank you for your response.';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
 async function jdOf(conv, given) {
@@ -314,8 +316,8 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
       const about = String(jd.jobDescription || jd.description || '').replace(/\s+/g, ' ').trim().slice(0, 260);
       return done(`The role is ${jd.title}${jd.location ? ` in ${jd.location}` : ''}.${about ? ` ${about}` : ''}${jd.skills ? ` Skills: ${jd.skills}.` : ''}`);
     }
-    // CTC / salary: the founder's fixed answer (2026-12-21)
-    if (/\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am|stipend|in.?hand|take.?home|break.?up/i.test(ask) && !/negotia|deduct|\bpf\b|\besi|credit|when|expect|\bdate\b/i.test(ask)) return done(CTC_ANSWER);
+    // CTC / salary: the founder's fixed answer and nothing else, "how much can we expect" and "negotiable?" too (2026-12-22)
+    if (asksSalary(ask)) return done(CTC_ANSWER);
     if (jd && /\bexperience\b/i.test(ask) && /\?|how much|how many|required|need/i.test(ask) && jd.experience) return done(`The experience required is ${jd.experience} years.`);
     if (jd && /\b(location|where is (the )?(job|office)|which (city|place))\b/i.test(ask) && /\?|which|where/i.test(ask) && jd.location && !/\bmy\b|\bprefer/i.test(ask)) return done(`The job location is ${jd.location}.`);
     if (/\b(last date|closing date|till when|until when|how long)\b.{0,25}\b(interview|apply|walk|open)\b|\b(interview|walk.?in)\b.{0,25}\b(last date|till when|until when)\b/i.test(ask)) {
@@ -354,7 +356,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     if (last && interviewDay(now, 0).getTime() > last.getTime()) return `The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`;
     return `Sure. You can reschedule, but please attend within 2 days, by ${dayText(limit)}, between 9 AM and 3 PM.${last ? ` The last date for this opening is ${dayText(last)}.` : ''}`;
   };
-  return done(hits.map((h) => (h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.q === 'Can I reschedule my interview?' ? within() : h.a)).join('\n\n'));
+  return done([...new Set(hits.map((h) => (SALARY_FAQ.includes(h.q) ? CTC_ANSWER : h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.q === 'Can I reschedule my interview?' ? within() : h.a)))].join('\n\n'));
 }
 
 async function isHrNumber(numberId) {
