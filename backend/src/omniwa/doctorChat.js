@@ -258,6 +258,18 @@ const NAME_ONLY = /\bon[- ]?paper\b|\bname[- ]only\b|\bonly (my )?name\b|\bwitho
 const NOREASON = /\b(don'?t|do not|not) (want|wish|like) to (say|share|tell)\b|\bno reason\b|\bpersonal\b/i;
 const GIVES_REASON = /\b(because|since|want|near|family|parents|prefer|looking for|good|better)\b/i;
 
+// does this message answer the question that is pending? If not, it is not stored and the next question is not fired (founder 2026-12-22)
+const OFF_TOPIC = /\bnot (support\w*|working|opening|able)\b|\b(problem|issue|unable|waiting|call me|already (told|sent|shared|said)|link)\b|\bcan'?t\b|\bcannot\b|^\s*(why|but|please wait|wait)\b/i;
+const SHAPE = {
+  qual: (t) => DEGREE.test(t) || SPECIALTY.test(t) || t.split(/\s+/).length <= 4,
+  exp: (t) => /\d|fresher|\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(t),
+  duty: (t) => /full|part|both|any|either/i.test(t),
+  engage: (t) => /roll|contract|permanent|both|any|either/i.test(t),
+  salary: (t) => /\d|negotia|as per|lakh|best|market|company/i.test(t),
+  notice: (t) => /\d|immediate|month|day|week|serving|join|notice|now/i.test(t),
+};
+const answersStep = (step, t) => !OFF_TOPIC.test(t) && (SHAPE[step] ? SHAPE[step](t) : t.split(/\s+/).length <= 12);
+
 async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut, sent = [] } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
@@ -516,6 +528,11 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (/\bnot (interested|looking)\b/i.test(t)) return declined();
     if (s.step === 'cv') { s.answers.cv = /\blater|tarvata|after|tonight|tomorrow\b/i.test(t) || yes || ambig ? 'will send later' : no ? 'not shared' : t.slice(0, 80); return next(); }
     if (ambig || ((yes || no) && t.split(/\s+/).length <= 3)) { resume(); return finish(); }
+    if (!answersStep(s.step, t)) {
+      say(ID('Noted, Doctor. I have passed your message to our recruiter.', 'Sare Doctor, mee message recruiter ki pampanu.'));
+      tell(`FU - Doctor wrote: "${t.slice(0, 120)}"`);
+      return finish();
+    }
     if (s.step === 'name') {
       const clean = t.replace(/^(my name is|i am|i'm|this is|name[:\-]?|dr\.?|doctor)\s+/i, '').replace(/[^\p{L}\s.'-]/gu, '').trim();
       if (!clean || clean.split(/\s+/).length > 6 || DEGREE.test(clean)) { resume(); return finish(); }

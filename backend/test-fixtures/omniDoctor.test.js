@@ -55,5 +55,13 @@ const oneQ = (out) => { for (const o of out) assert((o.text.match(/\?/g) || []).
   // Telugu-English, and a talk started under the older flow goes on
   ({ out } = await chat(['salary entha?'])); assert(/listed salary/.test(out[0].text) && /cheppana/.test(out[0].text));
   ({ out } = await chat(['yes'], { start: { step: 'permission', answers: { name: 'R' } } })); assert(/General Physician/.test(out[0].text));
+  // a message that does not answer the pending question is not stored and does not fire the next one
+  ({ out, st } = await chat(['my mobile is not supporting'], { start: { step: 'duty', answers: { name: 'R' } } }));
+  assert(/passed your message/.test(out[0].text) && !st.answers.duty && st.step === 'duty' && !/on roll/.test(out[0].text), out[0].text);
+  // staff messages are told apart from campaigns and TeamLink's own
+  const S = require('../src/omniwa/gsCampaign');
+  const m = (x) => ({ direction: 'outbound', status: 'sent', createdAt: new Date().toISOString(), text: 'scan the QR', sentBy: { id: 'u1', name: 'HR' }, ...x });
+  assert(S.staffIn([m({})], Date.now() - 60000));
+  assert(!S.staffIn([m({ templateName: 't' }), m({ sentBy: undefined }), m({ direction: 'inbound' }), m({ createdAt: '2020-01-01' })], Date.now() - 60000));
   console.log('omniDoctor: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

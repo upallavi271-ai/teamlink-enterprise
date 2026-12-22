@@ -111,4 +111,34 @@ async function sentText(e164, numberId) {
   }
 }
 
-module.exports = { recentSend, mirror, reset, sentText };
+// DID OUR OWN PERSON JUST WRITE? Messages staff type in Green Start never reach TeamLink, so the AI answered over them ("scan the QR code" -> "my mobile is not
+// supporting" -> "you can reschedule", founder 2026-12-22). A staff message = outbound in the thread that no campaign sent and TeamLink did not put there.
+// -> { at, text } of the latest one since `sinceMs`, else null. Never throws: no answer = nobody wrote.
+// (Green Start's wire shape names the sender only for a message a person typed there; a template is a campaign or follow-up, never "chatting".)
+const staffIn = (items, sinceMs) => (items || []).filter((m) => String(m.direction).toLowerCase() === 'outbound' && m.sentBy && m.sentBy.id && !m.templateName && String(m.status).toLowerCase() !== 'failed' && new Date(m.createdAt).getTime() >= sinceMs).pop() || null;
+async function staffWrote(e164, numberId, sinceMs) {
+  try {
+    const { token, wss } = await inTime(session());
+    for (const ws of await workspacesFor(numberId, wss)) {
+      // eslint-disable-next-line no-await-in-loop
+      const list = await inTime(GI.call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=5`, { token, ws: ws.id }));
+      for (const c of (list && list.items) || []) {
+        if (new Date(c.lastMessageAt || 0).getTime() < sinceMs) continue;
+        const page = (p) => inTime(GI.call('GET', `/conversations/${c.id}/messages?page=${p}&pageSize=100`, { token, ws: ws.id }));
+        // eslint-disable-next-line no-await-in-loop
+        let r = await page(1);
+        // oldest first: the newest are on the last page
+        // eslint-disable-next-line no-await-in-loop
+        if (r && r.total > 100) { const last = Math.ceil(r.total / 100); const tail = await page(last); r = { items: [...((await page(last - 1)).items || []), ...(tail.items || [])] }; }
+        const m = staffIn(r && r.items, sinceMs);
+        if (m) return { at: new Date(m.createdAt).getTime(), text: String(m.text || '').slice(0, 200) };
+      }
+    }
+    return null;
+  } catch (err) {
+    console.error('[omni-wa] staff message check:', err && err.message); // eslint-disable-line no-console
+    return null;
+  }
+}
+
+module.exports = { recentSend, mirror, reset, sentText, staffWrote, staffIn };

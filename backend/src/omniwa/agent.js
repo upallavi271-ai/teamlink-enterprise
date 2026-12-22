@@ -756,6 +756,9 @@ async function runTurn(row, defaults, now = Date.now()) {
   if (!(await require('./manufacturingChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // ...and the doctor (Medical) number's own list (omniwa/doctorChat.js)
   if (!(await require('./doctorChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
+  // a person of ours is writing to them from Green Start: the AI stays out for 30 minutes after their last message (founder 2026-12-22: read the chat, do not talk over it)
+  const staff = await require('./gsCampaign').staffWrote(conv.e164, conv.numberId, now - 30 * 60000); // eslint-disable-line global-require
+  if (staff) return skip('staff_replying', `Your team is chatting with this person ("${staff.text.slice(0, 80)}"): the AI is waiting.`);
   // ...and the BDE number's own list (omniwa/bdeChat.js)
   if (!(await require('./bdeChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // somebody who said no and writes again ("Yes", a question) is talking again; "bye" / "thanks" ends it; STOP is the isBlocked check below
