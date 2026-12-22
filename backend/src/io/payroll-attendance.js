@@ -168,7 +168,7 @@ module.exports = {
         daysPresent: a.daysPresent ?? '',
         daysLop: a.daysLop ?? '',
         reason: ov ? ov.reason || '' : '',
-        source: a.source === 'OVERRIDE' ? `Override (${ov && ov.by ? ov.by : 'HR'})` : 'Attendance',
+        source: a.source === 'OVERRIDE' ? `Override (${ov && ov.by ? ov.by : 'HR'})` : (a.fromSummary ? 'Attendance summary' : 'Attendance'),
         autoPresent: ov ? ov.autoDaysPresent ?? '' : a.daysPresent ?? '',
         autoLop: ov ? ov.autoDaysLop ?? '' : a.daysLop ?? '',
         payrollStatus: statusOf.has(e.id) ? E.STATUS_LABEL[statusOf.get(e.id)] || statusOf.get(e.id) : '',

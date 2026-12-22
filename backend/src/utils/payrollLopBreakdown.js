@@ -28,6 +28,7 @@
 const prisma = require('../db');
 const D = require('./attendanceDays');
 const E = require('./payrollEngine');
+const SD = require('./attendanceSummaryDays');
 const PC = require('./payrollCycle');
 const ANL = require('./absentNoLeave');
 const PEdit = require('./payrollEdit');
@@ -450,7 +451,9 @@ async function forEntry(entry, { desk = true } = {}) {
   });
   const notes = [];
   if (x.capped > 0) notes.push(`The dates add up to ${x.listed} days, but a pay period cannot lose more than its ${workingDays} payroll days, so the payroll counts ${att}.`);
-  const typedByHand = entry.attendanceSource === 'OVERRIDE' || !!(entry.importNote || entry.importedBreakup);
+  // only an imported attendance SUMMARY for this pay period (no day marks): payroll took its payable days (utils/attendanceSummaryDays.js)
+  const fromSummary = !override && entry.attendanceSource !== 'OVERRIDE' ? (await SD.forPeople([emp.id], cycle, workingDays)).get(emp.id) || null : null;
+  const typedByHand = entry.attendanceSource === 'OVERRIDE' || !!(entry.importNote || entry.importedBreakup) || !!fromSummary;
   let status = 'match';
   if (Math.abs(stored - att) > 0.001) {
     if (override || edits.length || typedByHand) status = 'adjusted';
@@ -463,7 +466,9 @@ async function forEntry(entry, { desk = true } = {}) {
       notes.push(`Attendance gave ${less(override.autoDaysLop)} LOP day(s) when HR saved this; it gives ${less(att)} now (a leave decision, a punch upload or a correction since).`);
     }
   }
-  if (!override && typedByHand) {
+  if (fromSummary) {
+    notes.push(`There are no day-by-day marks for this pay period. The payroll uses the attendance summary imported for ${fromSummary.from} to ${fromSummary.to}: ${fromSummary.payable} payable day(s) of ${workingDays}, so ${less(fromSummary.lop)} LOP day(s). The dates below are what the attendance module shows day by day (there are none).`);
+  } else if (!override && typedByHand) {
     notes.push(entry.importNote
       ? `These LOP days were imported from the team's pay register (${String(entry.importNote).slice(0, 160)}), not worked out from attendance. The dates below are what the attendance module shows.`
       : "These LOP days were typed by HR (or imported from the team's attendance / pay register sheet), not worked out from attendance. The entry on file does not say who or when. The dates below are what the attendance module shows.");

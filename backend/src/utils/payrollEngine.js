@@ -35,6 +35,7 @@
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const D = require('./attendanceDays');
+const SD = require('./attendanceSummaryDays');
 const { monthLabel } = require('./attendanceMath');
 const { professionalTaxFor, DEFAULT_RULES, rulesFrom } = require('./salaryRules');
 const { pcPfAtLimit, pcShare } = require('./payrollCalc');
@@ -212,6 +213,8 @@ async function attendanceDefaults(employees, month, policy) {
   const awlCtx = (rule.active || unRule.active || policy27) ? await awlContext(employees, cycle) : null; // (rejected leave dates serve both rules)
   const unmarkedUnpaid = policy.unmarkedDaysUnpaid !== false;
   const out = new Map();
+  // PEOPLE WITH ONLY AN IMPORTED SUMMARY (no day marks): the summary's payable days, see utils/attendanceSummaryDays.js (founder 2026-12-22)
+  const fromSummary = await SD.forPeople(employees.map((e) => e.id), cycle, workingDays);
   employees.forEach((e) => {
     const rows = days(e);
     const s = D.summarise(rows.filter((d) => !['Upcoming', 'Not Joined', 'Left'].includes(d.status)));
@@ -252,14 +255,16 @@ async function attendanceDefaults(employees, month, policy) {
     }
     const lop = s.absentDays + pendingTerm + (unmarkedUnpaid ? s.missingCheckIn : 0) + leaveTerm + notJoined + afterExit + lateLop + awl.extraLop + rejectedExtra;
     const present = s.presentDays + (unmarkedUnpaid ? 0 : s.missingCheckIn);
+    const sm = fromSummary.get(e.id) || null;
     out.set(e.id, {
       workingDays,
-      daysPresent: present,
-      daysLop: Math.min(workingDays, lop),
+      daysPresent: sm ? sm.present : present,
+      daysLop: sm ? sm.lop : Math.min(workingDays, lop),
       source: 'ATTENDANCE',
+      fromSummary: sm,
       dayBasis: policy27 ? P27.DAY_BASIS : null,
       cycle: { key: cycle.key, from, to, days: cycle.days },
-      awl: awl.active ? awl : null,
+      awl: awl.active && !sm ? awl : null,
       detail: {
         notJoinedDays: notJoined, afterExitDays: afterExit, lastWorkingDate: leavers.get(e.id) || null,
         absentNoLeaveDays: awl.days, absentNoLeaveDates: awl.dates, absentNoLeaveHalfDays: awl.halfDays, absentNoLeaveLop: awl.lop,
