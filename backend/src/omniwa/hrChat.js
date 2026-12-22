@@ -109,7 +109,7 @@ function jdAnswer(t) {
   return null;
 }
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
-const THANKS_ONCE = 'Thank you. All the best for your interview!';
+const THANKS_ONCE = 'Thank you for your response.';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
 async function jdOf(conv, given) {
   if (given !== undefined) return given;
@@ -161,14 +161,11 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
   };
-  // a thank you or okay is answered once, never again (founder 2026-12-21); anything else asked later starts it afresh
+  // a thank you or okay is answered once, never again (founder 2026-12-21), and always with the same line: no "interview" in it (founder 2026-12-22)
   const thanks = async () => {
-    // the kind of thanks this candidate gets: not interested -> for the response; said yes / asked about the interview -> all the best; nothing said yet -> for the response
-    const interested = !cur.declined && (cur.askedDay || cur.askedAvailability || cur.update || cur.availability);
-    const kind = interested ? 'interview' : 'response';
-    if (cur.thanked === kind || cur.thanked === 'both') return { ctx, calls, reply: '', silent: true, written: true, trusted };
-    await save({ ...cur, thanked: cur.thanked ? 'both' : kind });
-    return { ctx, calls, reply: interested ? THANKS_ONCE : 'Thank you for your response.', written: true, trusted };
+    if (cur.thanked) return { ctx, calls, reply: '', silent: true, written: true, trusted };
+    await save({ ...cur, thanked: true });
+    return { ctx, calls, reply: THANKS_ONCE, written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
   const today = istDate(now).toISOString().slice(0, 10);
