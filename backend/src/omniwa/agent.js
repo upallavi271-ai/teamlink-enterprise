@@ -98,6 +98,13 @@ async function leadFor(e164, name) {
 async function onInbound(info, result) {
   try {
     if ((info.channel || 'WhatsApp') !== 'WhatsApp' || !result || result.duplicate) return null;
+    // a voice note is written down first and then read like a typed message (omniwa/voiceNote.js). Not waited for: the webhook stays quick
+    const Voice = require('./voiceNote'); // eslint-disable-line global-require
+    if (!info.heard && Voice.isVoice(info.media)) {
+      const job = Voice.wordsOf(info.media, info.numberId || null).then((words) => onInbound({ ...info, heard: true, text: words || info.text }, result));
+      if (process.env.TL_WA_MEDIA_WAIT === '1') return await job; // tests wait for it
+      return { listening: true };
+    }
     // everybody who writes is answered (founder 2026-11-09: "anni numbers ki reply evvu"): an employee, a client's contact, a vendor or a number
     // on two candidates too. Only someone with no record becomes a Lead in the CRM; the others keep their own record.
     // a number shared by ONE candidate and an employee or a client contact: the WhatsApp chat is about a job, so it is the candidate's (founder's test 2026-11-05).
