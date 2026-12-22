@@ -28,6 +28,7 @@ async function openKeys(deps = {}) {
 
 // ---------- which chats are ours ----------
 const NURSE = /\bnurs(e|es|ing)\b|\bgnm\b|\bb\.?\s?sc\.?\s*\(?nursing|\bstaff nurse\b|నర్స్|నర్సింగ్|नर्स/i;
+const NURSE_CAMPAIGN = /staff nurse|position\s*:\s*[^\n]{0,40}\bnurse/i;
 const DOCTOR = /\b(doctor|mbbs|professor|senior resident|consultant)\b|\bI am (a )?dr\b/i;
 
 async function departmentOf(numberId) {
@@ -46,6 +47,11 @@ async function handles(conv, input, deps = {}) {
   if (mem.nurse && (mem.nurse.numberId ? mem.nurse.numberId === conv.numberId : depts.includes('medical'))) return true;
   const t = String(input || '');
   if (NURSE.test(t) && !DOCTOR.test(t)) return true;
+  // a bare "Yes" to a Staff Nurse campaign says nothing about nursing: the message we sent them does (founder 2026-12-22)
+  if (!DOCTOR.test(t)) {
+    const sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv).catch(() => []); // eslint-disable-line global-require
+    if (NURSE_CAMPAIGN.test(String(sent[0] || ''))) return true;
+  }
   if (!conv.requirementId || (mem.doc && mem.doc.step)) return false;
   const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
   const r = await prisma.requirement.findUnique({ where: { id: conv.requirementId }, select: { title: true } }).catch(() => null);

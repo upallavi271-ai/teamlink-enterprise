@@ -73,3 +73,14 @@ const show = process.argv.includes('--show');
   assert.strictEqual(await N.handles({ numberId: 'med', collected: started({ step: 'name' }) }, 'Yes', dep(['medical'])), true);
   console.log('omniNursing: all passed');
 })().catch((e) => { console.error(e.message); process.exit(1); });
+
+// founder 2026-12-22: a bare "Yes" to a Staff Nurse campaign belongs to the nursing chat, not the doctor chat
+(async () => {
+  const assert2 = require('assert');
+  const N = require('../src/omniwa/nursingChat');
+  const deps = { departments: async () => ['medical'], sent: async () => ['Thank you for applying for the Staff Nurse position.'] };
+  const conv = { numberId: 'x', collected: JSON.stringify({ doc: { step: 'interest' } }) };
+  assert2.equal(await N.handles(conv, 'Yes', deps), true);
+  assert2.equal(await N.handles(conv, 'I am a doctor', deps), false);
+  assert2.equal(await N.handles(conv, 'Yes', { ...deps, sent: async () => ['Position: Senior Resident / Assistant Professor'] }), false);
+})().catch((e) => { console.error(e); process.exit(1); });
