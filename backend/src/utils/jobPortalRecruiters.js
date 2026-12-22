@@ -34,11 +34,21 @@ async function seatData() {
   return prisma.position.findMany({
     where: { kind: { in: ROLES } },
     select: {
-      id: true, code: true, kind: true, department: true, team: true, active: true,
+      id: true, code: true, kind: true, department: true, team: true, active: true, reportsToId: true,
       assignments: { select: { fromDate: true, toDate: true, employee: { select: { id: true, name: true, email: true, employeeCode: true, phone: true, designation: true, team: true, employmentStatus: true, user: { select: { email: true } } } } } },
     },
     orderBy: { code: 'asc' },
   });
+}
+// recruiter e-mail -> the e-mail of whoever holds the seat theirs reports to (the TL)
+async function teamLeads() {
+  const seats = await seatData();
+  const day = today();
+  const holder = (p) => { const now = (p && p.assignments.filter((a) => holdsOn(a, day))) || []; const e = now.length === 1 ? now[0].employee : null; return e && !LEFT.includes(e.employmentStatus) ? emailOf(e) : null; };
+  const byId = new Map(seats.map((p) => [p.id, p]));
+  const out = new Map();
+  for (const p of seats) { const me = holder(p); const tl = p.reportsToId ? holder(byId.get(p.reportsToId)) : null; if (p.active && me && tl) out.set(me, tl); }
+  return out;
 }
 async function people(positions = null) {
   const day = today();
@@ -98,9 +108,10 @@ async function seatList(positions = null) {
 // apply=false: only says who would get a login. Returns { dryRun, results: [{ email, name, atsRole, result, reason? }] }.
 async function ensure({ apply = false } = {}) {
   const list = await people();
+  const leads = await teamLeads().catch(() => new Map());
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
-    method: 'POST', timeoutMs: 60000, body: { people: list.map(({ atsRole, seats, employeeDbId, team, ...p }) => ({ ...p, position: (seats || []).join(', ') || undefined })), dryRun: !apply },
+    method: 'POST', timeoutMs: 60000, body: { people: list.map(({ atsRole, seats, employeeDbId, team, ...p }) => ({ ...p, position: (seats || []).join(', ') || undefined, tlEmail: leads.get(p.email) })), dryRun: !apply },
   });
   const by = new Map(list.map((p) => [p.email, p]));
   return {

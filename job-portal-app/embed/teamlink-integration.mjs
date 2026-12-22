@@ -849,6 +849,7 @@ export function teamlinkFrontRouter({ root, express }) {
           where $1 = ''
              or r.id = $1
              or exists (select 1 from recruiters l where l.id = $1 and l.is_team_lead and l.department = 'BDE' and r.department = 'BDE')
+             or exists (select 1 from recruiters l where l.id = $1 and lower(r.tl_email) = lower(l.email))
              or exists (select 1 from recruiters l join recruiter_assignment_history h on h.tl_id = l.id and h.ended_at is null
                          where l.id = $1 and l.is_team_lead and h.recruiter_id = r.id)),
        files as (
@@ -860,16 +861,33 @@ export function teamlinkFrontRouter({ root, express }) {
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%shine%')::int as shine,
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%naukri%')::int as naukri
            from email_messages m join email_mailboxes b on b.id = m.mailbox_id
-          where m.candidate_id is not null group by b.recruiter_id)
-       select w.name, w.position_code, w.department, w.employee_id,
+          where m.candidate_id is not null group by b.recruiter_id),
+       sent as (
+         select recruiter_id, count(distinct candidate_id)::int as n from applications where ats_pushed_via = 'send_to_ats' group by recruiter_id)
+       select w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
               coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
               coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri
-         from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id
+         from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id
         where $1 <> '' or f.files > 0 or mm.shine > 0 or mm.naukri > 0
         order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me])).rows);
+    // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
+    let joined = null;
+    if (pushSecret()) {
+      try {
+        const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/joined-month`, {
+          headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(20000),
+        });
+        if (out.ok) joined = await out.json();
+      } catch { /* the table still shows; Joined reads as a dash */ }
+    }
+    const mineOf = (x) => ((joined && joined.people) || []).filter((p) => (p.emails || []).includes(String(x.email || '').toLowerCase())
+      || (!(p.emails || []).length && String(p.recruiter || '').trim().toLowerCase() === String(x.name || '').trim().toLowerCase()));
+    const theirs = rows.flatMap((x) => mineOf(x));
     return res.json({
+      joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
+        sent: x.sent, joined: joined ? mineOf(x).length : null,
         name: x.name, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
         created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
       })),
@@ -1454,6 +1472,8 @@ export function teamlinkFrontRouter({ root, express }) {
           const code = txt(p.employeeId, 40);
           const seat = txt(p.position, 80);
           if (seat && !dryRun) await c.query('update recruiters set position_code = $2, updated_at = now() where id = $1 and position_code is distinct from $2', [u.recruiter_id, seat]);
+          const lead = txt(p.tlEmail, 160);
+          if (lead && !dryRun) await c.query('update recruiters set tl_email = $2, updated_at = now() where id = $1 and tl_email is distinct from $2', [u.recruiter_id, lead.toLowerCase()]);
           // a BDE team lead (0173: sees their team's candidates) is marked in the portal
           if (p.teamLead === true && dept === 'BDE' && !dryRun) await c.query('update recruiters set is_team_lead = true, updated_at = now() where id = $1 and not is_team_lead', [u.recruiter_id]);
           const change = (dept && dept !== (u.department || '')) || (code && code !== (u.employee_id || ''));
