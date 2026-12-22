@@ -905,6 +905,52 @@ export function teamlinkFrontRouter({ root, express }) {
     });
   }));
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
+  // THE CANDIDATE'S WHATSAPP CHAT (2026-12-22): what the Omni-channel assistant and the ATS said with this candidate, read-only. Shown to
+  // the candidate's own recruiter (owns them, imported them, or holds an application of theirs), that recruiter's team lead, and an Admin.
+  // TeamLink holds the chat (utils/portalChat.js); it is asked by phone number only after the check here has passed.
+  r.get('/api/teamlink/candidate-chat', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
+    if (req.session.role === 'recruiter' && !me) return res.status(403).json({ error: 'This chat is not available to this login.' });
+    const { withUser } = await portal();
+    const row = await withUser(SYSTEM, async (c) => (await c.query(
+      `with who as (
+         select r.id from recruiters r
+          where r.id = $2
+             or exists (select 1 from recruiters l
+                         where l.id = $2 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
+                           and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end))
+       select c.name, c.phone, c.alt_phone,
+              ($2 = ''
+                or c.owner_recruiter_id in (select id from who)
+                or c.import_id in (select i.id from candidate_imports i where i.recruiter_id in (select id from who))
+                or exists (select 1 from candidate_merge_logs m join candidate_imports i on i.id = m.import_id
+                            where m.candidate_id = c.id and i.recruiter_id in (select id from who))
+                or exists (select 1 from applications a where a.candidate_id = c.id and a.recruiter_id in (select id from who))) as allowed
+         from candidates c where c.id = $1`, [String(req.query.id || '').slice(0, 64), me])).rows[0]);
+    if (!row) return res.status(404).json({ error: 'Candidate not found.' });
+    if (!row.allowed) return res.status(403).json({ error: 'This chat is shown to the candidate\'s own recruiter, their team lead and an Admin.' });
+    const phones = [row.phone, row.alt_phone].filter(Boolean).join(',');
+    if (!phones) return res.json({ name: row.name, messages: [], note: 'No phone number on file.' });
+    if (!pushSecret()) return res.status(503).json({ error: 'The chat cannot be read just now.' });
+    try {
+      const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/candidate-chat?phones=${encodeURIComponent(phones)}`, {
+        headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(15000),
+      });
+      if (!out.ok) throw new Error(`status ${out.status}`);
+      const chat = await out.json();
+      return res.json({ name: row.name, messages: chat.messages || [], note: chat.note || '' });
+    } catch {
+      return res.status(502).json({ error: 'The chat cannot be read just now. Please try again.' });
+    }
+  }));
+
   r.get('/api/teamlink/joined-month', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
     const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');

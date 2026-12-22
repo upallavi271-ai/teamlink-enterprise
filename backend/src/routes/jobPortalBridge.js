@@ -86,6 +86,12 @@ router.get('/joined-month', async (req, res, next) => {
   try { return res.json(await require('../utils/portalJoined').joinedThisMonth(String(req.query.month || ''))); } catch (err) { return next(err); } // eslint-disable-line global-require
 });
 
+// THE CANDIDATE'S WHATSAPP CHAT ON THE PORTAL (2026-12-22): utils/portalChat.js. The portal has already checked who may see this candidate.
+router.get('/candidate-chat', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try { return res.json(await require('../utils/portalChat').chatFor(String(req.query.phones || '').split(','))); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+
 // SEND TO ATS FOR A REQUIREMENT NOT PUBLISHED ON THE PORTAL (2026-11-28): the portal hands the ticked candidates here (bridge secret + the
 // recruiter's e-mail); utils/portalSendToAts.js adds them to that requirement's pipeline, owned by that recruiter.
 router.post('/send-to-ats', async (req, res) => {
