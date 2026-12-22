@@ -66,12 +66,17 @@ function whenText(iso) {
   return `${day}, ${time} IST`;
 }
 
-// The lines the letter prints where the employee signs.
+// The small print under the employee's signature: when, how the code went, and the reference.
+// via is stored as "SMS to ••••••6015" or "email s••••••@tmlink.in"; the letter says it in plain words.
+function viaWords(via) {
+  const sms = /^SMS to .*?(\d{4})$/.exec(String(via || ''));
+  if (sms) return `SMS to the mobile ending ${sms[1]}`;
+  return String(via || '').replace(/•+/g, '***');
+}
 function linesFor(rec) {
   return [
-    'Accepted electronically',
-    whenText(rec.at),
-    `One-time code sent by ${rec.via}`,
+    `Accepted electronically on ${whenText(rec.at)}`,
+    `One-time code sent by ${viaWords(rec.via)}`,
     `Ref ${rec.ref}`,
   ];
 }

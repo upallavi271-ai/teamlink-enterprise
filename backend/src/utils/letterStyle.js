@@ -67,4 +67,15 @@ function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v, fit = 
   }
 }
 
-module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, SEAL_H, SEAL_ROOM, drawHeader, drawFooters };
+// The employee's accepted name, written like a signature (utils/letterAccept.js). A handwriting font in backend/assets/fonts/Signature.ttf is used
+// when it is there; without it the name is set in an italic serif, so the letter is never left without one.
+const SIGN_FONT_FILE = require('path').join(__dirname, '..', '..', 'assets', 'fonts', 'Signature.ttf');
+function signFont(doc) {
+  try {
+    if (require('fs').existsSync(SIGN_FONT_FILE)) { doc.registerFont('TL-Signature', SIGN_FONT_FILE); return { face: 'TL-Signature', size: 24 }; }
+  } catch { /* the italic serif below */ }
+  return { face: 'Times-Italic', size: 19 };
+}
+const INK = '#1b2a6b'; // a blue pen
+
+module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, SEAL_H, SEAL_ROOM, INK, signFont, drawHeader, drawFooters };

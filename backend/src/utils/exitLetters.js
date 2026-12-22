@@ -256,11 +256,17 @@ async function renderPdf(m) {
       if (m.accept) {
         doc.moveDown(m.compact ? 0.8 : 1.6);
         doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text('Accepted and agreed', L, doc.y, { width: W });
-        doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), { width: W });
-        if (m.accepted) { // the employee accepted with a one-time code (utils/letterAccept.js): said in words where they would sign
-          doc.moveDown(0.4);
-          m.accepted.lines.forEach((line, i) => doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === 0 ? 10 : 9.5).fillColor(i === 0 ? '#1f6b3a' : '#222').text(t(line), L, doc.y, { width: W }));
+        if (m.accepted) { // the employee accepted with a one-time code (utils/letterAccept.js): the name as a signature, the proof in small print
+          const sf = LSTYLE.signFont(doc);
+          const top = doc.y + 2;
+          doc.font(sf.face).fontSize(sf.size).fillColor(LSTYLE.INK).text(t(m.accepted.name), L + 4, top, { width: 320, lineBreak: false });
+          const ly = top + sf.size + 4;
+          doc.moveTo(L, ly).lineTo(L + 200, ly).lineWidth(0.8).strokeColor('#8b93a3').stroke();
+          doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), L, ly + 4, { width: W });
+          doc.font('Helvetica').fontSize(8.2).fillColor('#555');
+          m.accepted.lines.forEach((line) => doc.text(t(line), L, doc.y + 1.5, { width: W }));
         } else {
+          doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), { width: W });
           doc.moveDown(m.compact ? 1 : 1.4);
           doc.text('Signature: ______________________          Date: ______________', { width: W });
         }
