@@ -93,10 +93,13 @@ function readAnswers(t, s) {
   const d = digits(t);
   const q = QUAL.exec(t); if (q) a.qualification = q[0].trim();
   if (/\bfresher\b|ఫ్రెషర్/i.test(t)) a.fresher = 'Yes';
-  const units = unitsIn(t);
-  const asked = /\b(do you have|is there|vacanc|opening|apply|want|looking|prefer|job)\b|\?/i.test(t);
-  if (units.length && !asked) a.units = [...new Set([...(a.units || []), ...units])];
-  else if (units.length) s.wants = [...new Set([...units, ...(s.wants || [])])];
+  // part by part: "I have ICU experience, but I want Chennai" states ICU; "can I apply for Gynecology?" only asks about it
+  for (const part of t.split(/(?<=[.?!])\s+|,\s*|\bbut\b/i)) {
+    const units = unitsIn(part);
+    if (!units.length) continue;
+    if (/\b(do you have|is there|vacanc|opening|apply|want|looking|prefer|job)\b|\?/i.test(part)) s.wants = [...new Set([...units, ...(s.wants || [])])];
+    else a.units = [...new Set([...(a.units || []), ...units])];
+  }
   if (/internship/i.test(t)) a.internship = /\b(not|no)\b.{0,20}internship|internship.{0,20}\b(not|pending)\b/i.test(t) ? 'Not completed' : 'Completed';
   if (REG_NO.test(t)) a.registration = 'No – Nursing Council Registration not available';
   else if (REG_YES.test(t)) a.registration = 'Yes – Nursing Council Registration available';
@@ -131,6 +134,9 @@ function matchesOf(s) {
 // ---------- the questions (guide section 3), one at a time ----------
 const Q = {
   interest: ['Are you looking for a Staff Nurse job?', 'Meeru Staff Nurse job kosam chustunnara?'],
+  permission: ['May I ask a few questions about your nursing experience?', 'Mee nursing experience gurinchi konni questions adagacha?'],
+  chennaistaff: ['Would you be comfortable considering the Staff Nurse opening in Chennai?', 'Chennai lo Staff Nurse opening consider chestara?'],
+  confirmunit: ['', ''],
   name: ['May I know your full name?', 'Mee full name cheppagalara?'],
   qualification: ['What is your nursing qualification?', 'Mee nursing qualification enti?'],
   internship: ['Have you completed your nursing internship?', 'Mee nursing internship complete ayyinda?'],
@@ -252,6 +258,22 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const wasStep = s.step;
   readAnswers(t, s);
 
+  // ---- nursing only (guide version 6, instruction 24) ----
+  if (/\b(doctors?|mbbs|teachers?|teaching|faculty|software|it|sales|marketing|driver|accountant|non[- ]?nursing|bpo|office)\b[^.?!]{0,25}\b(jobs?|vacanc\w*|openings?|roles?|positions?)\b|\b(jobs?|vacanc\w*|openings?)\b[^.?!]{0,20}\b(for|of|in)\s+(doctors?|teachers?|sales|software|it|marketing)\b/i.test(t)) {
+    return answer(L('This chatbot handles only nursing job opportunities.', 'Ee chatbot nursing job opportunities matrame chusthundi andi.'));
+  }
+  // a place where we have no opening: the places we have, and would they relocate (scenario 44)
+  if (OTHER_PLACE.test(t) && !placesIn(t).length && !['current', 'preferred', 'relocate', 'which', 'otstate', 'reason', 'closed', 'done'].includes(s.step) && /\b(jobs?|openings?|vacanc\w*|looking|location|i live|i stay|i am (in|from)|from)\b/i.test(t)) {
+    if (/\b(i live|i stay|i am (in|from))\b/i.test(t)) a.current = t.slice(0, 60);
+    a.asked = t.slice(0, 60); s.step = 'relocate';
+    return done(`${L(`Currently our openings are in ${places()}.`, `Ippudu maa openings ${places()} lo unnayi.`)} ${Q.relocate[i]}`);
+  }
+  // ICU experience, but wants Chennai: the Chennai Staff Nurse opening is offered, not forced (scenario 15)
+  if (live.includes('staff') && !s.asked.includes('chennaistaff') && /chennai/i.test(t) && /\b(want|prefer|looking)\b/i.test(t) && (a.units || []).some((u) => u === 'ICU' || u === 'HDU')) {
+    a.preferred = 'Chennai';
+    return ask('chennaistaff', L('Understood.', 'Sare andi.'));
+  }
+
   // ---- their questions and objections (guide sections 5 and 6): answered, then the pending question ----
   const isQ = /\?\s*$|^\s*(what|which|where|when|why|how|is|are|can|could|will|do|does)\b|\b(entha|enti|unda|untunda|istara|ekkada|eppudu|ela)\b/i.test(t);
   if (/\b(speak|talk|connect)\b.{0,20}\b(hr|recruiter|human|someone)\b|\bhr (tho|number)\b|\bcall (me|cheyandi)\b/i.test(t)) { s.resumeStep = pending(); s.step = 'callback'; tell('Call Back - wants to speak with HR'); return done(`${L('Certainly, I will forward your request.', 'Sare andi, mee request pamputanu.')} ${Q.callback[i]}`); }
@@ -283,10 +305,16 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   }
   // a track they ask for that their own experience does not show
   if ((s.wants || []).length) {
-    const want = s.wants[0]; s.wants = [];
     const u = a.units || [];
+    const at = (n) => Math.max(...[...t.matchAll(new RegExp((UNITS.find(([x]) => x === n) || [n, /$^/])[1].source, 'gi'))].map((m) => m.index), -1);
+    const want = [...s.wants].filter((x) => x !== 'General Ward' && !u.includes(x)).sort((x, y) => at(y) - at(x))[0] || s.wants[0];
+    s.wants = [];
     if (want === 'BMT' && !u.includes('BMT') && u.includes('ICU')) return done(L('ICU experience is not the same as BMT experience; would you like to be considered for an ICU role?', 'ICU experience, BMT experience okati kaadu; ICU role ki consider cheyyala?'));
-    if (want === 'Gynecology' && !u.includes('Gynecology') && u.length) return done(L('I need to confirm: do you have any Gynecology or maternity experience?', 'Confirm cheskovali andi: meeku Gynecology leda maternity experience unda?'));
+    if (['Gynecology', 'OT', 'ICU', 'Paediatric Ward', 'PICU', 'NICU', 'HDU'].includes(want) && !u.includes(want) && /\b(want|apply|prefer|can i|looking for|interested in)\b/i.test(t)) {
+      const label = want === 'OT' ? 'Operation Theatre' : want === 'Gynecology' ? 'Gynecology or maternity' : want === 'Paediatric Ward' ? 'Paediatric' : want;
+      s.confirm = want; s.step = 'confirmunit';
+      return done(L(`Do you have any ${label} experience?`, `Meeku ${label} experience unda?`));
+    }
     if (!u.length && isQ && s.step) a.asked = want;
   }
   if (/\b(never|no|not).{0,25}\bbmt\b|bmt.{0,15}ledu/i.test(t) && (a.units || []).includes('ICU')) return done(L('ICU experience is not the same as BMT experience; would you like to be considered for an ICU role?', 'ICU experience, BMT experience okati kaadu; ICU role ki consider cheyyala?'));
@@ -304,12 +332,23 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   if (!step) {
     // the first message: an opening greeting, unless they already told us something
     if (JSON.stringify(a) === before && !YES.test(t)) { s.step = 'interest'; return done(`${L('Hello! Welcome to TeamLink Consultants.', 'Hello andi! TeamLink Consultants ki swagatham.')} ${Q.interest[i]}`); }
+    if (JSON.stringify(a) === before && !s.asked.includes('permission')) return ask('permission', L('Thank you.', 'Thank you andi.'));
     return ask(nextStep(s), L('Thank you.', 'Thank you andi.'));
   }
   if (step === 'done') { if (/\.(pdf|docx?)\b|^\s*\[(document|image)/i.test(t)) { a.resume = 'Received'; tell('Resume received'); return done(L('Thank you, I have received your resume.', 'Thank you andi, mee resume andindi.')); } tell(`They wrote after screening: "${t.slice(0, 100)}"`); return done(s.thanked ? '' : ((s.thanked = true), L('Noted, I have shared this with our recruitment team.', 'Note chesanu, maa recruitment team ki pamputanu.'))); }
   if (step === 'interest') {
     if (!YES.test(t) && JSON.stringify(a) === before) return ask('interest');
+    if (JSON.stringify(a) === before && !s.asked.includes('permission')) return ask('permission', L('Great.', 'Manchidi andi.'));
     return ask(nextStep(s), L('Great.', 'Manchidi andi.'));
+  }
+  if (step === 'permission') {
+    if (NO.test(t)) { s.step = 'closed'; ctx.notInterested = true; tell('Not Interested'); return done(L('No problem, thank you for your time.', 'Parledu andi, thank you.')); }
+    return ask(nextStep(s), L('Thank you.', 'Thank you andi.'));
+  }
+  if (step === 'chennaistaff') { a.chennaiStaff = NO.test(t) ? 'No' : 'Yes'; return ask(nextStep(s), L('Noted.', 'Note chesanu.')); }
+  if (step === 'confirmunit') {
+    if (!NO.test(t)) a.units = [...new Set([...(a.units || []), s.confirm])];
+    return ask(nextStep(s), L('Okay, noted.', 'Sare andi.'));
   }
   if (/^\s*\[(document|image|photo|file|pdf)|\.(pdf|docx?)\b/i.test(t)) { a.resume = 'Received'; return ask(nextStep(s), L('Thank you, I have received your resume.', 'Thank you andi, mee resume andindi.')); }
   if (GREETING.test(t)) return ask(step);

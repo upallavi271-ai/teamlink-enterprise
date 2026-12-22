@@ -18,12 +18,12 @@ const show = process.argv.includes('--show');
 
 (async () => {
   // the whole talk, in order
-  const full = await chat(['Hi', 'Yes', 'Sita Lakshmi', 'B.Sc Nursing', '3 years', 'ICU', 'Ventilator, monitors, IV lines', 'Vijayawada', 'Hyderabad', 'Yes', '16000 and 19000', 'Yes 60 days', 'Yes negotiable', '60 days', 'resume.pdf']);
+  const full = await chat(['Hi', 'Yes', 'ok', 'Sita Lakshmi', 'B.Sc Nursing', '3 years', 'ICU', 'Ventilator, monitors, IV lines', 'Vijayawada', 'Hyderabad', 'Yes', '16000 and 19000', 'Yes 60 days', 'Yes negotiable', '60 days', 'resume.pdf']);
   if (show) full.out.forEach((x) => console.log(`C: ${x.said}\nA: ${x.text}`));
   assert(/Are you looking for a Staff Nurse job/.test(full.out[0].text));
-  assert(/full name/.test(full.out[1].text) && /qualification/.test(full.out[2].text) && /years of experience/.test(full.out[3].text));
-  assert(/critical-care equipment/.test(full.out[5].text) && /current location/.test(full.out[6].text) && /Registration/.test(full.out[8].text));
-  assert(/negotiable/.test(full.out[11].text), full.out[11].text);
+  assert(/questions about your nursing experience/.test(full.out[1].text) && /full name/.test(full.out[2].text) && /qualification/.test(full.out[3].text) && /years of experience/.test(full.out[4].text));
+  assert(/critical-care equipment/.test(full.out[6].text) && /current location/.test(full.out[7].text) && /Registration/.test(full.out[9].text));
+  assert(/negotiable/.test(full.out[12].text), full.out[12].text);
   assert(/Thank you for sharing your details/.test(full.last.text), full.last.text);
   assert(/Multiple Requirements/.test(full.last.handoff) && /Kompally/.test(full.last.handoff) && /Negotiable/.test(full.last.handoff));
   for (const x of full.out) assert((x.text.match(/\?/g) || []).length <= 1, x.text);
@@ -57,7 +57,7 @@ const show = process.argv.includes('--show');
     assert((r.last.text.match(/\?/g) || []).length <= 1, r.last.text);
   }
   const te = await chat(['naaku staff nurse job kavali']);
-  assert(/full name cheppagalara/.test(te.last.text), te.last.text);
+  assert(/experience gurinchi konni questions adagacha/.test(te.last.text), te.last.text);
   // only the Medical and Manufacturing numbers, and a doctor stays with the doctor chat
   const dep = (d) => ({ departments: async () => d, prisma: { requirement: { findUnique: async () => null } } });
   assert.strictEqual(await N.handles({ collected: '{}' }, 'I am a staff nurse', dep(['medical'])), true);
@@ -83,4 +83,18 @@ const show = process.argv.includes('--show');
   assert2.equal(await N.handles(conv, 'Yes', deps), true);
   assert2.equal(await N.handles(conv, 'I am a doctor', deps), false);
   assert2.equal(await N.handles(conv, 'Yes', { ...deps, sent: async () => ['Position: Senior Resident / Assistant Professor'] }), false);
+})().catch((e) => { console.error(e); process.exit(1); });
+
+// guide version 6: nursing only; an outside location; a wanted unit is confirmed; ICU wanting Chennai
+(async () => {
+  const assert3 = require('assert');
+  const N = require('../src/omniwa/nursingChat');
+  const open = ['icu', 'gyn', 'staff', 'ot'];
+  const ask = async (q, state) => (await N.reply({ e164: '9' }, q, { state, open, save: async () => {} })).reply;
+  const base = () => ({ step: 'experience', answers: { name: 'A', qualification: 'GNM' } });
+  assert3.match(await ask('Any software jobs?', base()), /only nursing job opportunities/);
+  assert3.match(await ask('I am looking for a job in Bengaluru, but you have no location there.', base()), /openings are in[\s\S]*relocate/);
+  assert3.match(await ask('I first said ICU, but now I want OT.', base()), /Operation Theatre experience/);
+  assert3.match(await ask('I have ICU experience, but I want Chennai.', base()), /Staff Nurse opening in Chennai/);
+  assert3.match(await ask('Can I apply for Gynecology? I worked in a general ward.', base()), /Gynecology or maternity experience/);
 })().catch((e) => { console.error(e); process.exit(1); });
