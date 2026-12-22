@@ -447,6 +447,8 @@ async function askModel(conv, cfg, input) {
       const job = await T.jobFacts(conv.requirementId).catch(() => ({ available: false }));
       on = Mfg.isManufacturing({ department: job.department, campaignName: conv.campaignName, sent });
     }
+    // a Staff Nurse promotion or talk is the nursing chat's, also on the Manufacturing number (founder 2026-12-22)
+    if (on && await require('./nursingChat').handles(conv, input).catch(() => false)) on = false; // eslint-disable-line global-require
     if (on) {
       const step = Mfg.turn(input, mem.mfg, conv.campaignId);
       if (step) {

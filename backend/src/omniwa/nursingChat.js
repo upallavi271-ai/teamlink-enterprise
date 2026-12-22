@@ -37,25 +37,53 @@ async function departmentOf(numberId) {
   return (rows || []).filter((a) => a.kind === 'DEPARTMENT').map((a) => String(a.refId).trim().toLowerCase());
 }
 
-/** A nurse on a Medical or Manufacturing number: already in this chat, or speaking of nursing, or writing about a Nurse requirement. */
+// WHAT WAS PROMOTED decides first (founder 22 Dec 2026): the job of the chat (title + JD), else the promotion's own words.
+const NOT_NURSING = /pharma|technician|management|marketing/i; // the ATS files these under "Nurse — ..." too
+// "staff_nurse_manufacturing" is a NURSE promotion sent from the Manufacturing number: only the post named in the message can turn a nursing text away
+const OTHER_POST = /\bprofessor\b|\bmbbs\b|senior resident|sales officer|jindal/i;
+const OTHER_JOB = /\bdoctors?\b|\bprofessor\b|\bmbbs\b|senior resident|sales officer|jindal|manufactur/i;
+
+/** -> { nurse: true|false|null (nothing promoted), job: the guide's opening when the promoted requirement is one of them } */
+async function promoted(conv, deps = {}) {
+  let r = null;
+  if (conv.requirementId) {
+    const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
+    r = await prisma.requirement.findUnique({ where: { id: conv.requirementId }, select: { title: true, jobDescription: true } }).catch(() => null);
+  }
+  const job = Object.keys(JOBS).find((k) => JOBS[k].req && JOBS[k].req === conv.requirementId) || null;
+  let sent = [];
+  try { sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv); } catch (e) { log(`promotion not read: ${e.message}`); } // eslint-disable-line global-require
+  const words = `${conv.campaignName || ''} ${sent[0] || ''}`.replace(/_/g, ' ');
+  const says = (NURSE_CAMPAIGN.test(words) || /nurs|\bgnm\b/i.test(words)) && !OTHER_POST.test(words);
+  if (conv.campaignId) {
+    // the promotion's own text is what they are answering; a chat's job can be an older one
+    if (says) return { nurse: true, job };
+    if (OTHER_JOB.test(words)) return { nurse: false, job: null };
+  }
+  if (r) {
+    const title = String(r.title || '');
+    const nursing = !NOT_NURSING.test(title) && (/^nurse\b|nursing|staff nurse/i.test(title) || /staff nurse|\bgnm\b|b\.?\s?sc\.? nursing/i.test(String(r.jobDescription || '')));
+    return { nurse: nursing, job: nursing ? job : null };
+  }
+  return { nurse: says ? true : sent.length && OTHER_JOB.test(words) ? false : null, job: null };
+}
+
+/** A nurse on a Medical or Manufacturing number: a nursing promotion, their own words, or a talk already started here. */
 async function handles(conv, input, deps = {}) {
   const depts = await (deps.departments || departmentOf)(conv.numberId).catch(() => []);
   if (!depts.some((d) => d === 'medical' || d === 'manufacturing') || depts.includes('education')) return false;
   let mem = {};
   try { mem = JSON.parse(conv.collected || '{}'); } catch { /* empty */ }
-  // a talk already started stays on the number it was started on: the same phone writing to the Manufacturing number gets that number's own chat (22 Dec 2026)
-  if (mem.nurse && (mem.nurse.numberId ? mem.nurse.numberId === conv.numberId : depts.includes('medical'))) return true;
   const t = String(input || '');
-  if (NURSE.test(t) && !DOCTOR.test(t)) return true;
-  // a bare "Yes" to a Staff Nurse campaign says nothing about nursing: the message we sent them does (founder 2026-12-22)
-  if (!DOCTOR.test(t)) {
-    const sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv).catch(() => []); // eslint-disable-line global-require
-    if (NURSE_CAMPAIGN.test(String(sent[0] || ''))) return true;
-  }
-  if (!conv.requirementId || (mem.doc && mem.doc.step)) return false;
-  const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
-  const r = await prisma.requirement.findUnique({ where: { id: conv.requirementId }, select: { title: true } }).catch(() => null);
-  return !!r && /^nurse\b/i.test(String(r.title || ''));
+  const says = NURSE.test(t) && !DOCTOR.test(t);
+  // a talk already started stays on the number it was started on: the same phone writing to the Manufacturing number gets that number's own chat
+  const mine = !!mem.nurse && (mem.nurse.numberId ? mem.nurse.numberId === conv.numberId : depts.includes('medical'));
+  if (mine && (!conv.campaignId || conv.campaignId === mem.nurse.campaignId)) return true;
+  if (says) return true;
+  if (DOCTOR.test(t)) return false;
+  const p = await promoted(conv, deps);
+  if (mine) return p.nurse !== false; // a newer promotion of another job ends the nursing talk
+  return p.nurse === true;
 }
 
 // ---------- reading what they wrote ----------
@@ -210,10 +238,16 @@ function summary(s) {
   return [tags.join(', ') || 'Nursing enquiry', ...rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${String(v).slice(0, 80)}`)].join(' | ');
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, optOut, open, prisma } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, optOut, open, prisma, sent } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const s = { lang: null, step: null, ...state, answers: { ...(state.answers || {}) }, asked: [...(state.asked || [])], questions: [...(state.questions || [])] };
   if (conv && conv.numberId) s.numberId = conv.numberId;
+  // a new nursing promotion: the talk is about that job (and starts again when the earlier one was finished)
+  if (conv && conv.campaignId && conv.campaignId !== s.campaignId) {
+    s.campaignId = conv.campaignId;
+    s.job = (await promoted(conv, { prisma, sent })).job;
+    if (s.step === 'done' || s.step === 'closed') { s.step = null; s.thanked = false; }
+  } else if (conv && !s.job && !s.step) s.job = Object.keys(JOBS).find((k) => JOBS[k].req && JOBS[k].req === conv.requirementId) || null;
   const a = s.answers;
   const t = String(input || '').trim();
   const d = digits(t);
@@ -225,6 +259,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const done = async (text) => { s.last = text || s.last; await save(s); return text ? { ctx, calls: [], reply: text, written: true, trusted: [] } : { ctx, calls: [], reply: '', silent: true }; };
   const live = await openKeys({ open, prisma });
   const jobs = live.map((k) => JOBS[k]);
+  const promo = s.job && live.includes(s.job) ? JOBS[s.job] : null; // the opening that was promoted to them
   const places = () => L('Kompally (Hyderabad), Mancherial, Chennai, Puducherry, Tamil Nadu, Karnataka, Kerala and Greater Noida', 'Kompally (Hyderabad), Mancherial, Chennai, Puducherry, Tamil Nadu, Karnataka, Kerala, Greater Noida');
   // ask (or repeat) a question, after a short acknowledgement
   const ask = (step, lead) => {
@@ -234,7 +269,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
       s.step = 'done'; tell('Screening complete');
       return done(`${lead ? `${lead} ` : ''}${CLOSING[i]}`);
     }
-    return done(`${lead ? `${lead} ` : ''}${Q[step][i]}`);
+    const q = step === 'interest' && promo ? L(`Are you looking for the ${promo.role} job in ${promo.place}?`, `Meeru ${promo.place} lo ${promo.role} job kosam chustunnara?`) : Q[step][i];
+    return done(`${lead ? `${lead} ` : ''}${q}`);
   };
   const pending = () => (s.step && Q[s.step] && s.step !== 'done' ? s.step : nextStep(s));
   const answer = (text) => (s.step === 'done' || s.step === 'closed' ? done(text) : ask(s.step === 'interest' ? 'interest' : pending(), text));
@@ -289,7 +325,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   if (/salary|package|\bpay\b|jeetham|జీతం/i.test(t) && (isQ || /\b(salary|package) (details|cheppandi)\b/i.test(t))) {
     const named = PLACES.filter(([, re]) => re.test(t)).flatMap(([, , k]) => k);
     const unit = matchesOf({ answers: { units: unitsIn(t) } });
-    const pick = (unit.length ? unit : named.length ? named : matchesOf(s)).filter((k) => live.includes(k));
+    const pick = (unit.length ? unit : named.length ? named : promo ? [s.job] : matchesOf(s)).filter((k) => live.includes(k));
     if (!pick.length) return done(L('Salary varies by opening; which location and nursing department are you asking about?', 'Salary opening batti maruthundi; ye location, ye department gurinchi aduguthunnaru?'));
     return answer(`${pick.slice(0, 2).map((k) => `${JOBS[k].role}, ${JOBS[k].place}: ${JOBS[k].pay}`).join('; ')} (${L('final salary subject to hospital confirmation', 'final salary hospital confirm chestundi')}).`);
   }
@@ -331,7 +367,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const step = wasStep;
   if (!step) {
     // the first message: an opening greeting, unless they already told us something
-    if (JSON.stringify(a) === before && !YES.test(t)) { s.step = 'interest'; return done(`${L('Hello! Welcome to TeamLink Consultants.', 'Hello andi! TeamLink Consultants ki swagatham.')} ${Q.interest[i]}`); }
+    if (JSON.stringify(a) === before && !YES.test(t)) return ask('interest', L('Hello! Welcome to TeamLink Consultants.', 'Hello andi! TeamLink Consultants ki swagatham.'));
     if (JSON.stringify(a) === before && !s.asked.includes('permission')) return ask('permission', L('Thank you.', 'Thank you andi.'));
     return ask(nextStep(s), L('Thank you.', 'Thank you andi.'));
   }
@@ -415,4 +451,4 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   return ask(nextStep(s), ack);
 }
 
-module.exports = { handles, reply, matchesOf, readAnswers, openKeys, JOBS };
+module.exports = { handles, promoted, reply, matchesOf, readAnswers, openKeys, JOBS };

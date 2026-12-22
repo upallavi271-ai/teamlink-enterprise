@@ -71,6 +71,26 @@ const show = process.argv.includes('--show');
   assert.strictEqual(await N.handles({ numberId: 'mfg', collected: started({ numberId: 'med' }) }, 'Yes', dep(['manufacturing'])), false);
   assert.strictEqual(await N.handles({ numberId: 'mfg', collected: started({ step: 'name' }) }, 'Yes', dep(['manufacturing'])), false);
   assert.strictEqual(await N.handles({ numberId: 'med', collected: started({ step: 'name' }) }, 'Yes', dep(['medical'])), true);
+  // the promotion decides (founder 22 Dec 2026)
+  const job = (title) => ({ departments: async () => ['manufacturing'], prisma: { requirement: { findUnique: async () => (title ? { title } : null) } } });
+  const nursePromo = 'Dear Ravi, Are you looking for a Staff Nurse job opportunity? We have openings for Staff Nurses.';
+  const salesPromo = 'Dear Ravi, opening for Sales Officer at Jindal Steel, Bangalore.';
+  const c = (x) => ({ numberId: 'mfg', collected: '{}', ...x });
+  assert.strictEqual(await N.handles(c({ campaignId: 'c1' }), 'Yes', { ...job(null), sent: async () => [nursePromo] }), true);
+  assert.strictEqual(await N.handles(c({ campaignId: 'c2' }), 'Yes', { ...job(null), sent: async () => [salesPromo] }), false);
+  assert.strictEqual(await N.handles(c({ requirementId: 'r' }), 'Yes', { ...job('Nurse — Staff Nurses'), sent: async () => [] }), true);
+  assert.strictEqual(await N.handles(c({ requirementId: 'r' }), 'Yes', { ...job('Nurse — Pharmacist'), sent: async () => [] }), false);
+  assert.strictEqual(await N.handles(c({ campaignId: 'c3', campaignName: 'med03_staffnurse_all' }), 'interested', { ...job(null), sent: async () => [] }), true);
+  const talking = JSON.stringify({ nurse: { numberId: 'mfg', campaignId: 'c1' } });
+  assert.strictEqual(await N.handles(c({ campaignId: 'c1', collected: talking }), 'Yes', { ...job(null), sent: async () => [] }), true);
+  assert.strictEqual(await N.handles(c({ campaignId: 'c2', collected: talking }), 'Yes', { ...job(null), sent: async () => [salesPromo] }), false);
+  const promoReq = N.JOBS.staff.req;
+  let st = {};
+  const r = await N.reply({ numberId: 'mfg', campaignId: 'c1', requirementId: promoReq }, 'hi', { state: {}, save: async (x) => { st = x; }, open: ALL, sent: async () => [nursePromo], prisma: job('Nurse — Staff Nurses').prisma });
+  assert(/Staff Nurse job in Chennai/.test(r.reply) && st.job === 'staff', r.reply);
+  const mfgNurse = await N.promoted({ campaignId: 'c9', campaignName: 'staff_nurse_manufacturing_4' }, { sent: async () => ['This is an update regarding your Staff Nurse application. Position: Staff Nurse'] });
+  assert.strictEqual(mfgNurse.nurse, true);
+  assert.strictEqual((await N.promoted({ campaignId: 'c10', campaignName: 'manufacturing_pharma_sep09' }, { sent: async () => ['Please confirm if the manufacturing requirement is still active.'] })).nurse, false);
   console.log('omniNursing: all passed');
 })().catch((e) => { console.error(e.message); process.exit(1); });
 
