@@ -206,6 +206,11 @@ async function ollamaStatus() {
 // --- Claude ------------------------------------------------------------------
 // The Messages API wants the conversation to start with the user and to
 // alternate; the sanitised history can break either rule, so fold it.
+// It must also END with the user: Claude answers a conversation that ends on its own turn with a 400
+// ("This model does not support assistant message prefill"). A WhatsApp chat can end that way when the person's
+// last message had no words (a photo, a voice note, a document) and was left out, so such a chat carries one
+// neutral user line and the model answers as its instructions say (22 Dec 2026: 26 bot calls of the first day).
+const NO_NEW_WORDS = '(The person has sent nothing new in words. Answer as your instructions say, in the format asked.)';
 function claudeMessages(history) {
   const out = [];
   cleanHistory(history).forEach((m) => {
@@ -214,6 +219,7 @@ function claudeMessages(history) {
     if (last && last.role === m.role) last.content = `${last.content}\n\n${m.content}`;
     else out.push({ role: m.role, content: m.content });
   });
+  if (out.length && out[out.length - 1].role !== 'user') out.push({ role: 'user', content: NO_NEW_WORDS });
   return out;
 }
 

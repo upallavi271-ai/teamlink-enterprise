@@ -40,6 +40,9 @@ let claudeDoes = 'answer'; // answer | nocredit | noeffort | overloaded | timeou
 const PROVIDERS = {
   claude: async (body, opts) => {
     claudeCalls.push(body); claudeOpts.push(opts || {});
+    // the real API: a conversation that ends on the assistant's own turn is refused (22 Dec 2026, 26 Omni bot calls)
+    const lastMsg = (body.messages || [])[(body.messages || []).length - 1];
+    if (lastMsg && lastMsg.role === 'assistant') { const e = new Error('This model does not support assistant message prefill. The conversation must end with a user message.'); e.status = 400; throw e; }
     if (claudeDoes === 'nocredit') { const e = new Error('Your credit balance is too low to access the Anthropic API.'); e.status = 400; throw e; }
     if (claudeDoes === 'overloaded') { const e = new Error('Overloaded'); e.status = 529; throw e; }
     if (claudeDoes === 'timeout') { const e = new Error('Request timed out.'); e.name = 'APIConnectionTimeoutError'; throw e; }
@@ -307,6 +310,24 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const m2 = await Omni.modelJson('You are the WhatsApp assistant.', hist, { model: 'qwen3:4b', timeoutMs: 120000 });
   const rowM2 = await lastRow();
   check('62 Omni agent modelJson: Claude has no credits -> the local model (Ollama) answers with the bot\'s own model name, one log row says why', m2.summary === 'from local' && claudeCalls.length === 1 && localCalls.length === 1 && rowM2.purpose === 'Omni-Channel AI bot' && /no credit|credit/i.test(rowM2.error || ''), { m2, l: localCalls, err: rowM2.error });
+  fresh(); gov.resetTokenCache();
+
+  // 63-65 a chat that ENDS on the bot's own message (the person's last message had no words: a photo, a voice note): Claude refuses such a
+  // conversation (400 "assistant message prefill"), so it carries one neutral user line and Claude still answers (no backup, no error row)
+  const endsOnBot = [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello! Are you looking for a job?' }];
+  fresh();
+  const m3 = await Omni.modelJson('You are the WhatsApp assistant.', endsOnBot, { timeoutMs: 120000 });
+  const sent3 = claudeCalls[0] && claudeCalls[0].messages;
+  const row3 = await lastRow();
+  check('63 a chat ending on the bot\'s own message: Claude still answers it (not the backup), and the call ends with a user line', m3.summary === 'from claude' && claudeCalls.length === 1 && !localCalls.length && sent3 && sent3[sent3.length - 1].role === 'user' && /nothing new in words/.test(sent3[sent3.length - 1].content) && row3.provider === 'claude' && !row3.error, { m3, l: localCalls, sent3, row3 });
+  check('64 ... the person\'s own words and the bot\'s message are kept in order before that line', sent3.length === 3 && sent3[0].role === 'user' && sent3[0].content === 'Hi' && sent3[1].role === 'assistant' && sent3[1].content === 'Hello! Are you looking for a job?', sent3);
+  fresh();
+  await Omni.modelJson('You are the WhatsApp assistant.', [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'One' }, { role: 'assistant', content: 'Two' }], { timeoutMs: 120000 });
+  const sent4 = claudeCalls[0] && claudeCalls[0].messages;
+  check('65 two bot messages in a row at the end are joined, then the one user line; a chat that already ends with the user is sent as it is', sent4.length === 3 && sent4[1].content === 'One\n\nTwo' && sent4[2].role === 'user' && claudeCalls.length === 1, sent4);
+  fresh();
+  await Omni.modelJson('You are the WhatsApp assistant.', hist, { timeoutMs: 120000 });
+  check('65b ... a chat that ends with the user gets no extra line', claudeCalls[0].messages.length === 1 && claudeCalls[0].messages[0].content === hist[0].content, claudeCalls[0].messages);
   fresh(); gov.resetTokenCache();
 
   try { fs.rmSync(COPY, { force: true }); fs.rmSync(`${COPY}-wal`, { force: true }); fs.rmSync(`${COPY}-shm`, { force: true }); } catch { /* temp copy */ }
