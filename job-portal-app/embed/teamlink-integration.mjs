@@ -34,6 +34,7 @@
  * (Adapted from the api/src/integrations/teamlink.js that the previous
  * portal copy carried - kept in backups/job-portal-before-v2-*.)
  */
+import { analyticsRoute } from './teamlink-analytics.mjs';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
@@ -905,6 +906,9 @@ export function teamlinkFrontRouter({ root, express }) {
     });
   }));
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
+  // THE TL DASHBOARD (2026-12-22): ./teamlink-analytics.mjs
+  analyticsRoute({ r, wrap, root: ROOT, portal, system: SYSTEM, teamlinkApi, pushSecret });
+
   // THE CANDIDATE'S WHATSAPP CHAT (2026-12-22): what the Omni-channel assistant and the ATS said with this candidate, read-only. Shown to
   // the candidate's own recruiter (owns them, imported them, or holds an application of theirs), that recruiter's team lead, and an Admin.
   // TeamLink holds the chat (utils/portalChat.js); it is asked by phone number only after the check here has passed.

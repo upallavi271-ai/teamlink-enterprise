@@ -86,6 +86,12 @@ router.get('/joined-month', async (req, res, next) => {
   try { return res.json(await require('../utils/portalJoined').joinedThisMonth(String(req.query.month || ''))); } catch (err) { return next(err); } // eslint-disable-line global-require
 });
 
+// THE PORTAL'S TL DASHBOARD (2026-12-22): the counts only TeamLink can make (utils/portalAnalytics.js). Counts only, no names.
+router.get('/analytics', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try { return res.json(await require('../utils/portalAnalytics').analytics()); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+
 // THE CANDIDATE'S WHATSAPP CHAT ON THE PORTAL (2026-12-22): utils/portalChat.js. The portal has already checked who may see this candidate.
 router.get('/candidate-chat', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
