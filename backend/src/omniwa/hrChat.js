@@ -77,10 +77,37 @@ const ARRIVED = /\b(i\s*am|i'?m|iam|we are)\b[^.?!\n]{0,25}\b(in|at|inside|outsi
 const NOT_YET = /\b(not|never|haven'?t|will|shall|once|after|when|before|if)\b[^.?!\n]{0,14}\b(reach|reached|arrive|arrived)\b|\b(reached|arrived) home\b/i;
 const LOST = /\b(unable|not able|can'?t|cannot|couldn'?t)\b[^.?!\n]{0,15}\b(find|locate)\b|\bwhich floor\b|\bground floor\b/i;
 const FORM = /\bqr\b|\bscan\w*|\bform\b|\b(mobile?|mobil|phone)\b[^.?!\n]{0,15}\bnot (support|work|scann|open)\w*/i;
-const AT_OFFICE = `Thank you for coming. Please wait at our office, 6th floor, 606; our HR team will meet you. If nobody has met you yet, please call HR on ${HR_PHONE}.`;
+const AT_OFFICE = 'We will come to you. Please be seated on the sofa, scan the photo (QR code) on the table and register in the form.'; // the founder's words (2026-12-22)
 const FIND_US = `Please come to the 6th floor, office 606.\n\nTeamLink Consultants\n${ADDRESS}\nMap: ${MAP}\n\nIf you cannot find it, call HR on ${HR_PHONE}.`;
-const FORM_HELP = 'No problem. Please tell our team at the office, they will help you with the form.';
+const FORM_HELP = 'No problem. Please be seated on the sofa, we will come to you and help you with the form.';
 const STILL_HERE = `Please stay at the office; this chat is marked for our HR team. You can also call HR on ${HR_PHONE}.`;
+// THE HR RECRUITER JOB DESCRIPTION (founder 2026-12-22): questions about the job or the JD are answered from this, in this chat only
+const JD_ROLE = 'The position is HR Recruiter at TeamLink Consultants (OPC) Pvt. Ltd., KPHB, Hyderabad.';
+const JD_WORK = [
+  'Job responsibilities:',
+  '1. Source candidates through Naukri, Shine, LinkedIn and other job portals',
+  '2. Screen and shortlist candidates as per client requirements',
+  '3. Do HR screening calls and check suitability',
+  '4. Explain job roles and company requirements to candidates',
+  '5. Schedule and coordinate interviews',
+  '6. Follow up on interview status and joining',
+  '7. Maintain candidate data in the ATS',
+  '8. Coordinate with Team Leads and clients',
+  '9. Close assigned positions on time',
+].join('\n');
+const JD_SKILLS = 'Required skills: good communication in Telugu and English, basic knowledge of recruitment and sourcing, calling candidates, follow-up and coordination, basic computer and MS Excel, target-oriented and willing to learn.';
+const JD_QUAL = 'The qualification required is any degree.';
+const JD_FULL = [JD_ROLE, 'Qualification: Any Degree', 'Working days: Monday to Saturday, 9:00 AM to 6:00 PM, work from office', JD_WORK, JD_SKILLS].join('\n\n');
+function jdAnswer(t) {
+  const x = String(t || '');
+  if (/\bmy\b|\bi (am|have|did|completed)\b/i.test(x)) return null;
+  if (/\bjd\b|job description|(job|role|position) (details?|gurinchi)|about (the |this )?(job|role)|full details/i.test(x)) return JD_FULL;
+  if (/job role|which (job|role|position|post)|what (is|are) (the |this |that )?(job|role|position|post)|(job|role|position) enti|designation/i.test(x)) return `${JD_ROLE}\n\n${JD_WORK}`;
+  if (/responsibilit|\bduties\b|what (work|is the work|will i do|i have to do)|work (details?|enti)|nature of (the )?(job|work)/i.test(x)) return JD_WORK;
+  if (/skills?\b.{0,20}(need|requir)|(need|requir)\w*.{0,20}skills?|what skills|skills enti/i.test(x)) return JD_SKILLS;
+  if (/qualification|eligib|which degree|degree (required|needed|enti)|can (a )?fresher|freshers? (can|allowed|ok)/i.test(x) && !/fresher/i.test(x)) return JD_QUAL;
+  return null;
+}
 const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
 const THANKS_ONCE = 'Thank you. All the best for your interview!';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
@@ -156,7 +183,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     return done(text);
   }
   // still at the office: "yes", "but why ..?" are not a new interview day; a real question (salary, role, reschedule) is answered below
-  if (here && !notInterested(input) && !isThanks(input) && !/salary|\bctc\b|package|\brole\b|\bjob\b|experience|location|document|resume|re-?schedul|another day|contact|number|whom/i.test(input)) {
+  if (here && !notInterested(input) && !isThanks(input) && !/salary|\bctc\b|package|\brole\b|\bjob\b|experience|location|document|resume|\bjd\b|responsibilit|skill|qualification|timing|work|re-?schedul|another day|contact|number|whom/i.test(input)) {
     ctx.handoff = `URGENT - the candidate is at the office now: ${about}`;
     if (cur.atOffice === STILL_HERE) return { ctx, calls, reply: '', silent: true, written: true, trusted };
     await save({ ...cur, atOffice: STILL_HERE });
@@ -258,6 +285,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   // what the job description says: salary, location, experience, the last date (founder 2026-12-21: "answer from the JD")
   {
     const jd = await jdOf(conv, jdGiven);
+    if ((!jd || !jd.title || /recruit/i.test(jd.title)) && jdAnswer(input)) return done(jdAnswer(input));
     const last = lastDateOf(jd);
     const ask = String(input);
     // "what is the job role / what work / responsibilities / skills" (founder 2026-12-21: no answer came): from the JD
