@@ -887,7 +887,7 @@ export function teamlinkFrontRouter({ root, express }) {
     if (pushSecret()) {
       try {
         const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/joined-month`, {
-          headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(20000),
+          headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(6000),
         });
         if (out.ok) joined = await out.json();
       } catch { /* the table still shows; Joined reads as a dash */ }
@@ -1473,6 +1473,7 @@ export function teamlinkFrontRouter({ root, express }) {
           await own.query('commit'); // eslint-disable-line no-await-in-loop
         } catch { await own.query('rollback').catch(() => {}); /* eslint-disable-line no-await-in-loop */ } finally { own.release(); }
       }
+      // one person's problem never stops the rest of the list
       // eslint-disable-next-line no-await-in-loop
       const out = await withUser(SYSTEM, async (c) => {
         const u = (await c.query(`select u.role, u.status, r.id as recruiter_id, r.department, r.employee_id from users u
@@ -1480,7 +1481,8 @@ export function teamlinkFrontRouter({ root, express }) {
         if (u && u.recruiter_id) {
           // HRMS decides the department and employee id (the seat's): the mailbox list and its department check read them
           const dept = txt(p.department, 80);
-          const code = txt(p.employeeId, 40);
+          let code = txt(p.employeeId, 40);
+          if (code && (await c.query('select 1 from recruiters where employee_id = $2 and id <> $1 limit 1', [u.recruiter_id, code])).rowCount) code = null;
           const seat = txt(p.position, 80);
           if (seat && !dryRun) await c.query('update recruiters set position_code = $2, updated_at = now() where id = $1 and position_code is distinct from $2', [u.recruiter_id, seat]);
           const lead = txt(p.tlEmail, 160);
@@ -1499,11 +1501,14 @@ export function teamlinkFrontRouter({ root, express }) {
         if (u && !oldBde) return { email, result: 'clash', reason: `this email already signs in to the portal as ${u.role}` };
         if (dryRun) return { email, result: oldBde ? 'would-replace-bde' : 'would-create' };
         const co = (await c.query('select id from companies where id = $1', [companyId()])).rows[0];
+        // an employee id another recruiter holds does not stop the login: it is made without one
+        let newCode = txt(p.employeeId, 40);
+        if (newCode && (await c.query('select 1 from recruiters where employee_id = $1 limit 1', [newCode])).rowCount) newCode = null;
         const made = (await c.query('select staff_recruiter_create($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as out', [
           name, email.toLowerCase(), await hashPassword(randomBytes(24).toString('base64url')), txt(p.designation, 120) || 'Recruiter',
-          co ? co.id : null, txt(p.employeeId, 40), txt(p.mobile, 32), txt(p.department, 80), null, null, 'active'])).rows[0].out;
+          co ? co.id : null, newCode, txt(p.mobile, 32), txt(p.department, 80), null, null, 'active'])).rows[0].out;
         return { email, result: 'created', id: made && made.id, active: true };
-      });
+      }).catch((e) => ({ email, result: 'failed', reason: String((e && e.message) || e).slice(0, 160) }));
       results.push(out);
     }
     const created = results.filter((x) => x.result === 'created').length;
