@@ -830,6 +830,51 @@ export function teamlinkFrontRouter({ root, express }) {
     homeCache.set(me, { at: Date.now(), out });
     return res.json(out);
   }));
+  // WHO IMPORTED HOW MUCH, FOR THE PERSON ASKING (founder 2026-12-22: "tls ki emo aa recruiter antha data import chesaru ... position tho
+  // patu ... shine mail nunchi enni import ayyayi"). An Admin: everyone; a team lead: their team (a BDE lead: the BDE department); a
+  // recruiter: themself. Files / rows / new / already-there (merged) / skipped from the import records; Shine and Naukri from their mailbox.
+  r.get('/api/teamlink/team-imports', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
+    const { withUser } = await portal();
+    const rows = await withUser(SYSTEM, async (c) => (await c.query(
+      `with who as (
+         select r.* from recruiters r
+          where $1 = ''
+             or r.id = $1
+             or exists (select 1 from recruiters l where l.id = $1 and l.is_team_lead and l.department = 'BDE' and r.department = 'BDE')
+             or exists (select 1 from recruiters l join recruiter_assignment_history h on h.tl_id = l.id and h.ended_at is null
+                         where l.id = $1 and l.is_team_lead and h.recruiter_id = r.id)),
+       files as (
+         select recruiter_id, count(*)::int as files, coalesce(sum(total_rows),0)::int as rows_read, coalesce(sum(created_count),0)::int as created,
+                coalesce(sum(merged_count),0)::int as merged, coalesce(sum(skipped_count),0)::int as skipped, max(created_at) as last_import
+           from candidate_imports group by recruiter_id),
+       mail as (
+         select b.recruiter_id,
+                count(distinct m.candidate_id) filter (where m.from_address ilike '%shine%')::int as shine,
+                count(distinct m.candidate_id) filter (where m.from_address ilike '%naukri%')::int as naukri
+           from email_messages m join email_mailboxes b on b.id = m.mailbox_id
+          where m.candidate_id is not null group by b.recruiter_id)
+       select w.name, w.position_code, w.department, w.employee_id,
+              coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
+              coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
+              coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri
+         from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id
+        where $1 <> '' or f.files > 0 or mm.shine > 0 or mm.naukri > 0
+        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me])).rows);
+    return res.json({
+      people: rows.map((x) => ({
+        name: x.name, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
+        created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
+      })),
+    });
+  }));
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
   r.get('/api/teamlink/joined-month', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
@@ -1407,6 +1452,8 @@ export function teamlinkFrontRouter({ root, express }) {
           // HRMS decides the department and employee id (the seat's): the mailbox list and its department check read them
           const dept = txt(p.department, 80);
           const code = txt(p.employeeId, 40);
+          const seat = txt(p.position, 80);
+          if (seat && !dryRun) await c.query('update recruiters set position_code = $2, updated_at = now() where id = $1 and position_code is distinct from $2', [u.recruiter_id, seat]);
           // a BDE team lead (0173: sees their team's candidates) is marked in the portal
           if (p.teamLead === true && dept === 'BDE' && !dryRun) await c.query('update recruiters set is_team_lead = true, updated_at = now() where id = $1 and not is_team_lead', [u.recruiter_id]);
           const change = (dept && dept !== (u.department || '')) || (code && code !== (u.employee_id || ''));

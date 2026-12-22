@@ -100,7 +100,7 @@ async function ensure({ apply = false } = {}) {
   const list = await people();
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
-    method: 'POST', timeoutMs: 60000, body: { people: list.map(({ atsRole, seats, employeeDbId, team, ...p }) => p), dryRun: !apply },
+    method: 'POST', timeoutMs: 60000, body: { people: list.map(({ atsRole, seats, employeeDbId, team, ...p }) => ({ ...p, position: (seats || []).join(', ') || undefined })), dryRun: !apply },
   });
   const by = new Map(list.map((p) => [p.email, p]));
   return {
@@ -167,10 +167,13 @@ async function bdes() {
 async function ensureBdes({ apply = false, users = null } = {}) {
   const list = users || await bdes();
   if (!list.length) return { dryRun: !apply, results: [] };
+  // the seat(s) each one holds today, for the team's import table
+  const seatOf = new Map();
+  for (const s of await seatList().catch(() => [])) if (s.holder) seatOf.set(s.holder.email, [...(seatOf.get(s.holder.email) || []), s.code]);
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
     method: 'POST', timeoutMs: 60000,
-    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, teamLead: p.teamLead, department: 'BDE', designation: 'Business Development Executive', replaceBde: true })), dryRun: !apply },
+    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, teamLead: p.teamLead, position: (seatOf.get(p.email) || []).join(', ') || undefined, department: 'BDE', designation: 'Business Development Executive', replaceBde: true })), dryRun: !apply },
   });
   return { dryRun: !!(res && res.dryRun), results: (res && res.results) || [] };
 }
