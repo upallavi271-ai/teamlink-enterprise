@@ -1666,7 +1666,10 @@ const AFTER_CLIENT = 'This candidate has reached the client, so this step is wit
 // the person is still waiting on the client's answer: Sent to client, Client review, Client shortlisted. Anything later (Interview, Selected,
 // Offer, Joined) and every Hold stay with the BDE TL; a Recruiter / TL / STL still stop at the client. Scope (the client's own desk) is checked
 // by routes/applications.js applyStageMove as before.
-const CLIENT_ANSWER_STAGES = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED'];
+// AND AT THE INTERVIEW (user 2026-12-23: a BDE's step said "Mark it rejected, with the reason" but gave no way to do it, so it came back every
+// day): the BDE may also Reject while the person is at the interview (booked or done). The Reject window still asks whose decision and why.
+// Selected, Offer, Joined and every Hold stay with the BDE TL.
+const CLIENT_ANSWER_STAGES = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 const bdeRecordsClientNo = (user, stage, fromStage) => stage === 'REJECTED' && stageRoleOf(user) === 'BDE' && CLIENT_ANSWER_STAGES.includes(fromStage);
 
 async function allowedStagesFor(user) {
