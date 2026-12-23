@@ -2782,6 +2782,28 @@ model Announcement {
   createdAt DateTime @default(now())
 }
 
+// COMPANY CELEBRATIONS (founder 2026-12-23): HR applies, only the Super Admin approves or rejects (routes/celebrations.js).
+model CelebrationRequest {
+  id            String    @id @default(cuid())
+  name          String
+  date          String // YYYY-MM-DD
+  time          String? // HH:MM
+  place         String
+  budget        Float // estimated, in rupees
+  notes         String?
+  status        String    @default("Pending") // Pending | Approved | Rejected | Cancelled
+  requestedById String // User.id
+  requestedBy   String
+  decidedById   String?
+  decidedBy     String?
+  decidedAt     DateTime?
+  remark        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+}
+
 model HrConfig {
   id                           String  @id @default(cuid())
   freeLateArrivalsPerMonth     Int     @default(2)

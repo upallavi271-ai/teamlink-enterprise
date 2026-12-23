@@ -19,7 +19,7 @@ const labelOfPath = (to) => {
     [/^\/requirements\/[^/]+/, 'Open the requirement'], [/^\/requirements/, 'Open requirements'], [/^\/clients\/[^/]+/, 'Open the client'], [/^\/clients/, 'Open clients'],
     [/^\/invoices\/[^/]+/, 'Open the invoice'], [/^\/invoices/, 'Open invoices'], [/^\/crm\//, 'Open in CRM'], [/^\/ats\/followups|view=followups/, 'Open follow-ups'],
     [/^\/ats\/calendar/, 'Open interviews'], [/^\/ats\/offers/, 'Open offers'], [/^\/ats\/joining/, 'Open joining'], [/^\/timesheet/, 'Open my tasks'],
-    [/^\/attendance/, 'Open attendance'], [/^\/leave/, 'Open leave'], [/^\/payroll/, 'Open payroll'], [/^\/employee-services/, 'Open announcements'],
+    [/^\/attendance/, 'Open attendance'], [/^\/leave/, 'Open leave'], [/^\/payroll/, 'Open payroll'], [/section=celebrations/, 'Open the celebration request'], [/^\/employee-services/, 'Open announcements'],
     [/^\/agreements/, 'Open agreements'], [/^\/admin\/notifications/, 'Open notifications'],
   ];
   const hit = rules.find(([re]) => re.test(p) || re.test(String(to)));

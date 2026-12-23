@@ -485,6 +485,7 @@ app.use('/api/documents', documentRoutes);
 // Employee ideas for the R&D team: 4 a month, every idea unique (routes/ideas.js).
 app.use('/api/ideas', require('./routes/ideas'));
 app.use('/api/announcements', announcementRoutes);
+app.use('/api/celebrations', require('./routes/celebrations')); // Employee Services > Announcements: HR applies, Super Admin approves
 // The shared Send-to picker's options, audience preview and AI Assist.
 app.use('/api/audience', require('./routes/audience'));
 // The live master lists every dropdown reads (utils/masters.js; frontend utils/masters.js useMasters()).

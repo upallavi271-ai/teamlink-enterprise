@@ -6,6 +6,7 @@ import Assets from './Assets.jsx';
 import Stationery from './Stationery.jsx';
 import Announcements from './Announcements.jsx';
 import Surveys from './Surveys.jsx';
+import Celebrations from './Celebrations.jsx'; // HR applies, Super Admin approves (nothing is drawn for anybody else)
 import Resignation from './Resignation.jsx';
 import ResignationSections from './ExitFollowUp.jsx'; // Exit follow-up beside Resignation (HR)
 import Documents from './Documents.jsx';
@@ -96,6 +97,7 @@ export default function EmployeeServices() {
     body = (
       <>
         <Announcements view={view} onOpen={open} onBack={back} />
+        <Celebrations />
         <Fold id="survey" title="Engagement Survey" hint="Pulse surveys and their results"><SurveyInside /></Fold>
       </>
     );
