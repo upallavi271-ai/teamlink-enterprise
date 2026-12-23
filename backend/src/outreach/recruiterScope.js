@@ -29,7 +29,7 @@ const ALLOW = {
     [ANY, /^\/(app-campaigns|replies|sources)(\/|$)/],
   ],
   omniwa: [
-    [GET, /^\/(promo-jobs|promotions|stream|connection)$/], [ANY, /^\/conversations(\/|$)/], [['POST'], /^\/already-contacted$/],
+    [GET, /^\/(promo-jobs|promotions|stream|connection|interested)$/], [ANY, /^\/conversations(\/|$)/], [['POST'], /^\/already-contacted$/],
     [['GET', 'PUT'], /^\/faq(\/[^/]+)?$/], // Q&A: recruiters answer the questions the AI could not (founder 2026-12-07); only leads and admins remove one
   ],
 };

@@ -105,15 +105,17 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
           const r = (inv && inv.results && inv.results[0]) || {};
           candidateId = r.candidateId || candidateId || null;
           result = r.result || 'unknown';
+          login = result;
         }
         let applied = null;
+        let login = (before && before.login) || result;
         if (job && candidateId && result !== 'do-not-contact') {
           applied = await portal('/integrations/teamlink/candidates/apply', { method: 'POST', timeoutMs: 60000, body: { candidateId, requirementId: job } });
         }
         const jobs = [...((before && before.jobs) || []), ...(applied && ['applied', 'already'].includes(applied.result) ? [job] : [])];
         // a login that could not be sent is tried again on the next pass
         if (candidateId) {
-          const value = JSON.stringify({ at: now, candidateId, result, jobs, docId: (doc && doc.id) || undefined });
+          const value = JSON.stringify({ at: now, candidateId, result, jobs, login, recruiterMail: applied && applied.result === 'applied' ? !!applied.mailed : before && before.recruiterMail, docId: (doc && doc.id) || undefined });
           await prisma.appSetting.upsert({ where: { key: DONE + ten }, create: { key: DONE + ten, value }, update: { value } });
           out.done += 1;
         } else out.failed += 1;

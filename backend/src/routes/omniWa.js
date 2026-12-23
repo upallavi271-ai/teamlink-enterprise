@@ -129,6 +129,8 @@ router.get('/promo-jobs', wrap(async (req, res) => {
   const jobs = await prisma.requirement.findMany({ where: { AND: [where, { status: { in: require('../utils/atsVocab').REQUIREMENT_LIVE_STATUSES } }] }, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true, title: true, reqCode: true } }).catch(() => []);
   res.json({ jobs: jobs.map((j) => ({ id: j.id, title: j.title, code: j.reqCode || null })) });
 }));
+// who showed interest, whose campaign it was, and what happened on the Job Portal (founder 2026-12-23): own for a recruiter, the team's for a TL, all for an Admin
+router.get('/interested', wrap(async (req, res) => res.json(await require('../utils/interestReport').report(req.user, { days: Number(req.query.days) || 30 }))));
 router.get('/promotions', wrap(async (req, res) => res.json(await Inbox.promotions(req.user, req.query))));
 router.post('/already-contacted', wrap(async (req, res) => {
   const ids = Array.isArray((req.body || {}).ids) ? req.body.ids : [];

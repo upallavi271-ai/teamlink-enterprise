@@ -22,6 +22,46 @@ function span(ms) {
 }
 const KIND = [['assistant', 'Answers by the assistant'], ['followUp', 'Follow-ups'], ['campaign', 'Campaign messages'], ['team', 'Replies typed by your team']];
 
+// Interested on WhatsApp (founder 2026-12-23): whose campaign, who registered on the Job Portal, which mails went. The server gives each login its own people.
+function Interested({ days }) {
+  const [d, setD] = useState(null);
+  useEffect(() => { setD(null); api.get(`${BASE}/interested`, { params: { days } }).then((r) => setD(r.data)).catch((e) => setD({ error: errOf(e, 'Could not load') })); }, [days]);
+  if (!d) return <div className="small-muted">Loading…</div>;
+  if (d.error) return <Banner tone="warn">{d.error}</Banner>;
+  const group = (title, list, first) => (
+    <table className="table" style={{ marginBottom: 12 }}>
+      <thead><tr><th>{title}</th>{first && <th>TL</th>}<th>Interested</th><th>Registered</th><th>Applied</th></tr></thead>
+      <tbody>{list.map((x) => <tr key={x.name}><td>{x.name}</td>{first && <td>{x.tl || '—'}</td>}<td>{x.interested}</td><td>{x.registered}</td><td>{x.applied}</td></tr>)}</tbody>
+    </table>
+  );
+  return (
+    <Panel title="Interested candidates" sub={d.on ? 'From WhatsApp campaigns and chats' : 'Automatic Job Portal registration is off: nobody is registered yet'}>
+      {!d.rows.length ? <Empty title="Nobody yet">No candidate has said they are interested in this period.</Empty> : (
+        <div style={{ overflowX: 'auto' }}>
+          {group('Recruiter', d.bySender, true)}
+          {group('Campaign', d.byCampaign)}
+          <table className="table">
+            <thead><tr><th>Candidate</th><th>Campaign</th><th>Sent by</th><th>TL / Department</th><th>When</th><th>Job Portal</th><th>Candidate login</th><th>Recruiter mail</th></tr></thead>
+            <tbody>{d.rows.map((r) => (
+              <tr key={r.phone}>
+                <td>{r.name}<div className="small-muted">{r.phone}{r.interest === 'resume' ? ' · sent resume' : ''}</div></td>
+                <td>{r.campaign || '—'}</td><td>{r.sender || '—'}</td><td>{[r.tl, r.department].filter(Boolean).join(' · ') || '—'}</td>
+                <td>{fmtDateTime(r.at)}</td>
+                <td>{r.applied ? 'Applied' : r.registered ? 'Registered' : 'Not registered'}</td><td>{r.login || '—'}</td><td>{r.recruiterMail === true ? 'Sent' : r.recruiterMail === false ? 'Not sent' : '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function WaInterested() {
+  const [days, setDays] = useState('30');
+  return <><Tabs tabs={[['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']]} value={days} onChange={setDays} /><Interested days={days} /></>;
+}
+
 export default function WaAnalytics() {
   const [days, setDays] = useState('30');
   const [d, setD] = useState(null);
