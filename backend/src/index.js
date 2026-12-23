@@ -655,6 +655,8 @@ app.use('/api/hrms/escalation', escalationRoutes);
 app.use('/api/insights', require('./routes/insights'));
 // ATS: Export / Import / Template on every ATS module (routes/atsIo.js).
 app.use('/api/ats-io', require('./routes/atsIo'));
+// Removing the copies the 22 Dec interview sheet made (utils/importCopies.js).
+app.use('/api/import-copies', require('./routes/importCopies'));
 // Timesheet — tasks, assignment, comments and the Task Reports roll-up. The
 // generic /api/timesheet EmployeeRecord router below stays mounted for the
 // hour-log rows it already holds.

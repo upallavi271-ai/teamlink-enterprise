@@ -79,6 +79,7 @@ const shortDay = (iso) => {
 };
 import AtsDataTools, { useAtsIoAccess } from '../../components/AtsDataTools.jsx';
 import AtsImportDialog from '../../components/AtsImportDialog.jsx';
+import ImportCopies from '../../components/interviews/ImportCopies.jsx'; // copies the 22 Dec sheet made (Admin only)
 // INTERVIEW CALENDAR v4 (2026-10-08): the reference layout, built from the
 // shared ATS kit + components/interviews-v4 (presentation only).
 import {
@@ -1289,6 +1290,8 @@ export default function InterviewCalendar() {
       )}
 
       <StepApprovals step={step} onDone={stepDone} startOpen={searchParams.get('approvals') === '1'} />
+
+      {['SUPER_ADMIN', 'ADMIN'].some((r) => [user?.role, user?.atsRole].includes(r)) && <ImportCopies onDone={load} />}
 
       {/* FILTER BAR — Department · Client · Job · Interview type · Status ·
           Date range · Recruiter / BDE · Search (the page's existing filters). */}

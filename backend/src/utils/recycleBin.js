@@ -47,7 +47,12 @@ async function restore(id, user) {
         // eslint-disable-next-line no-await-in-loop
         await tx.application.create({ data: scalarsOf(a) });
       }
-    });
+      // what else was kept with the row (an import copy's result notes and history, utils/importCopies.js)
+      for (const [model, rows] of Object.entries(data.more || {})) {
+        // eslint-disable-next-line no-await-in-loop
+        for (const row of rows || []) await tx[model].create({ data: scalarsOf(row) });
+      }
+    }, { maxWait: 10000, timeout: 30000 }); // the history rows take longer than the 5 seconds a transaction gets by default
     try { require('./candidateListCache').markCandidateDirty(r.entityId); } catch { /* the list catches up */ } // eslint-disable-line global-require
   } else return { error: `Restoring a ${r.entity} is not supported.` };
   await prisma.$executeRawUnsafe('UPDATE "RecycleBin" SET "restoredAt" = ?, "restoredByName" = ? WHERE "id" = ?', new Date().toISOString(), user && user.name, Number(id));
