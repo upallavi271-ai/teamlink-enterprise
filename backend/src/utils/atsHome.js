@@ -3638,6 +3638,15 @@ async function recruiterHome(c, b, k) {
   // The box asks for its own rows (GET /pending-work/my-missed, utils/missedItems.js), so the reminders have a place to land.
   const missedBox = { id: 'missed', type: 'missed', size: 'full', title: 'My missed items' };
   b.widgets = [kpis(b.top), missedBox, tasks, iv, fb, jobsW, target];
+  // THE GREETING'S NUMBERS OPEN THEIR LIST, as the team lead's do (user 2026-12-23: a recruiter's "late" could not be clicked).
+  // Each number and its list are the same rows.
+  const lateMine = mine.filter((x) => x.na.dueStatus === 'overdue');
+  addSet(b, 'my-today', { kind: 'app', title: 'My tasks - late or due today', ids: ids(today), extra: extraOf(today) });
+  addSet(b, 'my-late', { kind: 'app', title: 'Late', ids: ids(lateMine), extra: extraOf(lateMine) });
+  b.greeting = greetingOf([
+    { id: 'tasks', label: today.length === 1 ? 'task' : 'tasks', value: today.length, drill: 'my-today', tone: 'amber' },
+    { id: 'late', label: 'late', value: lateMine.length, drill: 'my-late', tone: 'red' },
+  ]);
   b.extras.push({ id: 'daily-report', label: 'My daily report', button: true, to: '/reports/my-results' });
 }
 
