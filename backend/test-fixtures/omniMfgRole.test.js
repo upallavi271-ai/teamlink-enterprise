@@ -47,5 +47,7 @@ const rows = [
   assert.deepStrictEqual(await R.jobsFor({ numberId: 'n' }, deps('')), []);
   const chem = R.fromMessage('Your profile is under review for a Chemical Plant Operator position.\n👨‍💼 Position: Chemical Plant Operator / Production Executive\n📍 Location: Hyderabad\n🕒 Interview Mode: Offline');
   assert(chem.location === 'Hyderabad' && chem.mode === 'Offline' && /Chemical Plant/.test(chem.title));
+  st = { campaignId: 'gs:old', step: 'done', id: 'z', answers: { experience: '4' } };
+  assert(/years of experience/.test(await say('YES')));
   console.log('omniMfgRole campaigns: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

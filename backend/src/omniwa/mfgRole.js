@@ -113,7 +113,9 @@ const ACK = /^\s*(ok+|okay|k|hmm+|hm+|fine|👍\S*|thanks?( you)?)\s*[.!]*\s*$/i
 async function reply(conv, input, { jobs, state = {}, save = async () => {}, allJobs = null } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const t = String(input || '').trim();
-  const s = { id: null, step: null, answers: {}, ...state, answers: { ...(state.answers || {}) } };
+  // another campaign, another talk: nothing of the last one (its questions, its "done") carries over
+  const prev = state.campaignId !== undefined && state.campaignId !== (conv.campaignId || null) ? {} : state;
+  const s = { id: null, step: null, answers: {}, ...prev, answers: { ...(prev.answers || {}) } };
   s.campaignId = conv.campaignId || null;
   const tell = (tag) => { ctx.handoff = [tag, s.title, ...Object.entries(s.answers).map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
   const done = async (text) => { await save(s); return text ? { ctx, calls: [], reply: text, written: true, trusted: [] } : { ctx, calls: [], reply: '', silent: true, written: true, trusted: [] }; };
