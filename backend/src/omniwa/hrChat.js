@@ -370,10 +370,19 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   if (/^\s*\[reaction\]\s*$/i.test(input)) return thanks();
   // "." or "?" alone says nothing: no answer
   if (!/[\p{L}\p{N}]/u.test(String(input || ''))) return { ctx, calls, reply: '', silent: true, written: true, trusted };
+  // "Role", "job role?", "which post": the role first, then where to come (founder 2026-12-23: "Role" was answered with the map alone)
+  if (/^\W*(what\s+)?(the\s+)?(job\s*)?(role|post|position|designation|profile)(\s+(sir|madam|mam))?\W*$/i.test(input)) {
+    const jd = await jdOf(conv, jdGiven);
+    if (!jd || !jd.title || /recruit/i.test(jd.title)) return done(`${JD_ROLE}${WHERE}`);
+  }
   // what the job description says: salary, location, experience, the last date (founder 2026-12-21: "answer from the JD")
   {
     const jd = await jdOf(conv, jdGiven);
-    if ((!jd || !jd.title || /recruit/i.test(jd.title)) && jdAnswer(input)) return done(jdAnswer(input));
+    if ((!jd || !jd.title || /recruit/i.test(jd.title)) && jdAnswer(input)) {
+      // the role is said with where to come (founder 2026-12-23)
+      const said = jdAnswer(input);
+      return done(said !== JD_FULL && said.startsWith(JD_ROLE) ? `${said}${WHERE}` : said);
+    }
     const last = lastDateOf(jd);
     const ask = String(input);
     // "what is the job role / what work / responsibilities / skills" (founder 2026-12-21: no answer came): from the JD
