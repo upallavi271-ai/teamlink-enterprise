@@ -2894,6 +2894,18 @@ function sectionsOf(c, b, k, dep, { today = true } = {}) {
 function greetingOf(items) {
   return { items: items.filter((x) => x && x.value > 0).map((x) => ({ ...x })), any: items.some((x) => x && x.value > 0) };
 }
+// A WORKING LOGIN'S LINE (recruiter, BDE): "N tasks, M late". Each number opens exactly its own rows, as the team lead's numbers do
+// (user 2026-12-23: the line was plain text for them). `mine` = the live rows that need this login's action.
+function myTaskGreeting(b, mine) {
+  const today = mine.filter((x) => ['overdue', 'due_today'].includes(x.na.dueStatus));
+  const late = today.filter((x) => x.na.dueStatus === 'overdue');
+  addSet(b, 'my-today', { kind: 'app', title: 'My tasks - late or due today', ids: ids(today), extra: extraOf(today) });
+  addSet(b, 'my-late', { kind: 'app', title: 'Late', ids: ids(late), extra: extraOf(late) });
+  b.greeting = greetingOf([
+    { id: 'tasks', label: today.length === 1 ? 'task' : 'tasks', value: today.length, drill: 'my-today', tone: 'amber' },
+    { id: 'late', label: 'late', value: late.length, drill: 'my-late', tone: 'red' },
+  ]);
+}
 // The department chooser: the departments in the login's area, with how many
 // people are in process there (= the "In process" card once it is picked), or
 // the open jobs when nobody is in process yet. Cascades with the other filters.
@@ -3638,15 +3650,7 @@ async function recruiterHome(c, b, k) {
   // The box asks for its own rows (GET /pending-work/my-missed, utils/missedItems.js), so the reminders have a place to land.
   const missedBox = { id: 'missed', type: 'missed', size: 'full', title: 'My missed items' };
   b.widgets = [kpis(b.top), missedBox, tasks, iv, fb, jobsW, target];
-  // THE GREETING'S NUMBERS OPEN THEIR LIST, as the team lead's do (user 2026-12-23: a recruiter's "late" could not be clicked).
-  // Each number and its list are the same rows.
-  const lateMine = mine.filter((x) => x.na.dueStatus === 'overdue');
-  addSet(b, 'my-today', { kind: 'app', title: 'My tasks - late or due today', ids: ids(today), extra: extraOf(today) });
-  addSet(b, 'my-late', { kind: 'app', title: 'Late', ids: ids(lateMine), extra: extraOf(lateMine) });
-  b.greeting = greetingOf([
-    { id: 'tasks', label: today.length === 1 ? 'task' : 'tasks', value: today.length, drill: 'my-today', tone: 'amber' },
-    { id: 'late', label: 'late', value: lateMine.length, drill: 'my-late', tone: 'red' },
-  ]);
+  myTaskGreeting(b, mine);
   b.extras.push({ id: 'daily-report', label: 'My daily report', button: true, to: '/reports/my-results' });
 }
 
@@ -3822,6 +3826,9 @@ async function bdeHome(c, b, k) {
   const widgets = [...(wsW ? [wsW] : []), kpis(b.top), ...(cwW ? [cwW] : []), fbW, chaseW, meetW, perfW, unsignedW, perW, leadsW];
   if (isBdeTl(c.user)) widgets.splice(1, 0, await bdeTeamWidget(c, b, k));
   b.widgets = widgets;
+  const me = { id: c.user.id, atsRole: c.s.atsRole };
+  myTaskGreeting(b, k.live.filter(({ a, na }) => NA.needsActionBy(a, na, me))
+    .sort((x, y) => String(x.na.dueAt || '9999').localeCompare(String(y.na.dueAt || '9999'))));
   void sel;
 }
 
