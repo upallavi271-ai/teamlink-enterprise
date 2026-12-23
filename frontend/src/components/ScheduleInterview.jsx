@@ -46,6 +46,8 @@ const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0,
 // RECORD A PAST INTERVIEW (founder 2026-12-21): the oldest day the date box offers (the server refuses more than a year back) and the time now
 const yearAgoIst = () => new Date(Date.now() + 330 * 60000 - 365 * 86400000).toISOString().slice(0, 10);
 const nowHmIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(11, 16);
+// a booking for a day or time that is already over (the server refuses it, 5 minutes of grace): the dialog offers "record it as done" instead
+const slotPassed = (date, time) => !!date && new Date(`${date}T${time || '23:59'}:00+05:30`).getTime() < Date.now() - 5 * 60000;
 
 function Who({ row, onChange }) {
   return (
@@ -156,7 +158,9 @@ export default function ScheduleInterview({
   const nightHh = past && /^\d{2}:/.test(form.time || '') ? Number(form.time.slice(0, 2)) : null;
   const nightPast = nightHh !== null && (nightHh >= 21 || nightHh < 7); // a past interview at night is asked about first (the 3:30 AM slip, 22 Dec 2026)
   const h12Of = (hm) => (/^\d{2}:\d{2}$/.test(hm || '') ? `${((Number(hm.slice(0, 2)) + 11) % 12) + 1}:${hm.slice(3)} ${Number(hm.slice(0, 2)) < 12 ? 'AM' : 'PM'}` : '');
-  const ready = chosen && form.date && form.time && panel.length > 0 && (past || !(form.mode === 'Online' && linkState === 'bad')) && !needLink && pastOk && !(nightPast && !nightOk);
+  // Book mode with a day that is already over: not sent to the server (it would refuse); "Record it as done" is offered instead (Sailaja, 2026-12-22)
+  const needPast = !past && slotPassed(form.date, form.time);
+  const ready = chosen && form.date && form.time && panel.length > 0 && (past || !(form.mode === 'Online' && linkState === 'bad')) && !needLink && pastOk && !(nightPast && !nightOk) && !needPast;
   const togglePast = (on) => {
     setPast(on);
     setError('');
@@ -398,9 +402,15 @@ export default function ScheduleInterview({
           </label>
           {past && <div className="ivx-hint" style={{ marginBottom: 6 }}>Pick the day and time it really was. It is saved as done. Nothing is sent to the candidate or the team.</div>}
           <div className="ivx-two">
-            <input type="date" aria-label="Date" {...(past ? { min: yearAgoIst(), max: todayIst() } : { min: todayIst() })} value={form.date} onChange={(e) => set({ date: e.target.value })} />
+            <input type="date" aria-label="Date" {...(past ? { min: yearAgoIst(), max: todayIst() } : { min: yearAgoIst() })} value={form.date} onChange={(e) => set({ date: e.target.value })} />
             <input type="time" aria-label="Time" value={form.time} onChange={(e) => set({ time: e.target.value })} />
           </div>
+          {needPast && (
+            <div className="ivx-hint" style={{ marginTop: 6, color: 'var(--warn, #b45309)' }}>
+              That day or time has already passed. If this interview already happened, record it as done. Nothing is sent to the candidate or the team.{' '}
+              <button type="button" className="btn btn-sm" onClick={() => togglePast(true)}>Record it as done</button>
+            </div>
+          )}
           {past && form.date && form.time && !pastOk && <div className="small-muted" style={{ marginTop: 4, color: 'var(--warn, #b45309)' }}>That time has not come yet. Pick a time that has passed.</div>}
           {nightPast && <label className="small-muted" style={{ display: 'block', color: 'var(--danger, #b91c1c)', margin: '6px 0' }}><input type="checkbox" checked={nightOk} onChange={(e) => setNightOk(e.target.checked)} /> {`${h12Of(form.time)} is at night - tick if that is right, or change AM / PM`}</label>}
           {many.length > 1 && !past && (
@@ -494,7 +504,7 @@ export default function ScheduleInterview({
         )}
 
         {/* The button is greyed until these are filled — say why. */}
-        {!ready && !busy && <div className="ivx-hint">{past ? 'Pick a person, the day and time it happened and at least one interviewer first.' : 'Pick a person, date, time and at least one interviewer first.'}</div>}
+        {!ready && !busy && <div className="ivx-hint">{past ? 'Pick a person, the day and time it happened and at least one interviewer first.' : needPast ? 'That day has already passed: press "Record it as done" above, or pick a day that is still to come.' : 'Pick a person, date, time and at least one interviewer first.'}</div>}
         {past ? (
           <div className="ivx-hint">The interview is saved as done on the day you picked. No invite, reminder, message or notice is sent to anybody. It shows in Interview Calendar under "Interview done, no feedback", where the feedback is added.</div>
         ) : (
