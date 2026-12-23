@@ -824,7 +824,7 @@ export function teamlinkFrontRouter({ root, express }) {
                 exists (select 1 from applications a left join jobs j on j.id = a.job_id
                          where a.candidate_id = x.id and (a.recruiter_id = $1 or j.recruiter_id = $1)) as applied
            from candidates x left join users u on u.id = x.user_id
-          where (select not bde_is_limited($1)) or x.id in (select bde_visible_ids($1)))
+          where (select not pool_is_limited($1)) or x.id in (select pool_visible_ids($1)))
        select count(*)::int as total,
               (select bde_is_limited($1)) as bde,
               count(*) filter (where pool_department = 'Education')::int as d_education,
@@ -849,7 +849,7 @@ export function teamlinkFrontRouter({ root, express }) {
               case when x.user_id is not null then 'Registered' when x.source_details = 'Chatbot' then 'Chatbot'
                    when x.source_details = 'TeamLink ATS' then 'ATS' when x.import_id is not null then 'File import' else coalesce(x.source,'Added') end as how
          from candidates x left join users u on u.id = x.user_id
-        where (select not bde_is_limited($1)) or x.id in (select bde_visible_ids($1))
+        where (select not pool_is_limited($1)) or x.id in (select pool_visible_ids($1))
         order by 3 desc limit 10`, [me])).rows);
     const out = {
       recent, chatbot: { total: row.chat_total, new7: row.chat_new7 },
@@ -859,7 +859,8 @@ export function teamlinkFrontRouter({ root, express }) {
       // a BDE's figures are their team's only (0173): no "mine" split, the departments instead
       mine: me && !row.bde ? { total: row.mine_total, imported: row.mine_imported, applied: row.mine_applied, new7: row.mine_new7 } : null,
       bde: !!row.bde,
-      departments: { Education: row.d_education, Medical: row.d_medical, Manufacturing: row.d_manufacturing },
+      // the department split is a BDE's and the Admin's only (founder 2026-12-23)
+      departments: !me || row.bde ? { Education: row.d_education, Medical: row.d_medical, Manufacturing: row.d_manufacturing } : null,
     };
     homeCache.set(me, { at: Date.now(), out });
     return res.json(out);

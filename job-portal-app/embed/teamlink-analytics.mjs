@@ -70,6 +70,8 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
       where.push(myDept
         ? `(x.pool_department = ${p(myDept)} or (coalesce(x.pool_department, '') = '' and ${holder} = any(${p(teamIds)}::text[])))`
         : `${holder} = any(${p(teamIds)}::text[])`);
+      // what a BDE imported or holds is the BDE's only (0178)
+      where.push(`not exists (select 1 from recruiters b where b.id = ${holder} and b.department = 'BDE')`);
     }
     if (f.recruiter) where.push(`${holder} = ${p(f.recruiter)}`);
     if (f.department) where.push(`${holder} in (select id from recruiters where department = ${p(f.department)})`);
@@ -95,17 +97,20 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
     const departments = await q(
       `select coalesce(nullif(w.department, ''), 'Not with a recruiter') as name, count(*)::int as n
          from candidates x left join recruiters w on w.id = ${holder} where ${scope} group by 1 order by 2 desc`, params);
-    const categories = await q(
+    let categories = await q(
       `select coalesce(nullif(j.department, ''), 'Not set') as name, count(distinct a.candidate_id)::int as candidates, count(*)::int as applications
          from applications a join jobs j on j.id = a.job_id join candidates x on x.id = a.candidate_id
         where ${scope} and not a.is_demo group by 1 order by 2 desc limit 20`, params);
+    // a department's lead reads their own job categories only ("Medical" takes "Non IT Medical" too)
+    const ours = (name) => !myDept || String(name).toLowerCase().includes(myDept.toLowerCase());
+    categories = categories.filter((x) => ours(x.name));
     /* what the filter boxes offer */
     const options = {
       recruiters: mine.map((x) => ({ id: x.id, name: x.name })),
       departments: teamOnly ? [...new Set(mine.map((x) => x.department).filter(Boolean))]
         : (await q(`select distinct department as name from recruiters where coalesce(department,'') <> '' order by 1`, [])).map((x) => x.name),
       sources: (await q(`select distinct coalesce(source, 'Not recorded') as name from candidates order by 1`, [])).map((x) => x.name),
-      categories: (await q(`select distinct coalesce(nullif(department, ''), 'Not set') as name from jobs order by 1`, [])).map((x) => x.name),
+      categories: (await q(`select distinct coalesce(nullif(department, ''), 'Not set') as name from jobs order by 1`, [])).map((x) => x.name).filter(ours),
     };
     // the portal holds a closed stand-in row for every ATS requirement it has not published: those are neither active nor closed here
     // a team's jobs: on one of them, or (most have no recruiter) of their department by name
