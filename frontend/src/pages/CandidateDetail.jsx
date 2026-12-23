@@ -1,5 +1,5 @@
 import OutreachTools from '../components/candidate/OutreachTools.jsx'; // market wave 2026-11-21: AI drafts, sequences, call notes, email tools, tests
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import CallHistory from '../components/browsercall/CallHistory.jsx'; // real browser calls on this candidate
 import Story from '../components/ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import CandidateHistory from '../components/ats/CandidateHistory.jsx'; // History tab: the complete history of the person (applications, totals, one timeline)
@@ -240,7 +240,6 @@ export default function CandidateDetail() {
   // "Open this application" (founder 2026-12-23: a recruiter pressed it and nothing happened). The page only holds the applications this
   // login may see: a link to another recruiter's says so; either way the top of the page is brought into view, so the press shows.
   const [linkNote, setLinkNote] = useState('');
-  const topRef = useRef(null);
   useEffect(() => {
     setLinkNote('');
     if (!wantedApp || !candidate || candidate.id !== id) return undefined;
@@ -248,7 +247,7 @@ export default function CandidateDetail() {
       setLinkNote('That application is with another recruiter (or was removed), so it does not open from your login. Ask your Team Lead.');
     }
     if (wantedTab) return undefined; // a link to a tab brings the tabs into view itself
-    const t = setTimeout(() => { if (topRef.current) topRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+    const t = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 80); // the very top: the header covers anything less
     return () => clearTimeout(t);
   }, [wantedApp, id, location.key, candidate && candidate.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -442,7 +441,7 @@ export default function CandidateDetail() {
   const currentGroupIndex = groupIndexById(c.stageGroup);
 
   return (
-    <div ref={topRef}>
+    <div>
       <BackLink to="/candidates" label="← Back to candidates" />
       {linkNote && <div className="notice amber" role="alert" style={{ marginTop: 10 }}>{linkNote}</div>}
       {/* cand7_: initials · name · phone · email · location · current step +
