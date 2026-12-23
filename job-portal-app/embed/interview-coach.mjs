@@ -157,7 +157,11 @@ export async function coachFor({ root, req, withUser, interviewId }) {
   });
   if (!data) return { status: 404, body: { error: { code: 'NOT_FOUND', message: 'That interview could not be found.' } } };
   const { iv, ans } = data;
-  if (iv.status !== 'completed' || iv.overall_percentage == null) {
+  // completed with no overall: not scored (no AI model) - a recruiter reviews it, no marks are shown
+  if (iv.status === 'completed' && iv.overall_percentage == null) {
+    return { status: 200, body: { interviewId: iv.id, job: iv.job_title || '', needsReview: true } };
+  }
+  if (iv.status !== 'completed') {
     return { status: 409, body: { error: { code: 'NOT_READY', message: 'Your result is being prepared. Please check again in a minute.' }, status: iv.status } };
   }
 

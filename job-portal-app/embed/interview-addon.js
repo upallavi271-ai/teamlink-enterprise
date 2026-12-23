@@ -321,6 +321,11 @@
   }
   var tone = function (n) { return n >= 75 ? 'tlc-hi' : n >= 45 ? 'tlc-mid' : 'tlc-lo'; };
   function render(el, d) {
+    if (d.needsReview) {
+      el.innerHTML = '<h3>Interview submitted</h3><p>Your answers have been saved. The recruitment team will review them'
+        + (d.job ? ' for <b>' + esc(d.job) + '</b>' : '') + ' and contact you.</p>';
+      return;
+    }
     var subs = [['Technical', d.scores.technical], ['Behaviour', d.scores.behavioral], ['Communication', d.scores.communication], ['Job match', d.scores.jobMatch]]
       .filter(function (x) { return x[1] != null; }).map(function (x) { return '<span class="tlc-sub">' + esc(x[0]) + ': <b>' + x[1] + '%</b></span>'; }).join('');
     el.innerHTML = '<h3>Your interview result</h3>'
