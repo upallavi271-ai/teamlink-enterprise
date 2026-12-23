@@ -55,6 +55,7 @@ function fromMessage(text) {
     experience: val(/^experience\s*:\s*(.*)$/i),
     salary: val(/^salary\s*:\s*(.*)$/i),
     mode: val(/^interview mode\s*:\s*(.*)$/i),
+    jobType: val(/^job type\s*:\s*(.*)$/i),
     link: (x.match(/https:\/\/(?:forms\.gle|docs\.google\.com\/forms)\/\S+/i) || [])[0] || null,
   };
 }
@@ -87,7 +88,7 @@ function card(r) {
   const lines = String(r.jobDescription || r.description || '').split(/\r?\n/).map((x) => x.replace(/^[\s\-•*]+/, '').trim()).filter((x) => x.length > 25 && !/:\s*$|^(location|qualification|salary|experience|package)\b/i.test(x));
   const ad = r.ad || {};
   const base = { ...f, experience: 'experience' in extra ? extra.experience : f.experience, salary: f.salary || extra.salary || null, role: lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
-  const said = Object.fromEntries(['title', 'positions', 'location', 'qualification', 'experience', 'salary', 'mode', 'link'].filter((k) => ad[k] && !(k === 'positions' && ad.positions.toLowerCase() === String(ad.title || '').toLowerCase())).map((k) => [k, ad[k]]));
+  const said = Object.fromEntries(['title', 'positions', 'location', 'qualification', 'experience', 'salary', 'mode', 'jobType', 'link'].filter((k) => ad[k] && !(k === 'positions' && ad.positions.toLowerCase() === String(ad.title || '').toLowerCase())).map((k) => [k, ad[k]]));
   return { ...base, ...said, faculty: /professor|resident|faculty|consultant|medicine|anatomy|surg|gyn|chemistry/i.test(`${r.title} ${ad.positions || ''}`) };
 }
 
@@ -148,7 +149,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   const pending = () => { const k = STEPS.find(([key]) => key === s.step); return k ? k[1](c) : null; };
 
   // their question: answered first, from this job only
-  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|interview mode|entha|ekkada|enti)\b/i;
+  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|interview mode|on ?roll|job type|regular|permanent|contract|entha|ekkada|enti)\b/i;
   const opens = /^\s*(what|which|where|when|why|how|is|are|can|could|do|does|will|may|tell|send|share|pls|plz|please|entha|enti|ekkada|eppudu)\b/i.test(t);
   const answering = !!pending() && !opens && /^\s*(yes|yeah|yep|no|ya|avunu|i\b|i'?m|iam|my|working|currently)/i.test(t);
   const bare = t.split(/\s+/).length <= 3 && !/\d/.test(t);
@@ -159,6 +160,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
     else if (/location|where|ekkada/i.test(t)) a = c.location ? `The work location is ${c.location}.` : 'The work location is not specified; our team will confirm it.';
     else if (/link|form|apply/i.test(t) && c.link) a = `Please apply here: ${c.link}`;
     else if (/interview mode|online|offline/i.test(t) && c.mode) a = `The interview mode is ${c.mode}.`;
+    else if (/on ?roll|job type|regular|permanent|contract|full ?time/i.test(t) && c.jobType) a = `The job type is ${c.jobType}.`;
     else if (/positions?|\bpost\b|designation/i.test(t) && c.positions) a = `The positions are: ${c.positions}.`;
     else if (/experience/i.test(t)) a = c.experience ? `The experience required is ${c.experience}.` : 'Our recruitment team will confirm the exact experience required.';
     else if (/qualification/i.test(t)) a = c.qualification ? `The qualification asked is ${c.qualification}.` : 'The qualification is not specified; our team will confirm it.';
