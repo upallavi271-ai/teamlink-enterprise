@@ -89,13 +89,26 @@ router.get('/joined-month', async (req, res, next) => {
 // THE PORTAL'S TL DASHBOARD (2026-12-22): the counts only TeamLink can make (utils/portalAnalytics.js). Counts only, no names.
 router.get('/analytics', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
-  try { return res.json(await require('../utils/portalAnalytics').analytics()); } catch (err) { return next(err); } // eslint-disable-line global-require
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const emails = req.query.emails === undefined ? null : String(req.query.emails).toLowerCase().split(',').filter(Boolean).slice(0, 500);
+  try { return res.json(await require('../utils/portalAnalytics').analytics({ from: day(req.query.from), to: day(req.query.to), emails })); } catch (err) { return next(err); } // eslint-disable-line global-require
 });
 
 // THE CANDIDATE'S WHATSAPP CHAT ON THE PORTAL (2026-12-22): utils/portalChat.js. The portal has already checked who may see this candidate.
 router.get('/candidate-chat', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
   try { return res.json(await require('../utils/portalChat').chatFor(String(req.query.phones || '').split(','))); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+
+// THE PORTAL'S SEND TO ATS PICKS THE COLLEGE / CLIENT (2026-12-23): which client each requirement belongs to. Staff screens only.
+router.get('/requirement-clients', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try {
+    const rows = await require('../db').requirement.findMany({ select: { id: true, internal: true, client: { select: { name: true } } } }); // eslint-disable-line global-require
+    const clients = {};
+    rows.forEach((r) => { const name = r.internal ? 'TeamLink Internal' : r.client && r.client.name; if (name) clients[r.id] = name; });
+    return res.json({ clients });
+  } catch (err) { return next(err); }
 });
 
 // SEND TO ATS FOR A REQUIREMENT NOT PUBLISHED ON THE PORTAL (2026-11-28): the portal hands the ticked candidates here (bridge secret + the

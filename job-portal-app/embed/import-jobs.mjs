@@ -44,6 +44,24 @@ export function reshapeImportJobs(jobs) {
   return out.sort((a, b) => (b.status === 'open') - (a.status === 'open'));
 }
 
+/*
+ * WHICH COLLEGE / CLIENT EACH ROLE IS FOR (2026-12-23: "send to ats click chesthe aa college ravali"): asked from TeamLink, kept five minutes.
+ * TeamLink not answering only means the list comes without the names.
+ */
+let kept = { at: 0, clients: {} };
+export async function clientNames(fetchImpl = fetch) {
+  const secret = process.env.JOB_PORTAL_PUSH_SECRET || '';
+  if (!secret || Date.now() - kept.at < 5 * 60000) return kept.clients;
+  try {
+    const url = String(process.env.TEAMLINK_API_URL || 'http://127.0.0.1:4010').replace(/\/+$/, '');
+    const r = await fetchImpl(`${url}/api/public/job-portal/requirement-clients`, { headers: { 'x-job-portal-secret': secret }, signal: AbortSignal.timeout(5000) });
+    const out = r.ok ? await r.json() : null;
+    if (out && out.clients) kept = { at: Date.now(), clients: out.clients };
+  } catch { /* the names are only missing */ }
+  return kept.clients;
+}
+export const withClients = (jobs, clients) => (jobs || []).map((j) => ({ ...j, client: clients[String(j.id || '').replace(/^tl_/, '')] || '' }));
+
 /** Express middleware for GET /api/candidates/import/jobs. */
 export function importJobsMiddleware() {
   return function mw(_req, res, next) {
@@ -97,7 +115,7 @@ export function importJobsForDepartment(deps) {
         delete j.description;
       });
       const mine = rows.filter((j) => (everything || keys.includes(deptKey(j.department))) && (!q || String(j.title || '').toLowerCase().includes(q)));
-      return res.json({ jobs: reshapeImportJobs(mine) });
+      return res.json({ jobs: withClients(reshapeImportJobs(mine), await clientNames()) });
     } catch { return next(); }
   };
 }
