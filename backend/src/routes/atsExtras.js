@@ -862,6 +862,11 @@ router.patch('/interviews/:id/type', async (req, res) => {
   await respondWith(res, app.id);
 });
 
+// An old interview is closed quietly (2026-12-23): tidying up an August entry must not mail the candidate or the client
+// "cancelled" / "we missed you". Our own people still get the in-app notice.
+const QUIET_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+const isOldInterview = (app) => !!app.interviewAt && Date.now() - app.interviewAt.getTime() > QUIET_AFTER_MS;
+
 // A cancelled interview is NOT a rejection — the candidate stays where they were.
 router.post('/interviews/:id/cancel', async (req, res) => {
   const app = await loadInterview(req, res);
@@ -877,10 +882,13 @@ router.post('/interviews/:id/cancel', async (req, res) => {
     userId: req.user.id, action: `Interview cancelled — ${reason}`, entity: 'Application',
     entityId: app.id, fromValue: interviewStatusLabel(app.interviewStatus), toValue: 'Cancelled',
   });
-  // Everyone who was told about the booking is told it is off (§11).
-  await require('../utils/interviewNotices').announceInterview(app.id, 'cancelled', { actor: req.user, reason, candidateEmail: false }); // eslint-disable-line global-require
+  // Everyone who was told about the booking is told it is off (§11) - except for an old interview, see isOldInterview.
+  const quiet = isOldInterview(app);
+  await require('../utils/interviewNotices').announceInterview(app.id, 'cancelled', { actor: req.user, reason, candidateEmail: false, staffOnly: quiet }); // eslint-disable-line global-require
   // The e-mail with the calendar CANCEL (same entry in the calendar). Never blocks the cancel.
-  const mailOut = await require('../utils/interviewMeet').sendInvites(app.id, 'cancelled', { actor: req.user, reason }); // eslint-disable-line global-require
+  const mailOut = quiet
+    ? { sent: 0, failed: 0, notConfigured: false, message: 'This interview was more than 2 days ago, so nobody was emailed.' }
+    : await require('../utils/interviewMeet').sendInvites(app.id, 'cancelled', { actor: req.user, reason }); // eslint-disable-line global-require
   await respondWith(res, app.id, { invites: { sent: mailOut.sent, failed: mailOut.failed, notConfigured: mailOut.notConfigured, message: mailOut.message } });
 });
 
@@ -923,7 +931,7 @@ router.post('/interviews/:id/no-show', async (req, res) => {
     await IN.announceInterview(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason: 'The candidate did not attend — a new time is booked', candidateEmail: false });
     await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason: 'The candidate did not attend - a new time is booked' }); // eslint-disable-line global-require
   } else {
-    await IN.announceInterview(app.id, 'no_show', { actor: req.user, reason, candidateEmail: true });
+    await IN.announceInterview(app.id, 'no_show', { actor: req.user, reason, candidateEmail: true, staffOnly: isOldInterview(app) });
   }
   await respondWith(res, app.id);
 });
