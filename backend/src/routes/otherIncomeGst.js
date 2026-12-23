@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const prisma = require('../db');
 const { requireAuth, requirePerm, requireProduct } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
+const attachments = require('../utils/attachments');
 
 const MAX = 1000;
 const parse = (row) => { try { const v = JSON.parse(row.value); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -31,6 +32,7 @@ async function paidFromExpenses() {
     id: `auto:${b.id}`, auto: true, date: String(b.paymentDate || (b.paidAt && new Date(b.paidAt).toISOString()) || b.expenseDate || '').slice(0, 10),
     text: `${b.vendor || b.description || b.category}${b.expenseCode ? ` (${b.expenseCode})` : ''} - paid, from Office & Expenses`,
     amount: Math.round((Number(b.monthlyAmount || 0) - Number(b.tdsAmount || 0)) * 100) / 100, createdAt: '',
+    billId: b.id, proof: b.proofFile ? { name: b.proofName } : null,
   }));
 }
 
@@ -70,6 +72,35 @@ function make(KEY, LABEL) {
     if (out.error) return res.status(400).json({ error: out.error });
     await logAudit({ userId: req.user.id, action: `${LABEL} added`, entity: 'AppSetting', entityId: KEY, toValue: `${date} ${text.slice(0, 80)} GST ${out.entry.amount}` }).catch(() => null);
     res.json({ entry: out.entry });
+  });
+
+  // The challan / receipt of an entry (founder 2026-12-23).
+  router.post('/:id/proof', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+    let stored;
+    try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+    let old = null;
+    const out = await change((list) => {
+      const i = list.findIndex((n) => n.id === req.params.id);
+      if (i < 0) return { error: 'That entry is no longer there.' };
+      old = list[i].proof || null;
+      const entry = { ...list[i], proof: { name: stored.billName, mime: stored.billMime, file: stored.billFile } };
+      return { list: list.map((n, k) => (k === i ? entry : n)) };
+    });
+    if (out.error) { attachments.remove(stored.billFile); return res.status(404).json({ error: out.error }); }
+    if (old && old.file) attachments.remove(old.file);
+    await logAudit({ userId: req.user.id, action: `${LABEL} proof attached`, entity: 'AppSetting', entityId: KEY, toValue: stored.billName }).catch(() => null);
+    return res.json({ ok: true });
+  });
+
+  router.get('/:id/proof/file', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
+    const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
+    const entry = (row ? parse(row) : []).find((n) => n.id === req.params.id);
+    const full = entry && entry.proof && attachments.resolveStored(entry.proof.file);
+    if (!full) return res.status(404).json({ error: 'No proof is attached to that entry.' });
+    res.setHeader('Content-Type', entry.proof.mime || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(entry.proof.name)}"`);
+    return res.sendFile(full);
   });
 
   router.delete('/:id', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {

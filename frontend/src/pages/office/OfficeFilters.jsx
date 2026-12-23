@@ -222,9 +222,29 @@ function BalanceCard({
 function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose, noun }) {
   const [form, setForm] = useState({ date: '', text: '', amount: '' });
   const [msg, setMsg] = useState('');
+  const [file, setFile] = useState(null); // the proof chosen with a new entry
+  const [fileKey, setFileKey] = useState(0);
+  const proofUrl = (x) => (x.billId ? `/office-expenses/${x.billId}/proof` : `${path}/${x.id}/proof`);
+  async function attach(x, f) {
+    if (!f) return;
+    setMsg('');
+    const fd = new FormData(); fd.append('file', f);
+    try { await api.post(x.billId ? `${proofUrl(x)}?keepStatus=1` : proofUrl(x), fd); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'The proof could not be attached.'); }
+  }
+  async function view(x) {
+    setMsg('');
+    try {
+      const r = await api.get(`${proofUrl(x)}/file`, { responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a'); a.href = url; a.download = x.proof.name || 'proof'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch { setMsg('The proof could not be opened.'); }
+  }
   async function add(e) {
     e.preventDefault(); setMsg('');
-    try { await api.post(path, form); setForm({ date: '', text: '', amount: '' }); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+    let entry;
+    try { entry = (await api.post(path, form)).data.entry; setForm({ date: '', text: '', amount: '' }); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); return; }
+    if (file) { await attach(entry, file); setFile(null); setFileKey((k) => k + 1); } else await reload();
   }
   async function remove(x) {
     if (!window.confirm(`Delete this ${noun} (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
@@ -244,18 +264,27 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>GST ₹
           <input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm((v) => ({ ...v, amount: e.target.value }))} required style={{ width: 130 }} aria-label="GST amount" />
         </label>
+        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Proof (PDF / JPG / PNG)
+          <input key={fileKey} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setFile((e.target.files && e.target.files[0]) || null)} aria-label="Proof" />
+        </label>
         <button type="submit" className="btn btn-primary btn-sm">Add</button>
       </form>
       {msg && <div className="error-text" style={{ margin: '0 0 8px' }}>{msg}</div>}
       {!entries.length ? <p className="small-muted">Nothing typed yet.</p> : (
         <div className="ofk-tbl">
           <table className="table">
-            <thead><tr><th>Date</th><th>Details</th><th>GST</th><th>In this period</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Details</th><th>GST</th><th>In this period</th><th>Proof</th><th /></tr></thead>
             <tbody>
               {entries.map((x) => (
                 <tr key={x.id}>
                   <td style={{ whiteSpace: 'nowrap' }}>{String(x.date).slice(0, 10)}</td><td>{x.text || '—'}</td><td>{money(x.amount)}</td>
                   <td>{inPeriod.includes(x) ? 'Yes' : 'No'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {x.proof && <button type="button" className="btn btn-sm" onClick={() => view(x)}>View</button>}{' '}
+                    <label className="btn btn-sm" style={{ cursor: 'pointer' }}>{x.proof ? 'Replace' : 'Attach proof'}
+                      <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(x, e.target.files && e.target.files[0]); e.target.value = ''; }} />
+                    </label>
+                  </td>
                   <td>{x.auto ? <span className="small-muted">automatic</span> : <button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button>}</td>
                 </tr>
               ))}
