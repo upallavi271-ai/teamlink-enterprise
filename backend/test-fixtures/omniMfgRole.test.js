@@ -28,3 +28,24 @@ const rows = [
   assert(/which one/i.test(await say('yes', rows.slice(0, 2))));
   console.log('omniMfgRole: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// whatever is promoted, the chat follows the promotion message (founder 2026-12-23)
+(async () => {
+  const ad = 'Dear A,\n\nYour profile is under consideration for an Anatomy Faculty Opportunity in Multiple locations.\n\nPositions Available : \nSenior Resident/Professor\n\n📍 Location:  Multiple locations\n\n📝 Apply Here:\nhttps://forms.gle/abc\n';
+  const rows = [{ id: 's', title: 'Sales Officer', department: 'Manufacturing', description: '' }];
+  const deps = (text) => ({ isNumber: async () => true, rows: async () => rows, sent: async () => [text] });
+  const conv = { numberId: 'n', campaignId: 'gs:1', campaignName: 'Anatomy_man_2' };
+  const jobs = await R.jobsFor(conv, deps(ad));
+  assert.strictEqual(jobs[0].title, 'Anatomy');
+  let st = {};
+  const say = async (m) => (await R.reply(conv, m, { jobs, state: st, save: async (x) => { st = x; }, allJobs: async () => [] })).reply;
+  assert(/years of experience/.test(await say('Yes')));
+  assert(/forms\.gle\/abc/.test(await say('send the link')));
+  assert(/not specified/.test(await say('salary?')));
+  assert(/qualification/.test(await say('4 years')));
+  assert.deepStrictEqual(await R.jobsFor({ ...conv, campaignName: 'x' }, deps('opening for a Sales Officer position with Jindal Steel')), []);
+  assert.deepStrictEqual(await R.jobsFor({ numberId: 'n' }, deps('')), []);
+  const chem = R.fromMessage('Your profile is under review for a Chemical Plant Operator position.\n👨‍💼 Position: Chemical Plant Operator / Production Executive\n📍 Location: Hyderabad\n🕒 Interview Mode: Offline');
+  assert(chem.location === 'Hyderabad' && chem.mode === 'Offline' && /Chemical Plant/.test(chem.title));
+  console.log('omniMfgRole campaigns: all passed');
+})().catch((e) => { console.error(e); process.exit(1); });

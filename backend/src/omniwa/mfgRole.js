@@ -30,16 +30,53 @@ function match(rows, { requirementId, words }) {
   return w.has('hardware') ? jobs.filter((r) => /hardware/i.test(r.title || '')) : [];
 }
 
+/** What the promotion message itself says (founder 2026-12-23: whatever is promoted, the chat follows it). Only its labelled lines and its title. */
+function fromMessage(text) {
+  const x = String(text || '').normalize('NFKC').replace(/\*/g, '');
+  const lines = x.split(/\r?\n/).map((l) => l.replace(/^[^\p{L}\p{N}]+/u, '').trim()).filter(Boolean);
+  const val = (re) => {
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(re);
+      if (!m) continue;
+      const v = (m[m.length - 1] || '').trim() || (/:\s*$/.test(lines[i]) ? lines[i + 1] || '' : '');
+      return v && !/\{\{/.test(v) ? v.replace(/\s+/g, ' ').replace(/[.;, ]+$/, '').slice(0, 140) : null;
+    }
+    return null;
+  };
+  const said = x.match(/(?:for|of) (?:a |an |the )?([^.!\n]{3,80}?)\s+(?:opportunity|position|role|vacancy|opening)\b/i);
+  let title = val(/^position\s*:\s*(.*)$/i) || (said && said[1]) || null;
+  if (title) title = title.replace(/\(\s*regular\s*\)|[-–]?\s*\bregular\b|\bfaculty\b/gi, ' ').replace(/\s+/g, ' ').replace(/[-–\s]+$/, '').trim();
+  if (!title || /\{\{|^(your|this|the|our)\b/i.test(title)) title = null;
+  return {
+    title,
+    positions: val(/^positions?(?: available)?\s*:\s*(.*)$/i),
+    location: val(/^(?:job |work )?location(?:\(s\))?\s*:\s*(.*)$/i),
+    qualification: val(/^qualification\s*:\s*(.*)$/i),
+    experience: val(/^experience\s*:\s*(.*)$/i),
+    salary: val(/^salary\s*:\s*(.*)$/i),
+    mode: val(/^interview mode\s*:\s*(.*)$/i),
+    link: (x.match(/https:\/\/(?:forms\.gle|docs\.google\.com\/forms)\/\S+/i) || [])[0] || null,
+  };
+}
+const SALES_CHAT = /sales[ _-]*officer|jindal/i;
+
 async function jobsFor(conv, deps = {}) {
   try {
     if (!(await (deps.isNumber || require('./manufacturingChat').isMfgNumber)(conv.numberId))) return []; // eslint-disable-line global-require
     let mem = {};
     try { mem = JSON.parse(conv.collected || '{}'); } catch { /* empty */ }
     const rows = await (deps.rows ? deps.rows() : liveJobs());
-    if (mem.role && mem.role.id && mem.role.campaignId === (conv.campaignId || null)) return rows.filter((r) => r.id === mem.role.id);
+    const kept = mem.role && mem.role.id && mem.role.campaignId === (conv.campaignId || null) ? rows.find((r) => r.id === mem.role.id) : null;
     let sent = [];
     if (conv.campaignId) sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv); // eslint-disable-line global-require
-    return match(rows, { requirementId: conv.requirementId, words: `${conv.campaignName || ''} ${sent[0] || ''}`.replace(/_/g, ' ') });
+    const text = sent.find((x) => fromMessage(x).title) || sent[0] || '';
+    const ad = fromMessage(text);
+    if (SALES_CHAT.test(`${conv.campaignName || ''} ${ad.title || ''}`) || SALES_CHAT.test(text)) return [];
+    if (kept) return [{ ...kept, ad }];
+    const found = match(rows, { requirementId: conv.requirementId, words: `${conv.campaignName || ''} ${text}`.replace(/_/g, ' ') });
+    if (found.length) return found.map((r) => ({ ...r, ad }));
+    if (!conv.campaignId) return [];
+    return [{ id: `campaign:${conv.campaignId}`, title: ad.title || 'the position in our message', ad }];
   } catch (e) { log(`job not read: ${e.message}`); return []; }
 }
 
@@ -47,10 +84,13 @@ function card(r) {
   const f = O.read(r);
   const extra = CATALOGUE[r.reqCode] || {};
   const lines = String(r.jobDescription || r.description || '').split(/\r?\n/).map((x) => x.replace(/^[\s\-•*]+/, '').trim()).filter((x) => x.length > 25 && !/:\s*$|^(location|qualification|salary|experience|package)\b/i.test(x));
-  return { ...f, experience: 'experience' in extra ? extra.experience : f.experience, salary: f.salary || extra.salary || null, role: lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
+  const ad = r.ad || {};
+  const base = { ...f, experience: 'experience' in extra ? extra.experience : f.experience, salary: f.salary || extra.salary || null, role: lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
+  const said = Object.fromEntries(['title', 'positions', 'location', 'qualification', 'experience', 'salary', 'mode', 'link'].filter((k) => ad[k] && !(k === 'positions' && ad.positions.toLowerCase() === String(ad.title || '').toLowerCase())).map((k) => [k, ad[k]]));
+  return { ...base, ...said, faculty: /professor|resident|faculty|consultant|medicine|anatomy|surg|gyn|chemistry/i.test(`${r.title} ${ad.positions || ''}`) };
 }
 
-const skillQ = (title) => (/hardware|electronic|embedded/i.test(title) ? 'Have you worked on schematic design and PCB layout or testing?'
+const skillQ = (title, faculty) => (faculty ? 'What is your highest qualification and specialisation?' : /hardware|electronic|embedded/i.test(title) ? 'Have you worked on schematic design and PCB layout or testing?'
   : /cnc/i.test(title) ? 'Which CNC machines and programming have you worked on?'
     : /electrical|maintenance/i.test(title) ? 'What electrical or mechanical maintenance work have you handled?'
       : /qa|qc|quality|microbio/i.test(title) ? 'Which quality systems and testing have you worked on?'
@@ -59,9 +99,9 @@ const skillQ = (title) => (/hardware|electronic|embedded/i.test(title) ? 'Have y
             : 'Which work in your experience is closest to this role?');
 const STEPS = [
   ['experience', () => 'How many years of experience do you have in this kind of work?'],
-  ['skills', (c) => skillQ(c.title)],
+  ['skills', (c) => skillQ(c.title, c.faculty)],
   ['current', () => 'May I know your current designation and company?'],
-  ['location', (c) => `What is your current location, and are you fine working in ${c.location || 'the job location'}?`],
+  ['location', (c) => (/multiple/i.test(c.location || '') ? 'What is your current location and preferred work location?' : `What is your current location, and are you fine working in ${c.location || 'the job location'}?`)],
   ['salary', () => 'What is your expected salary?'],
   ['notice', () => 'What is your notice period?'],
   ['resume', () => 'Could you share your updated resume here?'],
@@ -104,12 +144,15 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   const pending = () => { const k = STEPS.find(([key]) => key === s.step); return k ? k[1](c) : null; };
 
   // their question: answered first, from this job only
-  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|entha|ekkada|enti)\b/i;
+  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|interview mode|entha|ekkada|enti)\b/i;
   if (q.test(t) && !(s.step === 'salary' && /\d/.test(t)) && !(s.step === 'location' && !/\?/.test(t))) {
     let a = null;
     if (/salary|ctc|package|\bpay\b|entha/i.test(t)) a = c.salary ? `The salary is ${c.salary}.` : 'The salary details are not specified in the information available to me; our recruitment team can clarify them.';
     else if (/company|client/i.test(t)) a = 'The job details I have do not include a company name; our recruitment team can clarify it.';
     else if (/location|where|ekkada/i.test(t)) a = c.location ? `The work location is ${c.location}.` : 'The work location is not specified; our team will confirm it.';
+    else if (/link|form|apply/i.test(t) && c.link) a = `Please apply here: ${c.link}`;
+    else if (/interview mode|online|offline/i.test(t) && c.mode) a = `The interview mode is ${c.mode}.`;
+    else if (/positions?|\bpost\b|designation/i.test(t) && c.positions) a = `The positions are: ${c.positions}.`;
     else if (/experience/i.test(t)) a = c.experience ? `The experience required is ${c.experience}.` : 'Our recruitment team will confirm the exact experience required.';
     else if (/qualification/i.test(t)) a = c.qualification ? `The qualification asked is ${c.qualification}.` : 'The qualification is not specified; our team will confirm it.';
     else if (/jd\b|description|role|responsibilit|details|work\b|about/i.test(t)) a = c.role ? `The role involves: ${c.role}.` : 'Our recruitment team will share the role details.';
@@ -126,9 +169,10 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   if (!s.step) {
     s.step = 'interest';
     if (fresh && /\b(yes|interested)\b/i.test(t)) return next();
-    return done(`We have an opening for ${c.title}${c.location ? ` in ${c.location}` : ''}, are you interested in this opportunity?`);
+    return done(`We have an opening for ${c.title}${c.positions ? ` (${c.positions})` : ''}${c.location ? `, location: ${c.location}` : ''}. Are you interested in this opportunity?`);
   }
-  if (s.step === 'interest') { if (ACK.test(t) || /\b(yes|sure|interested|tell me|cheppandi|avunu)\b/i.test(t)) return next(); return done('Are you interested in this opportunity?'); }
+  if (s.step === 'interest') { if (/\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|\d{1,2}\s*(am|pm))\b/i.test(t)) { s.answers.slot = t.slice(0, 120); return next(); }
+    if (ACK.test(t) || /\b(yes|sure|interested|tell me|cheppandi|avunu)\b/i.test(t)) return next(); return done('Are you interested in this opportunity?'); }
   if (s.step === 'done') { if (ACK.test(t)) return done(''); tell('FU - wrote after screening'); return done('Thank you, I have noted this for our recruitment team.'); }
   if (/^\s*\[(document|file|pdf)[^\]]*\]|\.(pdf|docx?)\b/i.test(t)) { s.answers.resume = 'received'; return next(); }
   if (!/[\p{L}\p{N}]/u.test(t) || ACK.test(t)) return done(pending());
@@ -136,4 +180,4 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   return next();
 }
 
-module.exports = { match, card, jobsFor, reply, liveJobs };
+module.exports = { fromMessage, match, card, jobsFor, reply, liveJobs };
