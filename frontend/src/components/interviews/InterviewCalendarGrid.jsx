@@ -21,9 +21,9 @@ const DECIDED = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJE
 // was written (and nothing was decided).
 export function isLateFeedback(r, now = Date.now()) {
   if (!r || !r.interviewAt || !LIVE.includes(r.status) || DECIDED.includes(r.stage)) return false;
-  // Feedback written after this slot counts; round 1's feedback does not
-  // close round 2 (one Internal record per application).
-  if (r.internalFeedback && (!r.internalFeedback.updatedAt || new Date(r.internalFeedback.updatedAt) > new Date(r.interviewAt))) return false;
+  // Feedback written after this slot counts - ours or the client's; round 1's feedback does not
+  // close round 2 (one record of each per application).
+  if ([r.internalFeedback, r.clientFeedback].some((f) => f && (!f.updatedAt || new Date(f.updatedAt) > new Date(r.interviewAt)))) return false;
   return new Date(r.interviewAt).getTime() + DAY < now;
 }
 export function toneOf(r, now = Date.now()) {

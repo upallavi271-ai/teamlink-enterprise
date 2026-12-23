@@ -28,6 +28,7 @@ import { isLateFeedback } from '../../components/interviews/InterviewCalendarGri
 import '../../components/interviews/Interviews.css';
 // B4 (2026-10-06): the panel — each interviewer's own scorecard; the decision stays one.
 import PanelView from '../../components/interviews/PanelView.jsx';
+import HeldSheetRows from '../../components/interviews/HeldSheetRows.jsx';
 import {
   fmtDate, fmtTime, Banner, INTJOIN_TABS, IntJoinEmpty, EMPTY_INTJOIN_FILTERS, useIntJoinPaged, ShowOlder, PAGE_SIZES_IJ,
 } from './intjoinShared.jsx';
@@ -36,7 +37,7 @@ const DECIDABLE = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'HOLD'];
 // Where this interview is, in four plain words and the four colours.
 function stepOf(r) {
   if (!DECIDABLE.includes(r.stage)) return { text: r.stage === 'REJECTED' ? 'Rejected' : `Decided — ${stageLabel(r.stage)}`, tone: r.stage === 'REJECTED' ? 'red' : 'green' };
-  if (!r.internalFeedback) return isLateFeedback(r) ? { text: 'Feedback late', tone: 'red' } : { text: 'Needs feedback', tone: 'amber' };
+  if (!r.internalFeedback && !r.clientFeedback) return isLateFeedback(r) ? { text: 'Feedback late', tone: 'red' } : { text: 'Needs feedback', tone: 'amber' };
   return { text: 'Needs decision', tone: 'blue' };
 }
 const STATUS = { label: 'Step', get: (r) => stepOf(r).text };
@@ -75,6 +76,7 @@ export default function InterviewFeedback() {
           Shell.jsx (components/InterviewTabs.jsx) — tabs of Interview Calendar. */}
 
       <Banner error={error} notice={notice} />
+      <HeldSheetRows onChanged={load} />
       {list.toolbar}
 
       <div className="tbl-wrap" style={data.loading && rows.length ? { opacity: 0.55, transition: "opacity .15s" } : undefined} aria-busy={data.loading ? "true" : undefined}>
@@ -109,9 +111,9 @@ export default function InterviewFeedback() {
                   <td>
                     <div className="ivx-actions">
                       {decidable && canInternal && !r.internalFeedback && (
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'internal', row: r })}>Add feedback</button>
+                        <button type="button" className={`btn btn-sm${r.clientFeedback ? '' : ' btn-primary'}`} onClick={() => setDialog({ kind: 'internal', row: r })}>Add feedback</button>
                       )}
-                      {decidable && canDecide && r.internalFeedback && (
+                      {decidable && canDecide && (r.internalFeedback || r.clientFeedback) && (
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'decision', row: r })}>Decide</button>
                       )}
                       {decidable && canInternal && r.internalFeedback && (
@@ -210,7 +212,7 @@ function FeedbackCell({ fb }) {
 
 // The decision: Selected / Hold / Rejected. Reject = the shared reject form.
 function DecisionForm({ row, onClose, onSubmit }) {
-  const suggested = (row.internalFeedback && row.internalFeedback.recommendation) || '';
+  const suggested = row.internalFeedback?.recommendation || row.clientFeedback?.recommendation || '';
   const [decision, setDecision] = useState(suggested);
   const [note, setNote] = useState('');
   const [rej, setRej] = useState({ ...EMPTY_REJECT, rejectedBy: row.clientFeedback?.recommendation === 'Rejected' ? 'Client' : '' });

@@ -102,11 +102,34 @@ function mayBeSamePerson(sheet, onFile) {
   return nameKeys(sheet).some((w) => w.length >= 4 && !COMMON.has(w) && y.includes(w));
 }
 
-const APP_PICK = { id: true, candidateId: true, requirementId: true, updatedAt: true, interviewAt: true, interviewRound: true, interviewResult: true, candidate: { select: { name: true, externalRef: true } }, requirement: { select: { reqCode: true } } };
-const madeBySheet = (a) => String(a.candidate.externalRef || '').startsWith('SCR:'); // a copy an earlier sheet made
+// A SLIP OF THE PEN (owner 2026-12-23: "correct the small mistakes"): in ONE word of the name a vowel or "h" added, dropped or changed, or two
+// letters swapped. A changed consonant is not a slip (Ramesh, Rajesh and Suresh are different people), nor is the last letter (Naveen / Naveena).
+const SOFT = new Set(['a', 'e', 'i', 'o', 'u', 'h']);
+function oneSlip(a, b) {
+  if (a === b || a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1 || a[a.length - 1] !== b[b.length - 1]) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i += 1;
+  if (a.length === b.length) {
+    if (SOFT.has(a[i]) && SOFT.has(b[i]) && a.slice(i + 1) === b.slice(i + 1)) return true;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  const [long, short] = a.length > b.length ? [a, b] : [b, a];
+  return SOFT.has(long[i]) && long.slice(i + 1) === short.slice(i);
+}
+function slipPerson(sheet, onFile) {
+  const a = nameKeys(sheet); const b = nameKeys(onFile);
+  if (!a.length || !b.length || a.every((w) => COMMON.has(w))) return false;
+  const off = a.filter((w) => !b.includes(w));
+  return off.length === 1 && b.some((x) => oneSlip(off[0], x));
+}
 
-// the person already in the ATS that this row means: { app } | { ask: message } | null (nobody like them)
-async function personOnFile(clientIds, name, date) {
+const APP_PICK = { id: true, candidateId: true, requirementId: true, updatedAt: true, interviewAt: true, interviewRound: true, interviewResult: true, ownerRecruiterId: true, candidate: { select: { name: true, externalRef: true } }, requirement: { select: { reqCode: true, title: true, recruiterId: true, bdeId: true } } };
+const madeBySheet = (a) => String(a.candidate.externalRef || '').startsWith('SCR:'); // a copy an earlier sheet made
+const onePerEach = (apps) => [...new Map(apps.map((a) => [a.candidateId, a])).values()];
+const namesOf = (apps) => [...new Set(apps.map((a) => a.candidate.name))];
+
+// the person already in the ATS that this row means: { app } | { ask: message, near: [applications] } | null (nobody like them)
+async function personOnFile(clientIds, name, date, result = null) {
   if (!clientIds.length) return null;
   const at = { requirement: { clientId: { in: clientIds } } };
   const start = date ? new Date(`${date}T00:00:00+05:30`) : null;
@@ -118,25 +141,50 @@ async function personOnFile(clientIds, name, date) {
   const real = same.filter((a) => !madeBySheet(a));
   const people = [...new Set(real.map((a) => a.candidateId))];
   if (people.length === 1) return { app: real[0] };
-  if (people.length > 1) return { ask: `"${name}" fits ${people.length} people interviewed on ${dmy} (${[...new Set(real.map((a) => a.candidate.name))].join(', ')}) - write the full name as in the ATS, or add the phone number` };
+  if (people.length > 1) return { ask: `"${name}" fits ${people.length} people interviewed on ${dmy} (${namesOf(real).join(', ')})`, near: onePerEach(real) };
+  // one slip of the pen, the same college, the same day, and only one such person: that is them. Only where there is no result yet,
+  // or the very result this row carries (the same sheet imported again) - never over a different result.
+  const open = day.filter((a) => !madeBySheet(a) && (!a.interviewResult || a.interviewResult === result));
+  const slips = onePerEach(open.filter((a) => slipPerson(name, a.candidate.name)));
+  if (slips.length === 1) return { app: slips[0] };
   // not sure: somebody on that day looks like them and still has no result
-  const near = day.filter((a) => !madeBySheet(a) && !a.interviewResult && mayBeSamePerson(name, a.candidate.name));
-  if (near.length) return { ask: `"${name}" looks like "${[...new Set(near.map((a) => a.candidate.name))].join('" or "')}" (interview on ${dmy}) - if it is the same person, write the name that way or add the phone number` };
+  const near = slips.length ? slips : onePerEach(open.filter((a) => mayBeSamePerson(name, a.candidate.name)));
+  if (near.length) return { ask: `"${name}" looks like "${namesOf(near).join('" or "')}" (interview on ${dmy})`, near };
   if (same.length) return { app: same[0] };
-  // another day: the whole name must be there, and only one person may fit
-  const first = wordsOf(name)[0];
-  if (!first) return null;
-  const all = await prisma.application.findMany({ where: { ...at, candidate: { name: { contains: first } } }, select: APP_PICK, orderBy: { updatedAt: 'desc' } });
-  let hits = all.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name));
+  // another day: the whole name must be there (spelling by sound), and only one person may fit
+  if (!wordsOf(name).length) return null;
+  const all = await prisma.application.findMany({ where: at, select: APP_PICK, orderBy: { updatedAt: 'desc' } });
+  let hits = all.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name) || samePerson(name, a.candidate.name));
   if (hits.some((a) => !madeBySheet(a))) hits = hits.filter((a) => !madeBySheet(a));
-  if (new Set(hits.map((a) => a.candidateId)).size !== 1) return null;
+  if (new Set(hits.map((a) => a.candidateId)).size > 1) return { ask: `"${name}" fits more than one person at this college (${namesOf(hits).join(', ')})`, near: onePerEach(hits) };
+  if (!hits.length) {
+    const like = onePerEach(all.filter((a) => !madeBySheet(a) && (slipPerson(name, a.candidate.name) || mayBeSamePerson(name, a.candidate.name))));
+    return like.length ? { ask: `"${name}" looks like "${namesOf(like).slice(0, 4).join('" or "')}" at this college`, near: like } : null;
+  }
   // an interview of another day that already has its result is finished: a sheet never writes over it
   const one = hits[0];
   if (start && one.interviewResult && one.interviewAt) {
     const was = new Date(new Date(one.interviewAt).getTime() + 330 * 60000).toISOString().slice(0, 10);
-    if (was !== date) return { ask: `"${name}" already has a result for the interview of ${was.split('-').reverse().join('/')} (${one.candidate.name}) - if this is another interview, add the phone number or e-mail` };
+    if (was !== date) return { ask: `"${name}" already has a result for the interview of ${was.split('-').reverse().join('/')} (${one.candidate.name})`, near: [one] };
   }
   return { app: one };
+}
+
+// A row about an interview that already took place (a result, or "done"): its person must be on file already. A list of people still to be seen is not this.
+const DONE_STATUS = new Set(['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED', 'NO_SHOW']);
+const isFollowUp = (d) => !!d.interviewResult || DONE_STATUS.has(d.interviewStatus);
+
+// A ROW THAT IS NOT IMPORTED BUT HELD FOR A PERSON TO CORRECT (owner 2026-12-23). The import keeps it (utils/heldRows.js).
+function held(reason, near = []) {
+  const e = new Error(`${reason} - not imported, listed for correction (Interviews > Feedback)`);
+  e.hold = {
+    reason,
+    near: near.slice(0, 6).map((a) => ({
+      applicationId: a.id, name: a.candidate.name, reqCode: (a.requirement && a.requirement.reqCode) || null, title: (a.requirement && a.requirement.title) || null,
+      interviewAt: a.interviewAt || null, ownerIds: [a.ownerRecruiterId || (a.requirement && a.requirement.recruiterId), a.requirement && a.requirement.bdeId].filter(Boolean),
+    })),
+  };
+  return e;
 }
 
 // Whoever may import interview schedules (the route checks that) may have this
@@ -152,8 +200,17 @@ async function ensureScreeningRefs({ ctx, data, note, HANDLERS, isDry }) {
   const like = await clientsLike(college);
 
   // 1b. the person already in the ATS at this college: the interview goes on THAT application - no new requirement, no new profile
-  const found = await personOnFile([...new Set([clientId, ...like.map((c) => c.id)].filter((id) => id && !isDry(id)))], name, data._date);
-  if (found && found.ask) throw new Error(found.ask);
+  // A correction (utils/heldRows.js) says who it is (_pickApp) or that the person is really new (_addNew); no sheet column can set either.
+  let found = null;
+  if (data._pickApp) {
+    const app = await prisma.application.findUnique({ where: { id: data._pickApp }, select: APP_PICK });
+    if (!app) throw new Error('that record is not on file any more');
+    found = { app };
+  } else if (!data._addNew) {
+    found = await personOnFile([...new Set([clientId, ...like.map((c) => c.id)].filter((id) => id && !isDry(id)))], name, data._date, data.interviewResult);
+    if (found && found.ask) throw held(found.ask, found.near);
+    if (!found && isFollowUp(data)) throw held(`"${name}" (${college}) is not in the ATS`);
+  }
   if (found && found.app.requirement && found.app.requirement.reqCode) {
     const known = found.app;
     const ref = `ref:EXISTING:${known.candidateId}`;

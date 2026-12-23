@@ -124,6 +124,7 @@ async function parseResume(buf, name) {
 const { pushNotification } = require('../utils/notify');
 const CSRC = require('../utils/candidateSource'); // the clean source list
 const { isScreeningRow, ensureScreeningRefs } = require('../utils/screeningImport');
+const heldRows = require('../utils/heldRows');
 
 const {
   readSheet, buildIndex, candidateOnlyIndex, invalidateCandidateIndex, HANDLERS, isDry, findCandidate, contactMatch,
@@ -1769,19 +1770,25 @@ const RULES = {
   },
 };
 
-async function runImport(req, kindId, prepared, { dry, updateExisting = false, dates = null }) {
-  const spec = ATS_IMPORT_SHEETS[kindId];
-  const rule = RULES[kindId];
+async function importContext(req, { dry, updateExisting = false, dates = null, sheetName = '' }) {
   const ix = await buildIndex();
   const s = scopeOf(req.user);
-  const ctx = {
-    req, user: req.user, s, global: s.global, dry, ix, reqCache: new Map(), sheetName: prepared.sheet || '',
+  return {
+    req, user: req.user, s, global: s.global, dry, ix, reqCache: new Map(), sheetName,
     mayApply: await can(req.user, 'ats', 'candidates', 'Applications', 'create'),
     // "Update existing records" ticked: a row matching a record on file
     // updates it (blank cells keep its values) instead of being skipped.
     updateExisting: !!updateExisting,
     dates: dates || { mode: 'sheet' },
   };
+}
+
+async function runImport(req, kindId, prepared, { dry, updateExisting = false, dates = null }) {
+  const spec = ATS_IMPORT_SHEETS[kindId];
+  const rule = RULES[kindId];
+  const ctx = await importContext(req, { dry, updateExisting, dates, sheetName: prepared.sheet || '' });
+  const { ix } = ctx;
+  const held = []; // rows kept for a person to correct (utils/heldRows.js)
   const { rows, problems } = readSheet(prepared.ws, spec);
   const results = [];
   problems.forEach((p) => results.push({
@@ -1826,7 +1833,8 @@ async function runImport(req, kindId, prepared, { dry, updateExisting = false, d
         ...camBits(),
       });
     } catch (e) {
-      results.push({ row: fileRow, action: 'error', message: e.message, ...(e.column ? { column: e.column } : {}), ...camBits() });
+      if (e.hold && !dry) held.push({ row: fileRow, data: { ...data }, hold: e.hold });
+      results.push({ row: fileRow, action: 'error', message: e.message, ...(e.hold ? { hold: true } : {}), ...(e.column ? { column: e.column } : {}), ...camBits() });
     }
   }
   results.sort((a, b) => a.row - b.row);
@@ -1843,6 +1851,7 @@ async function runImport(req, kindId, prepared, { dry, updateExisting = false, d
   };
   // A row with errors is counted once however many cells are wrong.
   totals.errorRows = new Set(results.filter((r) => r.action === 'error').map((r) => r.row)).size;
+  totals.toCorrect = results.filter((r) => r.hold).length;
   // THE DATES (founder 2026-11-20): how many of the rows that are written carry their own date, how many carry none (today, marked "original date not known"),
   // how many have a date that cannot be used (unreadable, in the future, before 2000).
   if (['candidates', 'applications'].includes(kindId)) {
@@ -1852,7 +1861,8 @@ async function runImport(req, kindId, prepared, { dry, updateExisting = false, d
     totals.badDate = results.filter((r) => ['bad', 'future', 'old'].includes(r.cameOnFlag)).length;
     totals.dateMode = ctx.dates.mode;
   }
-  return { totals, results, ok: totals.error === 0 };
+  // A held row does not stop the rest of the file: it is not lost, it goes to its owner's list.
+  return { totals, results, ok: totals.error === totals.toCorrect, held };
 }
 
 // The rows that were not imported, as the user's own columns + "Why" —
@@ -2083,6 +2093,8 @@ async function commitImportNow(req, kindId, prepared, filename, {
     kind: kindId, label: KINDS[kindId].label, module: MODULE_OF_KIND[kindId], file: filename, user: req.user, requestId,
     get counts() { return run ? run.totals : null; },
   }, async () => { run = await runImport(req, kindId, prepared, { dry: false, updateExisting, dates }); return run; });
+  await heldRows.save(run.held, { user: req.user, filename });
+  delete run.held;
   const t = run.totals;
   await logAudit({
     userId: req.user.id,
@@ -2253,6 +2265,52 @@ router.post('/import/requests/:id/reject', express.json(), guarded(async (req, r
     await pushNotification({ userId: row.userId, title: `Import rejected — ${(KINDS[row.entityId] || {}).label || row.entityId}`, message: `${req.user.name || 'An approver'} rejected your import (${row.fromValue}): ${reason}` });
   }
   return res.json({ request: requestRowView(await prisma.auditLog.findUnique({ where: { id: row.id } })) });
+}));
+
+// ---- SHEET ROWS HELD FOR CORRECTION (utils/heldRows.js) ------------------------
+// One corrected row goes through the SAME interview import as the file did (same checks, same step move, undoable as a batch).
+function applyHeldRow(req, data) {
+  return inOrder('interviews', async () => {
+    const ctx = await importContext(req, { dry: false, updateExisting: true });
+    // The row was handed to this person (claim() lets in only its owner or an Admin) and they have said who it is: the
+    // screening requirement it goes to may sit with another team, which must not stop them putting their own row right.
+    ctx.global = true;
+    ctx.s = { ...ctx.s, global: true };
+    const note = () => {};
+    await batches.runInBatch({
+      kind: 'interviews', label: KINDS.interviews.label, module: MODULE_OF_KIND.interviews, file: 'Sheet row correction', user: req.user, requestId: null, counts: null,
+    }, async () => {
+      const verdict = await RULES.interviews.guard(ctx, data, note);
+      if (!verdict || !verdict.skip) {
+        await HANDLERS[ATS_IMPORT_SHEETS.interviews.model]({ data, ix: ctx.ix, dry: false, row: 0, actor: req.user, note, notStored: () => {} });
+      }
+    });
+  });
+}
+
+router.get('/held-rows', guarded(async (req, res) => {
+  res.json({ rows: await heldRows.listFor(req.user) });
+}));
+
+router.post('/held-rows/:id/resolve', express.json(), guarded(async (req, res) => {
+  const { action, applicationId } = req.body || {};
+  if (!['match', 'add', 'done'].includes(action)) throw new HttpError(400, { error: 'Choose what to do with the row.' });
+  if (!(await importModeOf(req.user, 'interviews'))) throw DENIED('Correcting interview sheet rows');
+  const got = await heldRows.claim(req.params.id, req.user);
+  if (got.error) return res.status(got.status).json({ error: got.error });
+  const { row, body } = got;
+  try {
+    const pick = action === 'match' ? (body.near || []).find((n) => n.applicationId === applicationId) : null;
+    if (action === 'match' && !pick) throw new HttpError(400, { error: 'Pick one of the people shown on the row.' });
+    if (action !== 'done') await applyHeldRow(req, { ...body.data, _pickApp: pick ? pick.applicationId : null, _addNew: action === 'add' });
+    const what = action === 'done' ? 'Closed without importing' : pick ? `Saved on ${pick.name}` : 'Added as a new person';
+    await heldRows.close(row.id, req.user, what);
+    return res.json({ ok: true, message: what });
+  } catch (e) {
+    await heldRows.release(row.id);
+    if (e instanceof HttpError) throw e;
+    return res.status(422).json({ error: e.message });
+  }
 }));
 
 // ---- BATCHES: list + Undo import (24 h) -----------------------------------------

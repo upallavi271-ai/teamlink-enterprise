@@ -185,6 +185,7 @@ export default function AtsImportDialog({
             <span>
               <b>{labels[kind] || kind}</b> from <b>{result.filename}</b>: {t.create} created, {t.update} updated
               {t.duplicate ? `, ${t.duplicate} duplicate(s) skipped` : ''}{t.error ? `, ${t.errorRows || t.error} row(s) not imported` : ''}.
+              {t.toCorrect ? ` ${t.toCorrect} of them are listed on Interviews > Feedback for the person concerned to correct.` : ''}
               {t.withDate !== undefined ? ` ${t.withDate} with their own date${t.noDate ? `, ${t.noDate} without (dated today, marked "original date not known")` : ''}.` : ''}
             </span>
           </div>
@@ -201,7 +202,9 @@ export default function AtsImportDialog({
   }
 
   const t = report?.totals;
-  const writable = report && t.valid > 0 && (report.ok || partial) && !(dateMode === 'one' && DATED_KINDS.includes(kind) && !oneDate);
+  // rows held for correction are not lost, so they neither stop the import nor need the "leave out" tick
+  const toCorrect = (t && t.toCorrect) || 0;
+  const writable = report && (t.valid > 0 || toCorrect > 0) && (report.ok || partial) && !(dateMode === 'one' && DATED_KINDS.includes(kind) && !oneDate);
   const rows = (report?.results || []).filter((r) => !filter || r.action === filter);
   const errorRows = t ? (t.errorRows ?? t.error) : 0;
 
@@ -214,7 +217,7 @@ export default function AtsImportDialog({
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || !writable} onClick={commit}>
-            {busy ? 'Working…' : !writable ? 'Confirm' : mode === 'request' ? `Send ${t.valid} row${t.valid === 1 ? '' : 's'} for approval` : `Confirm — import ${t.valid} row${t.valid === 1 ? '' : 's'}`}
+            {busy ? 'Working…' : !writable ? 'Confirm' : mode === 'request' ? `Send ${t.valid} row${t.valid === 1 ? '' : 's'} for approval` : t.valid === 0 ? `Confirm — list ${toCorrect} row${toCorrect === 1 ? '' : 's'} for correction` : `Confirm — import ${t.valid} row${t.valid === 1 ? '' : 's'}`}
           </button>
         </>
       )}
@@ -318,10 +321,15 @@ export default function AtsImportDialog({
               {t.skip > 0 && <button type="button" className="atsio-pill skip" onClick={() => setFilter('skip')}>{t.skip} no change</button>}
               {errorRows > 0 && <button type="button" className="btn btn-sm" onClick={errorsFile}>Download rows with errors</button>}
             </div>
-            {errorRows > 0 && (
+            {toCorrect > 0 && (
+              <div className="notice amber" style={{ margin: '8px 0' }}>
+                <span><b>{toCorrect}</b> row(s) could not be matched to one person. Nothing is created for them: after you confirm, each goes to the person concerned to correct (Interviews &gt; Feedback).</span>
+              </div>
+            )}
+            {errorRows > toCorrect && (
               <label className="atsio-check">
                 <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} />
-                {`Import the ${t.valid} valid row(s) and leave out the ${errorRows} with errors`}
+                {`Import the ${t.valid} valid row(s) and leave out the ${errorRows - toCorrect} with errors`}
               </label>
             )}
 

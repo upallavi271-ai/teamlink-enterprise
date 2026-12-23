@@ -103,9 +103,10 @@ function joiningViewId(app) {
 const DECIDABLE = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'HOLD'];
 const LIVE = ['SCHEDULED', 'CONFIRMED', 'STARTED', 'RESCHEDULED', 'COMPLETED', 'PENDING_FEEDBACK'];
 const DECIDED = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
-function feedbackStepText(app, hasInternal, now) {
+function feedbackStepText(app, hasFeedback, now) {
   if (!DECIDABLE.includes(app.stage)) return app.stage === 'REJECTED' ? 'Rejected' : `Decided — ${stageLabel(app.stage)}`;
-  if (!hasInternal) {
+  // The client's feedback is feedback too (owner 2026-12-23): with it on record the row waits for the decision, not for feedback.
+  if (!hasFeedback) {
     const late = app.interviewAt && LIVE.includes(app.interviewStatus) && !DECIDED.includes(app.stage)
       && new Date(app.interviewAt).getTime() + DAY < now;
     return late ? 'Feedback late' : 'Needs feedback';
@@ -256,7 +257,7 @@ async function leanApps(req, where, kind) {
               c.currentDesignation AS cDesig, c.experienceYears AS cExp,
               r.id AS rId, r.title AS rTitle, r.department AS rDepartment, r.internal AS rInternal, r.hiringType AS rHiringType,
               cl.id AS clId, cl.name AS clName, u.id AS uId, u.name AS uName
-              ${kind === 'feedback' ? ", EXISTS(SELECT 1 FROM InterviewFeedback f WHERE f.applicationId = a.id AND f.kind = 'Internal') AS hasInternal" : ''}
+              ${kind === 'feedback' ? ", EXISTS(SELECT 1 FROM InterviewFeedback f WHERE f.applicationId = a.id AND f.kind IN ('Internal', 'Client')) AS hasFeedback" : ''}
          FROM Application a
          LEFT JOIN Candidate c ON c.id = a.candidateId
          LEFT JOIN Requirement r ON r.id = a.requirementId
@@ -290,7 +291,7 @@ async function leanApps(req, where, kind) {
         client: x.clId ? { id: x.clId, name: x.clName } : null,
         recruiter: x.uId ? { id: x.uId, name: x.uName } : null,
       } : null,
-      ...(kind === 'feedback' ? { interviewFeedbacks: Number(x.hasInternal) ? [{ id: 'x' }] : [] } : {}),
+      ...(kind === 'feedback' ? { interviewFeedbacks: Number(x.hasFeedback) ? [{ id: 'x' }] : [] } : {}),
     }));
   }
   const t = (v) => (v ? new Date(v).getTime() : 0);
@@ -301,7 +302,7 @@ async function leanApps(req, where, kind) {
 async function leanItems(req, where, kind, a) {
   await require('./joinedRule').refresh(); // eslint-disable-line global-require
   const select = kind === 'feedback'
-    ? { ...LEAN_SELECT, interviewFeedbacks: { where: { kind: 'Internal' }, select: { id: true } } }
+    ? { ...LEAN_SELECT, interviewFeedbacks: { where: { kind: { in: ['Internal', 'Client'] } }, select: { id: true } } }
     : LEAN_SELECT;
   let apps;
   try {
