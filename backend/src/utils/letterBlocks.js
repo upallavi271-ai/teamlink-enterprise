@@ -63,7 +63,7 @@ function bullets(doc, list, { L, W, t }) {
 function signatures(doc, { L, W, t, model }) {
   const s = model.sign;
   const more = s.png ? LSTYLE.SEAL_ROOM : 0; // the stamp and signature need room above the line
-  room(doc, (model.accepted ? 135 : 108) + more);
+  room(doc, 108 + more);
   doc.moveDown(0.15);
   const colW = W / 2 - 12;
   const R = L + W / 2 + 12;
@@ -79,14 +79,7 @@ function signatures(doc, { L, W, t, model }) {
   const leftBottom = doc.y;
   doc.font('Helvetica-Bold').fontSize(10.2).fillColor('#111').text('Received and accepted', R, sy + 5, { width: colW });
   doc.font('Helvetica').fontSize(10.2).fillColor('#222').text(t(`Name: ${model.accept}`), R, doc.y, { width: colW });
-  if (model.accepted) { // accepted with a one-time code (utils/letterAccept.js): the name as a signature above the line, the proof in small print below
-    const sf = LSTYLE.signFont(doc);
-    const below = doc.y; // the small print goes under the line, after the name
-    doc.font(sf.face).fontSize(sf.size).fillColor(LSTYLE.INK).text(t(model.accepted.name), R + 4, sy - sf.size - 6, { width: colW - 4, lineBreak: false });
-    doc.y = below;
-    doc.font('Helvetica').fontSize(8.2).fillColor('#555');
-    model.accepted.lines.forEach((line) => doc.text(t(line), R, doc.y + 1.5, { width: colW }));
-  } else doc.text('Date: ______________', R, doc.y + 2, { width: colW });
+  doc.text('Date: ______________', R, doc.y + 2, { width: colW });
   doc.y = Math.max(leftBottom, doc.y); doc.x = L;
 }
 
