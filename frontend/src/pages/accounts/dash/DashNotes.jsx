@@ -6,6 +6,7 @@ import api from '../../../api';
 import { money2, todayIso } from '../../invoices/invFormat';
 import { NEW_MODES } from '../../office/QuickExpenseModal.jsx';
 import ScanPayQuick from '../smartpay/ScanPayQuick.jsx';
+import { NEW_BILL, createBill } from '../smartpay/newBill';
 
 const STOP = new Set(['payment', 'pay', 'the', 'and', 'for', 'bill', 'details', 'of', 'to']);
 const words = (t) => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
@@ -53,7 +54,7 @@ export default function DashNotes() {
     setBusy(false);
   }
   async function openPay(n) {
-    setPayFor(n.id); setPayDate(todayIso()); setPayFile(null); setBills(null); setBillId(NONE); setMsg('');
+    setPayFor(n.id); setPayDate(todayIso()); setPayFile(null); setBills(null); setBillId(Number(n.pending) > 0 ? NEW_BILL : NONE); setMsg('');
     try {
       const r = await api.get('/office-expenses', { params: { status: 'PENDING|APPROVED', pageSize: 100, sort: 'date', dir: 'desc' } });
       const rows = (r.data.rows || []).filter((b) => b.entryKind !== 'hand');
@@ -89,15 +90,19 @@ export default function DashNotes() {
       return;
     }
     if (payBusy) return;
-    if (billId === NONE && payFile) { setMsg('A proof can only be kept on an Office & Expenses bill - pick the bill, or remove the file.'); return; }
     setPayBusy(true);
     let done = '';
     try {
-      if (billId !== NONE) { // Office & Expenses first (proof, then Paid): if it fails nothing else changes
-        if (payFile) { const fd = new FormData(); fd.append('file', payFile); await api.post(`/office-expenses/${billId}/proof?keepStatus=1`, fd); }
-        await api.patch(`/office-expenses/${billId}/status`, { action: 'mark_paid', paymentDate: payDate, paymentMode: payMode });
-        done = ' Marked paid on Office & Expenses too.';
+      let bill = billId;
+      if (bill === NEW_BILL) { // not an expense yet: it is added now, and a retry uses the same one
+        bill = await createBill({ text: n.text, amount: n.pending, date: payDate, dueDate: n.date, mode: payMode });
+        setBills((l) => [...(l || []), { id: bill, expenseCode: 'New bill', vendor: n.text, net: n.pending }]); setBillId(bill);
       }
+      if (bill !== NONE) { // Office & Expenses first (proof, then Paid): if it fails the entry stays pending
+        if (payFile) { const fd = new FormData(); fd.append('file', payFile); await api.post(`/office-expenses/${bill}/proof?keepStatus=1`, fd); }
+        await api.patch(`/office-expenses/${bill}/status`, { action: 'mark_paid', paymentDate: payDate, paymentMode: payMode });
+        done = ' Marked paid on Office & Expenses too.';
+      } else if (payFile) { const fd = new FormData(); fd.append('file', payFile); await api.post(`/dashboard-notes/${n.id}/proof`, fd); }
       await api.post(`/dashboard-notes/${n.id}/paid`, { paidOn: payDate });
       setPayFor(''); await load();
       if (done) setMsg(done.trim());
@@ -122,7 +127,7 @@ export default function DashNotes() {
         <ScanPayQuick heading={scan.n.text || 'Pending to pay'} amount={scan.n.pending} note={scan.n} bills={scan.rows} pickBill={scan.hit}
           onClose={() => setScan(null)} onDone={async (m) => { setScan(null); await load(); setMsg(m); }} />
       )}
-      <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. It is not added to the dashboard figures.</p>
+      <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. A paid entry is also saved in Office & Expenses, with its proof.</p>
       <form onSubmit={save} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="acd-notes-form">
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date (optional)
           <input type="date" value={form.date} onChange={set('date')} aria-label="Date" />
@@ -156,12 +161,13 @@ export default function DashNotes() {
                         <label className="small-muted">Paid by <select value={payMode} onChange={(e) => setPayMode(e.target.value)}>{NEW_MODES.map((m) => <option key={m}>{m}</option>)}</select></label>
                         <label className="small-muted">Office & Expenses bill
                           <select value={billId} onChange={(e) => setBillId(e.target.value)} aria-label="Office & Expenses bill" disabled={bills === null}>
-                            <option value={NONE}>{bills === null ? 'Loading…' : 'Not in Office & Expenses (mark here only)'}</option>
+                            {Number(n.pending) > 0 && <option value={NEW_BILL}>{bills === null ? 'Loading…' : 'Add it to Office & Expenses (new bill)'}</option>}
+                            <option value={NONE}>Do not add to Office & Expenses</option>
                             {(bills || []).map((b) => <option key={b.id} value={b.id}>{b.expenseCode} · {b.vendor || b.category} · {money2(b.net)}</option>)}
                           </select>
                         </label>
                         <label className="small-muted">Proof (PDF / JPG / PNG, up to 5 MB)
-                          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled={billId === NONE}
+                          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" 
                             onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 5 * 1024 * 1024) { setMsg(`${f.name} is larger than 5 MB.`); e.target.value = ''; setPayFile(null); } else setPayFile(f || null); }} />
                         </label>
                         {billId !== NONE && !payFile && <span className="small-muted">No proof chosen - the bill will show "proof missing" until one is added.</span>}

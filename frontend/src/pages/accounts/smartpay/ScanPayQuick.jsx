@@ -7,6 +7,7 @@ import Modal from '../../../components/Modal.jsx';
 import QrScanner from './QrScanner.jsx';
 import { parseUpiQr, appLinks } from '../../../utils/upiQr';
 import { money2, todayIso } from '../../invoices/invFormat';
+import { NEW_BILL, createBill } from './newBill';
 import './smartPay.css';
 
 const NONE = 'none';
@@ -14,7 +15,7 @@ const NONE = 'none';
 export default function ScanPayQuick({ heading, amount, billId, bills, pickBill, note, onClose, onDone }) {
   const [qr, setQr] = useState(null);
   const [pay, setPay] = useState(amount ? String(amount) : '');
-  const [bill, setBill] = useState(billId || pickBill || NONE);
+  const [bill, setBill] = useState(billId || pickBill || (note && Number(amount) > 0 ? NEW_BILL : NONE));
   const [file, setFile] = useState(null);
   const [date, setDate] = useState(todayIso());
   const [busy, setBusy] = useState(false);
@@ -36,9 +37,11 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
     setBusy(true); setErr('');
     const fd = new FormData(); fd.append('file', file);
     try {
-      if (bill !== NONE) {
-        await api.post(`/office-expenses/${bill}/proof?keepStatus=1`, fd);
-        await api.patch(`/office-expenses/${bill}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: 'UPI' });
+      let id = bill;
+      if (id === NEW_BILL) { id = await createBill({ text: note.text, amount: n > 0 ? n : amount, date, dueDate: note.date, mode: 'UPI' }); setBill(id); }
+      if (id !== NONE) {
+        await api.post(`/office-expenses/${id}/proof?keepStatus=1`, fd);
+        await api.patch(`/office-expenses/${id}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: 'UPI' });
       } else if (note) {
         await api.post(`/dashboard-notes/${note.id}/proof`, fd);
       }
@@ -82,7 +85,8 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
               {bills && (
                 <label className="field"><span>Office &amp; Expenses bill</span>
                   <select value={bill} onChange={(e) => setBill(e.target.value)}>
-                    <option value={NONE}>Not in Office &amp; Expenses (keep the proof here)</option>
+                    {due > 0 && <option value={NEW_BILL}>Add it to Office &amp; Expenses (new bill)</option>}
+                    <option value={NONE}>Do not add to Office &amp; Expenses (keep the proof here)</option>
                     {bills.map((b) => <option key={b.id} value={b.id}>{b.expenseCode} · {b.vendor || b.category} · {money2(b.net)}</option>)}
                   </select>
                 </label>
