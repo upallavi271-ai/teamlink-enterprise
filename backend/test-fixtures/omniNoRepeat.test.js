@@ -11,4 +11,5 @@ assert.ok(a.text.startsWith('Noted: "but i want') && a.handoff);
 assert.strictEqual(noRepeat([T, a.text], 'can I come at 5', T).text, null);
 assert.strictEqual(noRepeat(['Your qualification?'], 'what', 'Your qualification?').text, 'Sorry, I could not follow that. Your qualification?');
 assert.strictEqual(noRepeat([T], 'send the link again', T).text, T);
+assert.strictEqual(noRepeat(['Your qualification?', 'Your experience?'], '5', 'Your qualification?').text, 'Your qualification?');
 console.log('omniNoRepeat: all passed');

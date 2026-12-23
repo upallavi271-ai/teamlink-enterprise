@@ -108,6 +108,15 @@ async function mirror(e164, text, providerMessageId, numberId, again = true) {
 }
 const reset = () => { login = null; };
 
+// A thread is served oldest first, 100 a page: the newest (today's campaign) are on the last page, which alone may hold only a few.
+async function newestMessages(id, token, ws) {
+  const page = (p) => inTime(call('GET', `/conversations/${id}/messages?page=${p}&pageSize=100`, { token, ws }));
+  const first = await page(1);
+  if (!first || !(first.total > 100)) return (first && first.items) || [];
+  const last = Math.ceil(first.total / 100);
+  return [...((await page(last - 1)).items || []), ...((await page(last)).items || [])];
+}
+
 // THE WORDS OF THE TEMPLATE A GREEN START CAMPAIGN SENT this number (founder 2026-11-11: after a campaign from Omni-Channel "what is the job role" got "not in our message":
 // that send is not in TeamLink's log, so the message text was empty). Read from the person's thread there: its template messages, newest first. Never throws: [] = none.
 async function sentText(e164, numberId) {
@@ -119,8 +128,8 @@ async function sentText(e164, numberId) {
       const list = await inTime(call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=3`, { token, ws: ws.id })).catch(() => null);
       for (const c of ((list && list.items) || []).slice(0, 2)) {
         // eslint-disable-next-line no-await-in-loop
-        const m = await inTime(call('GET', `/conversations/${c.id}/messages?page=1&pageSize=100`, { token, ws: ws.id })).catch(() => null);
-        ((m && m.items) || []).filter((x) => x.direction === 'outbound' && (x.type === 'template' || x.templateName) && String(x.text || '').trim())
+        const items = await newestMessages(c.id, token, ws.id).catch(() => []);
+        items.filter((x) => x.direction === 'outbound' && (x.type === 'template' || x.templateName) && String(x.text || '').trim())
           .forEach((x) => out.push({ at: new Date(x.createdAt || x.sentAt || 0).getTime() || 0, text: String(x.text).trim() }));
       }
     }

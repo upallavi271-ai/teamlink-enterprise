@@ -882,7 +882,7 @@ async function runTurn(row, defaults, now = Date.now()) {
   if (ctx.links.length) reply = `${reply}\n${ctx.links.join('\n')}`;
   if (got.again) reply = `${reply}${got.again}`; // the question they still owe, after the checks and the length cut, so it is never cut off
   // never the same reply twice in a chat (omniwa/noRepeat.js, founder 2026-12-23)
-  const before = await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND aiGenerated = 1 AND at > ?', conv.id, now - 86400000);
+  const before = await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND aiGenerated = 1 AND at > ? ORDER BY at', conv.id, now - 86400000);
   const once = require('./noRepeat').noRepeat(before.map((m) => m.body), input, reply); // eslint-disable-line global-require
   if (once.handoff && !ctx.handoff) ctx.handoff = 'Asked something the chatbot has no new answer for';
   if (!once.text) {

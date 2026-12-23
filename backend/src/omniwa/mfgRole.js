@@ -130,7 +130,8 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
     jobs = [one];
   }
   const c = card(jobs[0]);
-  if (s.id && s.id !== c.id) Object.assign(s, { id: null, step: null, answers: {}, other: null });
+  // the same campaign read as another job (the newer message of the thread was found): a new talk, nothing answered for the other job is kept
+  if (s.id && (s.id !== c.id || (s.title && s.title !== c.title))) Object.assign(s, { id: null, step: null, answers: {}, other: null });
   const fresh = !s.id;
   s.id = c.id; s.title = c.title;
 
@@ -149,7 +150,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   const pending = () => { const k = STEPS.find(([key]) => key === s.step); return k ? k[1](c) : null; };
 
   // their question: answered first, from this job only
-  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|interview mode|on ?roll|job type|regular|permanent|contract|entha|ekkada|enti)\b/i;
+  const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|opp?ortunity|promotion|interview mode|on ?roll|job type|regular|permanent|contract|entha|ekkada|enti)\b/i;
   const opens = /^\s*(what|which|where|when|why|how|is|are|can|could|do|does|will|may|tell|send|share|pls|plz|please|entha|enti|ekkada|eppudu)\b/i.test(t);
   const answering = !!pending() && !opens && /^\s*(yes|yeah|yep|no|ya|avunu|i\b|i'?m|iam|my|working|currently)/i.test(t);
   const bare = t.split(/\s+/).length <= 3 && !/\d/.test(t);
@@ -161,6 +162,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
     else if (/link|form|apply/i.test(t) && c.link) a = `Please apply here: ${c.link}`;
     else if (/interview mode|online|offline/i.test(t) && c.mode) a = `The interview mode is ${c.mode}.`;
     else if (/on ?roll|job type|regular|permanent|contract|full ?time/i.test(t) && c.jobType) a = `The job type is ${c.jobType}.`;
+    else if (/(which|what)\b[^?]*\b(job|role|opp?ortunity|position|opening|vacancy|promotion)/i.test(t)) a = `This is about the ${c.title} opening${c.location ? `, location: ${c.location}` : ''}.`;
     else if (/positions?|\bpost\b|designation/i.test(t) && c.positions) a = `The positions are: ${c.positions}.`;
     else if (/experience/i.test(t)) a = c.experience ? `The experience required is ${c.experience}.` : 'Our recruitment team will confirm the exact experience required.';
     else if (/qualification/i.test(t)) a = c.qualification ? `The qualification asked is ${c.qualification}.` : 'The qualification is not specified; our team will confirm it.';

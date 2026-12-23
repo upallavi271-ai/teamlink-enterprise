@@ -14,6 +14,8 @@ function noRepeat(previous, inbound, reply) {
   const said = (t) => sent.includes(norm(t));
   const theirs = String(inbound || '').trim();
   if (!reply || !said(reply) || AGAIN.test(theirs)) return { text: reply, handoff: false };
+  // a screening question that is not the one just asked (a talk begun again) is simply asked: "I could not follow" only when we would say our last line again
+  if (/\?\s*$/.test(reply) && !sent[sent.length - 1].endsWith(norm(reply))) return { text: reply, handoff: false };
   if (!norm(theirs) || MEDIA.test(theirs) || ACK.test(norm(theirs))) return { text: null, handoff: false };
   if (/\?\s*$/.test(reply) && !said(SORRY + reply)) return { text: SORRY + reply, handoff: false };
   if (sent.some((s) => s.startsWith(norm(NOTED)))) return { text: null, handoff: true };
