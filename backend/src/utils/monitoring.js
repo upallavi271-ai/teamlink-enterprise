@@ -714,6 +714,25 @@ function absentNow({ status, workingDay, wd, lastSeenAt, hasLogs = false, now = 
   return !seen || istDay(seen) < istDay(now);
 }
 
+// A PC that sent nothing all day is "Absent" on the board ONLY when HR attendance does not show the person at work either (founder 2026-12-23: Sanjana's PC agent
+// stopped on 16 Dec, the board said Absent every day while the biometric / web check-in showed her Present). With a check-in today (a marked day that has a check-in
+// time and is not Absent / Leave, or a punch-in) the label is "No PC signal": the PC is silent, the person is at work. Nothing in HR attendance or payroll changes.
+const NO_PC_SIGNAL = 'No PC signal';
+async function hrCheckedIn(day, ids) {
+  const out = new Set();
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (!list.length || !validDay(day)) return out;
+  const [marked, punches] = await Promise.all([
+    prisma.attendance.findMany({ where: { employeeId: { in: list }, date: day, checkIn: { not: null }, status: { in: ['Present', 'Late', 'Half Day'] } }, select: { employeeId: true, checkIn: true } }).catch(() => []),
+    prisma.attendancePunch.findMany({ where: { employeeId: { in: list }, date: day, direction: 'In' }, select: { employeeId: true } }).catch(() => []),
+  ]);
+  marked.forEach((a) => { if (String(a.checkIn || '').trim()) out.add(a.employeeId); });
+  punches.forEach((p) => out.add(p.employeeId));
+  return out;
+}
+// the label for a PC with no signal at all today: Absent, or No PC signal when HR attendance shows a check-in. null: not that case.
+const absentLabel = (args, hrIn) => (absentNow(args) ? (hrIn ? NO_PC_SIGNAL : 'Absent') : null);
+
 // Only what changes by the second, for the Live Dashboard's fast refresh: no activity records, so it stays light.
 async function liveRows(access = null) {
   const cfg = await settings();
@@ -732,20 +751,21 @@ async function liveRows(access = null) {
   const leaveWaiting = new Set(leaves.filter((l) => l.status === 'Pending').map((l) => l.employeeId));
   const latest = new Map();
   devices.forEach((x) => { const cur = latest.get(x.employeeId); if (!cur || new Date(x.lastSeenAt || 0) > new Date(cur.lastSeenAt || 0)) latest.set(x.employeeId, x); });
+  const hrIn = await hrCheckedIn(today, [...latest.keys()]); // an HR check-in today: a silent PC is then 'No PC signal', not 'Absent'
   const rows = [];
   latest.forEach((dev, id) => {
     const mine = effective(cfg, rules, dev.employee);
     if (mine.excluded) return;
     let status = liveStatus(dev, onLeave.has(id), now, leaveWaiting.has(id));
     if (inBreakNow(mine, today, nowHm) && ['Online', 'Idle'].includes(status)) status = 'On break'; // lunch, or the weekly (Saturday) break
-    if (absentNow({ status, workingDay: workingToday, wd: workDayOf(today, mine, now), lastSeenAt: dev.lastSeenAt, now })) status = 'Absent';
+    status = absentLabel({ status, workingDay: workingToday, wd: workDayOf(today, mine, now), lastSeenAt: dev.lastSeenAt, now }, hrIn.has(id)) || status;
     const using = ['Online', 'Idle'].includes(status);
     const ld = liveDoing.get(id);
     const doing = status === 'Online' && ld && (now - ld.at) < ONLINE_MS ? (ld.doing || null) : null;
     rows.push({ employeeId: id, status, currentApp: using ? dev.currentApp || null : null, currentTitle: using && status === 'Online' ? dev.currentTitle || null : null, doing, lastHeartbeat: dev.lastSeenAt, online: using });
   });
   const count = (s) => rows.filter((r) => r.status === s).length;
-  return { rows, cards: { online: count('Online'), idle: count('Idle'), offline: count('Offline') + count('Stopped') + count('Old agent'), closed: count('Laptop closed'), onBreak: count('On break') + count('Clocked out'), onLeave: count('On leave') + count('Leave pending'), leavePending: count('Leave pending'), absent: count('Absent') } };
+  return { rows, cards: { online: count('Online'), idle: count('Idle'), offline: count('Offline') + count('Stopped') + count('Old agent') + count(NO_PC_SIGNAL), closed: count('Laptop closed'), onBreak: count('On break') + count('Clocked out'), onLeave: count('On leave') + count('Leave pending'), leavePending: count('Leave pending'), absent: count('Absent') } };
 }
 
 // The Live Dashboard / Overview of one day: every employee this login may see who has a registered PC.
@@ -778,6 +798,7 @@ async function overview(day, access = null) {
   const MI = require('./monitoringInput'); // eslint-disable-line global-require
   const repeatsOf = await MI.stretches(ids, d).catch(() => new Map());
   const countsOfDay = await MI.countsOf(ids, d).catch(() => new Map());
+  const hrIn = live ? await hrCheckedIn(d, ids) : new Set();
   const rows = ids.map((id) => {
     const e = emps.get(id) || { id, name: 'Employee', department: null };
     const t = totalsOf(byEmp.get(id), catOf, e.department || '');
@@ -786,7 +807,7 @@ async function overview(day, access = null) {
     const mine = rulesOf(id);
     if (live && inBreakNow(mine, d, nowHm) && ['Online', 'Idle'].includes(status)) status = 'On break'; // the lunch break, or the weekly (Saturday) break
     const wd = workDayOf(d, mine, now);
-    if (live && absentNow({ status, workingDay, wd, lastSeenAt: dev ? dev.lastSeenAt : null, hasLogs: (byEmp.get(id) || []).length > 0, now })) status = 'Absent';
+    if (live) status = absentLabel({ status, workingDay, wd, lastSeenAt: dev ? dev.lastSeenAt : null, hasLogs: (byEmp.get(id) || []).length > 0, now }, hrIn.has(id)) || status;
     const fill = LEAVE_STATUSES.includes(status) ? { active: 0, idle: 0, brk: 0, lunch: 0 } : gapFill(byEmp.get(id), wd, status, live, now);
     t.activeSeconds += fill.active; t.idleSeconds += fill.idle; t.breakSeconds += fill.brk; t.lunchSeconds += fill.lunch;
     t.activeHours = hrs(t.activeSeconds); t.idleHours = hrs(t.idleSeconds); t.breakHours = hrs(t.breakSeconds); t.lunchHours = hrs(t.lunchSeconds);
@@ -810,7 +831,7 @@ async function overview(day, access = null) {
   return {
     day: d, live,
     cards: {
-      tracked: new Set(devices.map((x) => x.employeeId).filter((id) => ids.includes(id))).size, online: count('Online'), idle: count('Idle'), offline: count('Offline') + count('Stopped') + count('Old agent'), closed: count('Laptop closed'), onLeave: count('On leave') + count('Leave pending'), leavePending: count('Leave pending'), absent: count('Absent'),
+      tracked: new Set(devices.map((x) => x.employeeId).filter((id) => ids.includes(id))).size, online: count('Online'), idle: count('Idle'), offline: count('Offline') + count('Stopped') + count('Old agent') + count(NO_PC_SIGNAL), closed: count('Laptop closed'), onLeave: count('On leave') + count('Leave pending'), leavePending: count('Leave pending'), absent: count('Absent'),
       onBreak: count('On break') + count('Clocked out'), avgActiveHours: avg('activeHours'), avgIdleHours: avg('idleHours'),
     },
     // the work day of everybody on the board together (founder 2026-11-10: "mottham annitiki")
@@ -1400,6 +1421,6 @@ function startSweep() {
 module.exports = {
   isVici, unmeet, BROWSERS, NO_TITLE, LOG_SELECT, // the hourly work report (utils/monitoringHours.js)
   serviceOf, doneOf, deriveSite, itemOf, workDone, historyOf, inBreakNow, weeklyBreakOn, cleanWeeklyBreaks, DEFAULT_WEEKLY_BREAKS,
-  liveUpdate, liveRows, liveStatus, absentNow, workDayOf, gapFill, istTime, hmOf, addDays, validDay, shiftDay, atShift, overrideIndex, effective, saveOverride, listOverrides, removeOverride, latestAgent, needsUpdate, isSuper, isIt, isItIn, canManageDevices, totalsOf, newSetupCode, readSetupCode, endSetupCode, agentSetupFile, agentInstaller, CATEGORIES, DEFAULT_POLICY, AUDIT_ENTITIES, isMonitorAdmin, accessOf, heartbeat, usage, auditRows, dataSecurity, settings, saveSettings, hasConsent, recordConsent, hashToken, deviceOf, registerDevice, misuseList,
+  liveUpdate, liveRows, liveStatus, absentNow, absentLabel, hrCheckedIn, NO_PC_SIGNAL, workDayOf, gapFill, istTime, hmOf, addDays, validDay, shiftDay, atShift, overrideIndex, effective, saveOverride, listOverrides, removeOverride, latestAgent, needsUpdate, isSuper, isIt, isItIn, canManageDevices, totalsOf, newSetupCode, readSetupCode, endSetupCode, agentSetupFile, agentInstaller, CATEGORIES, DEFAULT_POLICY, AUDIT_ENTITIES, isMonitorAdmin, accessOf, heartbeat, usage, auditRows, dataSecurity, settings, saveSettings, hasConsent, recordConsent, hashToken, deviceOf, registerDevice, misuseList,
   ingest, categoryIndex, overview, employeeDetail, reportRows, uncategorised, pcActivity, purge, startSweep, todayIst, istDay, cleanTitle,
 };

@@ -194,6 +194,7 @@ async function hourReport(dayIn, access = null, { employeeId = null, full = fals
   const say = wording(catOf);
   const LIMIT = full ? { areas: 12, acts: 8, names: 30 } : { areas: 5, acts: 3, names: 5 };
 
+  const hrIn = live ? await M.hrCheckedIn(day, emps.map((e) => e.id)) : new Set(); // an HR check-in today: a silent PC is 'No PC signal', not 'Absent'
   const rows = emps.map((e) => {
     const mine = M.effective(cfg, rules, e);
     if (mine.excluded) return null;
@@ -205,7 +206,7 @@ async function hourReport(dayIn, access = null, { employeeId = null, full = fals
     const leave = onLeave.has(e.id) ? 'On leave' : waiting.has(e.id) ? 'Leave pending' : null;
     let status = live ? M.liveStatus(dev, onLeave.has(e.id), now, waiting.has(e.id)) : leave;
     if (live && M.inBreakNow(mine, day, M.hmOf(now)) && ['Online', 'Idle'].includes(status)) status = 'On break';
-    if (live && M.absentNow({ status, workingDay: WD.isWorking(day), wd, lastSeenAt: dev ? dev.lastSeenAt : null, hasLogs: logs.length > 0, now })) status = 'Absent';
+    if (live) status = M.absentLabel({ status, workingDay: WD.isWorking(day), wd, lastSeenAt: dev ? dev.lastSeenAt : null, hasLogs: logs.length > 0, now }, hrIn.has(e.id)) || status;
     const onNow = live && ['Online', 'Idle', 'On break'].includes(status);
 
     // every stretch of the day: active | idle | brk | lunch | over (outside work hours)
