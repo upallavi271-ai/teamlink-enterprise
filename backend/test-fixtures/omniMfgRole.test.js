@@ -36,7 +36,7 @@ const rows = [
   const deps = (text) => ({ isNumber: async () => true, rows: async () => rows, sent: async () => [text] });
   const conv = { numberId: 'n', campaignId: 'gs:1', campaignName: 'Anatomy_man_2' };
   const jobs = await R.jobsFor(conv, deps(ad));
-  assert.strictEqual(jobs[0].title, 'Anatomy');
+  assert.strictEqual(jobs[0].title, 'Anatomy Faculty');
   let st = {};
   const say = async (m) => (await R.reply(conv, m, { jobs, state: st, save: async (x) => { st = x; }, allJobs: async () => [] })).reply;
   assert(/years of experience/.test(await say('Yes')));
@@ -47,12 +47,16 @@ const rows = [
   assert.deepStrictEqual(await R.jobsFor({ numberId: 'n' }, deps('')), []);
   const chem = R.fromMessage('Your profile is under review for a Chemical Plant Operator position.\n👨‍💼 Position: Chemical Plant Operator / Production Executive\n📍 Location: Hyderabad\n🕒 Interview Mode: Offline');
   assert(chem.location === 'Hyderabad' && chem.mode === 'Offline' && /Chemical Plant/.test(chem.title));
-  st = { campaignId: 'gs:old', step: 'done', id: 'z', answers: { experience: '4' } };
+  st = { campaignId: 'gs:old', step: 'done', id: jobs[0].id, answers: { experience: '4' } };
   assert(/years of experience/.test(await say('YES')));
-  st = { campaignId: 'gs:1', step: 'location', id: 'z', answers: { experience: '5', skills: 'yes', current: 'a' } };
+  st = { campaignId: 'gs:1', step: 'location', id: jobs[0].id, answers: { experience: '5', skills: 'yes', current: 'a' } };
   assert(/expected salary/.test(await say('yes working in hyderabad and relocation is okay to mee?')));
   assert(/notice/.test(await say('4.5 lpa')));
   assert(/resume/.test(await say('1 month')));
   assert(/whenever it is ready/.test(await say('no right now i will send later')));
+  const prof = await R.jobsFor({ ...conv, campaignName: 'test ai chatbot 3', collected: JSON.stringify({ role: { id: 'h', campaignId: 'gs:1' } }) }, { isNumber: async () => true, rows: async () => [{ id: 'h', title: 'Hardware Engineer', department: 'Manufacturing', description: '' }], sent: async () => ['Your profile is currently under review for an -Regular Medical Faculty requirement based on your experience.\nPositions: Senior Resident / Assistant Professor', 'shortlisted for the Hardware Engineer position'] });
+  assert.strictEqual(prof[0].title, 'Medical Faculty');
+  const q = await R.reply(conv, 'yes', { jobs: prof, state: { campaignId: 'gs:1', id: 'h', step: 'done', answers: {} }, allJobs: async () => [] });
+  assert(/years of experience/.test(q.reply), q.reply);
   console.log('omniMfgRole campaigns: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

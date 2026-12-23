@@ -43,9 +43,9 @@ function fromMessage(text) {
     }
     return null;
   };
-  const said = x.match(/(?:for|of) (?:a |an |the )?([^.!\n]{3,80}?)\s+(?:opportunity|position|role|vacancy|opening)\b/i);
+  const said = x.match(/(?:for|of) (?:a |an |the )?([^.!\n]{3,80}?)\s+(?:opportunity|position|role|vacancy|opening|requirement)\b/i);
   let title = val(/^position\s*:\s*(.*)$/i) || (said && said[1]) || null;
-  if (title) title = title.replace(/\(\s*regular\s*\)|[-–]?\s*\bregular\b|\bfaculty\b/gi, ' ').replace(/\s+/g, ' ').replace(/[-–\s]+$/, '').trim();
+  if (title) title = title.replace(/\(\s*regular\s*\)|[-–]?\s*\bregular\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[-–\s]+|[-–\s]+$/g, '').trim();
   if (!title || /\{\{|^(your|this|the|our)\b/i.test(title)) title = null;
   return {
     title,
@@ -69,11 +69,12 @@ async function jobsFor(conv, deps = {}) {
     const kept = mem.role && mem.role.id && mem.role.campaignId === (conv.campaignId || null) ? rows.find((r) => r.id === mem.role.id) : null;
     let sent = [];
     if (conv.campaignId) sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv); // eslint-disable-line global-require
-    const text = sent.find((x) => fromMessage(x).title) || sent[0] || '';
+    // the newest message only: an older campaign's job is never taken for this one (an Assistant Professor campaign was asked hardware questions, 2026-12-23)
+    const text = sent[0] || '';
     const ad = fromMessage(text);
     if (SALES_CHAT.test(`${conv.campaignName || ''} ${ad.title || ''}`) || SALES_CHAT.test(text)) return [];
-    if (kept) return [{ ...kept, ad }];
     const found = match(rows, { requirementId: conv.requirementId, words: `${conv.campaignName || ''} ${text}`.replace(/_/g, ' ') });
+    if (kept && found.some((r) => r.id === kept.id)) return [{ ...kept, ad }];
     if (found.length) return found.map((r) => ({ ...r, ad }));
     if (!conv.campaignId) return [];
     return [{ id: `campaign:${conv.campaignId}`, title: ad.title || 'the position in our message', ad }];
@@ -128,6 +129,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
     jobs = [one];
   }
   const c = card(jobs[0]);
+  if (s.id && s.id !== c.id) Object.assign(s, { id: null, step: null, answers: {}, other: null });
   const fresh = !s.id;
   s.id = c.id; s.title = c.title;
 
