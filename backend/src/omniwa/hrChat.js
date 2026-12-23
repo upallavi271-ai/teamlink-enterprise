@@ -63,11 +63,45 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const IST = 19800000;
 const istDate = (ms) => new Date(ms + IST); // read with the UTC getters: this is the date and day in India
 const dayText = (d) => `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-/** The interview day that is n days from today, Sundays skipped (interviews are Monday to Saturday). */
-function interviewDay(now, n) {
+/** The interview day that is n days from today: Sundays and the office holidays are skipped (off: Map 'YYYY-MM-DD' -> name). */
+function interviewDay(now, n, off = new Map()) {
   let d = istDate(now + n * 86400000);
-  if (d.getUTCDay() === 0) d = new Date(d.getTime() + 86400000);
+  while (d.getUTCDay() === 0 || off.has(d.toISOString().slice(0, 10))) d = new Date(d.getTime() + 86400000);
   return d;
+}
+// the office holidays (HR > Holidays; an Optional one is a working day) (founder 2026-12-23: "25 is a holiday, so come on 26")
+async function holidaysOf(given) {
+  let rows = given;
+  if (rows === undefined) {
+    try { rows = await require('../db').holiday.findMany({ select: { date: true, name: true, type: true } }); } catch { rows = []; } // eslint-disable-line global-require
+  }
+  return new Map((rows || []).filter((h) => !/optional/i.test(h.type || '')).map((h) => [String(h.date).slice(0, 10), h.name]));
+}
+/** The holiday they are asking to come on ("tomorrow", "today", "Friday", "25th", "Christmas") -> its date, or null. */
+function holidayNamed(input, now, off) {
+  const t = String(input || '');
+  for (let n = 0; n <= 7; n++) {
+    const d = istDate(now + n * 86400000);
+    const name = off.get(d.toISOString().slice(0, 10));
+    if (!name) continue;
+    const word = name.split(/[^A-Za-z]+/)[0];
+    if ((n === 0 && saysToday(t)) || (n === 1 && saysTomorrow(t)) || new RegExp(`\\b${DAYS[d.getUTCDay()]}\\b|\\b${d.getUTCDate()}(st|nd|rd|th)\\b|\\b${d.getUTCDate()}\\s*(dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov)`, 'i').test(t) || (word.length > 4 && new RegExp(`\\b${word}\\b`, 'i').test(t))) return d;
+  }
+  return null;
+}
+const holidayLine = (d, off) => { // the holiday and the next day they can come
+  let next = new Date(d.getTime() + 86400000);
+  while (next.getUTCDay() === 0 || off.has(next.toISOString().slice(0, 10))) next = new Date(next.getTime() + 86400000);
+  return `${dayText(d)} is a holiday (${off.get(d.toISOString().slice(0, 10))}), so please come on ${dayText(next)}, between 9 AM and 3 PM, with your updated resume.`;
+};
+/** A holiday in the coming week, said beside a "come any day" answer; '' = none. */
+function comingHoliday(now, off) {
+  for (let n = 0; n <= 6; n++) {
+    const d = istDate(now + n * 86400000);
+    const name = off.get(d.toISOString().slice(0, 10));
+    if (name) return `\n${dayText(d)} is a holiday (${name}); please do not come on that day.`;
+  }
+  return '';
 }
 const lastDateOf = (jd) => { // the JD's closing date: the last day an interview can be
   if (!jd || !jd.closingDate) return null;
@@ -169,12 +203,19 @@ async function pick(model, input) {
   return FAQ[Number(out && out.n) - 1] || null;
 }
 
-async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now() } = {}) {
+async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now(), holidays } = {}) {
   let cur = state || {}; // the newest state, so a late save never writes an older one over it
   const save = async (x) => { cur = x; return save0(x); };
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const trusted = [];
+  const off = await holidaysOf(holidays);
+  // where they say they will come: the holiday they named is said with the next day, else the usual words
+  const come = (t) => {
+    const h = holidayNamed(t, now, off);
+    if (h) return `${holidayLine(h, off)}${WHERE}`;
+    return saysTomorrow(t) || saysToday(t) ? comeReply(t) : `${comeReply(t)}${comingHoliday(now, off)}`;
+  };
   const done = (text) => {
     // the same "I will confirm with HR" is not sent twice running (founder 2026-12-21): the second time it is one short line
     if (text === UNKNOWN && cur.lastAnswer === UNKNOWN) text = `Noted. Our HR team will get back to you; you can also call HR on ${HR_PHONE}.`;
@@ -269,6 +310,15 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, update: 'when', askedDay: false, askedAvailability: false });
     return done(ASK_WHEN);
   }
+  // "is it a holiday?": said directly from the HRMS holiday calendar (founder 2026-12-23)
+  if (/\b(holiday|selavu)\b|సెలవు/i.test(input)) {
+    const h = holidayNamed(input, now, off);
+    if (h) return done(holidayLine(h, off));
+    if (/\bsunday\b/i.test(input)) return done('Sunday is a holiday. Interviews are held Monday to Saturday, between 9 AM and 3 PM.');
+    let next = null;
+    for (let n = 0; n <= 30 && !next; n++) { const d = istDate(now + n * 86400000); if (off.has(d.toISOString().slice(0, 10))) next = d; }
+    if (next) return done(`The next holiday is ${dayText(next)} (${off.get(next.toISOString().slice(0, 10))}). Interviews are held Monday to Saturday, between 9 AM and 3 PM.`);
+  }
   if (putsOff(input)) {
     const last = lastDateOf(await jdOf(conv, jdGiven));
     // a day they name with it is theirs to come on
@@ -276,7 +326,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, declined: false, askedDay: !named, askedAvailability: false, update: null, availability: String(input).slice(0, 200) });
     ctx.handoff = `Cannot come on that day: "${String(input).slice(0, 100)}"`;
     if (last && interviewDay(now, 1).getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
-    return done(named ? VISIT : laterDay(last));
+    return done(named ? come(input) : `${laterDay(last)}${comingHoliday(now, off)}`);
   }
   // "can I attend tomorrow" is a question even without "?": the document answers it
   const asking = /\?\s*$/.test(input) || /^\s*(can|could|may|shall|is|are|do|does|what|when|where|how)\b/i.test(input);
@@ -284,17 +334,17 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   if (state && state.askedDay && looksLikeAvailability(input) && !asking && !cannotCome(input)) {
     await save({ ...state, askedDay: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(comeReply(input));
+    return done(come(input));
   }
   if (state && state.askedAvailability && looksLikeAvailability(input) && !asking && !cannotCome(input)) {
     await save({ ...state, askedAvailability: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Interview reschedule: they can come "${String(input).slice(0, 100)}"`;
-    return done(comeReply(input));
+    return done(come(input));
   }
   if (saysWillCome(input) && !cannotCome(input)) {
     await save({ ...state, availability: String(input).slice(0, 200) });
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(comeReply(input));
+    return done(come(input));
   }
   // a bare "No" to the campaign (nothing else being asked) is a refusal: the reason is asked, once
   if (!state.update && !state.askedAvailability && /^\s*(no+|nope|nahi|not now|no thanks?( you)?|vaddu)\s*[.!]*\s*$/i.test(input)) {
@@ -307,8 +357,10 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...cur, askedDay: true, declined: false });
     const jd = await jdOf(conv, jdGiven);
     const last = lastDateOf(jd);
-    const day = interviewDay(now, 1);
+    const day = interviewDay(now, 1, off);
     if (last && day.getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
+    const tomorrow = istDate(now + 86400000);
+    if (off.has(tomorrow.toISOString().slice(0, 10))) return done(`Yes. ${holidayLine(tomorrow, off)}${WHERE}`);
     return done(`Yes, the interview is tomorrow, ${dayText(day)}, between 9 AM and 3 PM. Please come with your updated resume.${WHERE}`);
   }
   if (aboutThemselves(input)) {
@@ -352,7 +404,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   // "can I come today / on Monday": yes, with the address (a narrower question, e.g. after 3 PM or next week, keeps its own answer)
   if (asksToCome(input) && !cannotCome(input) && (!hits.length || (hits.length === 1 && hits[0].q === 'Can I attend tomorrow?'))) {
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(comeReply(input));
+    return done(come(input));
   }
   if (!hits.length) {
     ctx.handoff = `HR question not in the standard answers: "${String(input).slice(0, 120)}"`;
@@ -364,12 +416,12 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   const jd2 = hits.some((h) => h.q === 'Can I reschedule my interview?') ? await jdOf(conv, jdGiven) : null;
   const within = () => {
     const last = lastDateOf(jd2);
-    let limit = interviewDay(now, 2);
+    let limit = interviewDay(now, 2, off);
     if (last && limit.getTime() > last.getTime()) limit = last;
     if (last && interviewDay(now, 0).getTime() > last.getTime()) return `The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`;
-    return `Sure. You can reschedule, but please attend within 2 days, by ${dayText(limit)}, between 9 AM and 3 PM.${last ? ` The last date for this opening is ${dayText(last)}.` : ''}`;
+    return `Sure. You can reschedule, but please attend within 2 days, by ${dayText(limit)}, between 9 AM and 3 PM.${last ? ` The last date for this opening is ${dayText(last)}.` : ''}${comingHoliday(now, off)}`;
   };
-  return done([...new Set(hits.map((h) => (SALARY_FAQ.includes(h.q) ? CTC_ANSWER : h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.q === 'Can I reschedule my interview?' ? within() : h.a)))].join('\n\n'));
+  return done([...new Set(hits.map((h) => (SALARY_FAQ.includes(h.q) ? CTC_ANSWER : h.q === 'Can I attend tomorrow?' ? come(input) : h.q === 'Can I reschedule my interview?' ? within() : h.a)))].join('\n\n'));
 }
 
 async function isHrNumber(numberId) {
