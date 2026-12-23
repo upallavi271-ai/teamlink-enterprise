@@ -279,6 +279,7 @@ export default function AtsImportDialog({
         </label>
 
         {busy && !report && <div className="small-muted">Reading the file…</div>}
+        {busy && report && <div className="small-muted">Working… a big sheet can take a few minutes.</div>}
         {err && <div className="notice amber" style={{ marginBottom: 8 }}><span>{err}</span></div>}
 
         {report && (

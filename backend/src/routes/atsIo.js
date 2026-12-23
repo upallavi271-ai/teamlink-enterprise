@@ -68,6 +68,7 @@ const batches = require('../utils/importBatch');
 const exportJobs = require('../utils/exportJobs');
 const { facetsFor } = require('../utils/atsFacets');
 const ioStore = require('../utils/atsIoStore');
+const importWait = require('../utils/importWait');
 // The app's resume parser (utils/resumeParse.js — the resume_ work):
 // text out of PDF / DOCX / DOC, then the fields the resume states.
 const resumeParser = require('../utils/resumeParse');
@@ -162,7 +163,7 @@ function loopback(req, method, path, { query = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
     const r = http.request({
       host: '127.0.0.1',
-      port: req.socket.localPort,
+      port: req.ownPort || req.socket.localPort,
       method,
       path: `/api${path}${qs ? `?${qs}` : ''}`,
       headers: {
@@ -2038,13 +2039,15 @@ router.post('/import/date-fix/batches/:id/undo', guarded(async (req, res) => {
 router.post('/import/:kind/check', guarded(async (req, res) => {
   const kindId = req.params.kind;
   const { prepared, filename, mode, updateExisting, dates } = await importRequest(req, kindId);
-  const run = await runImport(req, kindId, prepared, { dry: true, updateExisting, dates });
-  return res.json({
-    ...reportOf(kindId, prepared, run, filename),
-    importMode: mode,
-    updateExisting,
-    dates: { mode: dates.mode, day: dates.one ? dates.one.day : null },
-    dateColumn: ((prepared.mapping || []).find((m) => m.header === 'Date Came') || {}).columnName || null,
+  return importWait.answerOrLater(req, res, async () => {
+    const run = await runImport(req, kindId, prepared, { dry: true, updateExisting, dates });
+    return {
+      ...reportOf(kindId, prepared, run, filename),
+      importMode: mode,
+      updateExisting,
+      dates: { mode: dates.mode, day: dates.one ? dates.one.day : null },
+      dateColumn: ((prepared.mapping || []).find((m) => m.header === 'Date Came') || {}).columnName || null,
+    };
   });
 }));
 
@@ -2111,9 +2114,14 @@ router.post('/import/:kind/commit', guarded(async (req, res) => {
   const kindId = req.params.kind;
   const { prepared, filename, fields, updateExisting, dates } = await importRequest(req, kindId, { want: 'direct' });
   const partial = String(fields.partial || req.query.partial || '') === 'true';
-  const { run, batch } = await commitImport(req, kindId, prepared, filename, { updateExisting, partial, dates });
-  return res.json({ ...reportOf(kindId, prepared, run, filename), committed: true, batch });
+  return importWait.answerOrLater(req, res, async () => {
+    const { run, batch } = await commitImport(req, kindId, prepared, filename, { updateExisting, partial, dates });
+    return { ...reportOf(kindId, prepared, run, filename), committed: true, batch };
+  });
 }));
+
+// a long preview / import / approval: the screen asks here until it is done (utils/importWait.js)
+router.get('/import-jobs/:id', importWait.status);
 
 // ---- IMPORT REQUESTS (BDE: "client / job requests") ---------------------------
 // The file is checked under the REQUESTER's scope and kept (private folder);

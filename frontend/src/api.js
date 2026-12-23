@@ -199,4 +199,25 @@ api.interceptors.response.use((res) => {
   return Promise.reject(error);
 });
 
+// A LONG IMPORT answers 202 { importJobId } instead of leaving the web server to give up with "504": ask until it is done, then give
+// the screen the same answer a quick import gives, success or error (backend utils/importWait.js). Kept last, so it runs once.
+api.interceptors.response.use(async (res) => {
+  const id = res.status === 202 && res.data && res.data.importJobId;
+  if (!id) return res;
+  let misses = 0;
+  for (;;) {
+    await new Promise((resolve) => { setTimeout(resolve, 3000); });
+    try {
+      const next = await api.get(`/ats-io/import-jobs/${id}`);
+      if (!next.data?.running) return next;
+      misses = 0;
+    } catch (e) {
+      // a blip on the way (no answer, or the gateway): the work is still going on the server, ask again
+      const status = e.response?.status;
+      misses += 1;
+      if ((status && ![502, 503, 504].includes(status)) || misses > 40) throw e;
+    }
+  }
+});
+
 export default api;
