@@ -112,6 +112,14 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
                     from candidates c left join candidate_imports i on i.id = c.import_id where true${dates('c.created_at')}${bySource}${byCategory}`;
     const appsMade = `select a.recruiter_id as rid, count(*)::int as n from applications a join candidates c on c.id = a.candidate_id
                        where not a.is_demo${dates('a.applied_at')}${bySource}${byCategory} group by a.recruiter_id`;
+    /* what each of them imported: files and the rows in them (the date filter is the day of the import) */
+    const ip = [shown.map((x) => x.id)];
+    const iv = (v) => { ip.push(v); return `$${ip.length}`; };
+    const during = [f.from && ` and (created_at at time zone 'Asia/Kolkata')::date >= ${iv(f.from)}::date`,
+      f.to && ` and (created_at at time zone 'Asia/Kolkata')::date <= ${iv(f.to)}::date`].filter(Boolean).join('');
+    const imported = new Map((await q(
+      `select recruiter_id as id, count(*)::int as files, coalesce(sum(total_rows), 0)::int as rows from candidate_imports
+        where recruiter_id = any($1::text[])${during} group by recruiter_id`, ip)).map((x) => [x.id, x]));
     const counts = new Map((await q(
       `with held as (${held}),
        n as (select rid, count(*)::int as candidates, count(*) filter (where created_at >= now() - interval '7 days')::int as new7,
@@ -123,7 +131,8 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
          from recruiters w left join n on n.rid = w.id left join ap on ap.rid = w.id where w.id = any($1::text[])`, tp)).map((x) => [x.id, x]));
     const team = shown.map((w) => {
       const { id, ...n } = counts.get(w.id) || { id: w.id, candidates: 0, new7: 0, shine: 0, naukri: 0, applications: 0 };
-      return { name: w.name, email: w.email, department: w.department, position: w.position, ...n };
+      const im = imported.get(w.id) || {};
+      return { name: w.name, email: w.email, department: w.department, position: w.position, ...n, files: im.files || 0, rows: im.rows || 0 };
     }).sort((a, b) => b.candidates - a.candidates || a.name.localeCompare(b.name));
     const [staff] = await q(`select count(*)::int as recruiters, count(*) filter (where is_team_lead)::int as leads from recruiters`, []);
     const added = await q(
