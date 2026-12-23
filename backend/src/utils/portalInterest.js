@@ -1,0 +1,108 @@
+// INTERESTED ON WHATSAPP = REGISTERED ON THE JOB PORTAL (founder 2026-12-23: whoever says interested in any WhatsApp chat, or sends a resume, gets a portal account
+// with a login by e-mail / WhatsApp, is applied to that job, and the job's recruiter is told).
+//
+// OFF until AppSetting omni.wa.portalRegister = { "on": true, "since": <ms>, "testPhones": [] }. Only messages after "since" count, so old chats are never mailed.
+// With testPhones listed, nobody else is registered. The portal makes the account (never a second one for the same phone / e-mail) and sends the login itself.
+const prisma = require('../db');
+
+const KEY = 'omni.wa.portalRegister';
+const DONE = 'omni.portal.reg.';
+const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+
+const NOT = /not\s+(at all\s+|really\s+)?inter|no interest|interest (ledu|ledhu)|not looking|\bstop\b|unsubscribe|do ?n.?t (message|contact)|vaddu/i;
+const YES = /^\W*(yes|yeah|yes+ ?(sir|madam|mam)|interested|avunu|i(\s*am|'m)?\s+interested)\b|\b(i am|i'?m|yes,?) interested\b|^\W*interested\b/i;
+const RESUME = /^\s*\[documents?\b|\.(pdf|docx?)\b/i;
+/** What one person wrote (oldest first): 'resume' | 'interested' | null. A later refusal wins. */
+function interest(texts, { promoted = false } = {}) {
+  let found = null;
+  for (const t of texts.map((x) => String(x || ''))) {
+    if (NOT.test(t)) found = null;
+    else if (RESUME.test(t)) found = 'resume';
+    else if (YES.test(t) && (promoted || /interested/i.test(t)) && found !== 'resume') found = 'interested';
+  }
+  return found;
+}
+
+const tokens = (s) => String(s || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1);
+/** The requirement they were promoted, only when it is certain: applying somebody to the wrong job is worse than not applying. */
+function jobFor(conv, requirement) {
+  const mem = parse(conv.collected, {});
+  if (mem.role && mem.role.campaignId === (conv.campaignId || null) && /^c[a-z0-9]{20,}$/.test(String(mem.role.id || ''))) return mem.role.id;
+  if (!requirement || !conv.campaignName) return null;
+  const words = new Set(tokens(conv.campaignName));
+  const title = tokens(requirement.title);
+  if (title.length && title.every((w) => words.has(w))) return requirement.id;
+  return requirement.department === 'HR' && words.has('hr') && words.has('recruiter') && /recruiter/i.test(requirement.title) ? requirement.id : null;
+}
+
+let running = false;
+async function run({ now = Date.now(), fetchPortal = null, limit = 20 } = {}) {
+  const set = parse((await prisma.appSetting.findUnique({ where: { key: KEY } }) || {}).value, {});
+  if (!set.on || !Number(set.since) || running) return { on: !!set.on, done: 0 };
+  running = true;
+  const out = { on: true, done: 0, failed: 0 };
+  try {
+    const portal = fetchPortal || require('./jobPortalBridge').portalFetch; // eslint-disable-line global-require
+    const from = Math.max(Number(set.since), now - 3 * 864e5);
+    const rows = await prisma.$queryRawUnsafe(`SELECT m."e164" AS e164, m."body" AS body, m."at" AS at, c."name" AS name, c."campaignId" AS "campaignId", c."campaignName" AS "campaignName",
+        c."requirementId" AS "requirementId", c."candidateId" AS "candidateId", c."personType" AS "personType", c."collected" AS collected
+      FROM "OmniWaMessage" m LEFT JOIN "OmniWaConv" c ON c."id" = m."convId" WHERE m."direction" = 'IN' AND m."at" >= ? ORDER BY m."at" LIMIT 5000`, from);
+    const people = new Map();
+    for (const r of rows) {
+      const ten = last10(r.e164);
+      if (ten.length !== 10 || ['EMPLOYEE', 'CLIENT'].includes(r.personType)) continue;
+      const p = people.get(ten) || { texts: [] };
+      Object.assign(p, r);
+      p.texts.push(r.body);
+      people.set(ten, p);
+    }
+    const tests = (set.testPhones || []).map(last10).filter(Boolean);
+    for (const [ten, p] of people) {
+      if (out.done + out.failed >= limit) break;
+      if (tests.length && !tests.includes(ten)) continue;
+      if (!interest(p.texts, { promoted: !!p.campaignId })) continue;
+      const before = parse((await prisma.appSetting.findUnique({ where: { key: DONE + ten } }) || {}).value, null);
+      const requirement = p.requirementId ? await prisma.requirement.findUnique({ where: { id: p.requirementId }, select: { id: true, title: true, department: true } }) : null;
+      const job = jobFor(p, requirement);
+      // already registered: only a job they have not been applied to yet is new
+      if (before && (!job || (before.jobs || []).includes(job))) continue;
+      const staff = await prisma.$queryRawUnsafe('SELECT 1 FROM "Employee" WHERE substr(replace(replace(coalesce("phone", \'\'), \' \', \'\'), \'-\', \'\'), -10) = ? LIMIT 1', ten);
+      if (staff.length) continue;
+      const cand = (await prisma.candidate.findMany({ where: { phone: { contains: ten } }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, name: true, email: true, phone: true, doNotContact: true } }))
+        .find((c) => last10(c.phone) === ten) || null;
+      if (cand && cand.doNotContact) continue;
+      const name = String((cand && cand.name) || p.name || '').trim();
+      if (name.replace(/[^\p{L}]/gu, '').length < 2) continue;
+      try {
+        let candidateId = before && before.candidateId;
+        let result = before && before.result;
+        if (!candidateId) {
+          const inv = await portal('/integrations/teamlink/candidates/invite', { method: 'POST', timeoutMs: 120000, body: { people: [{ ref: ten, name, phone: ten, email: (cand && cand.email) || undefined }], dryRun: false } });
+          const r = (inv && inv.results && inv.results[0]) || {};
+          candidateId = r.candidateId || null;
+          result = r.result || 'unknown';
+        }
+        let applied = null;
+        if (job && candidateId && result !== 'do-not-contact') {
+          applied = await portal('/integrations/teamlink/candidates/apply', { method: 'POST', timeoutMs: 60000, body: { candidateId, requirementId: job } });
+        }
+        const jobs = [...((before && before.jobs) || []), ...(applied && ['applied', 'already'].includes(applied.result) ? [job] : [])];
+        // a login that could not be sent is tried again on the next pass
+        if (candidateId) {
+          const value = JSON.stringify({ at: now, candidateId, result, jobs });
+          await prisma.appSetting.upsert({ where: { key: DONE + ten }, create: { key: DONE + ten, value }, update: { value } });
+          out.done += 1;
+        } else out.failed += 1;
+      } catch (err) {
+        out.failed += 1;
+        console.error('[portal-interest]', err && err.message); // eslint-disable-line no-console
+      }
+    }
+    if (out.done) console.log(`[portal-interest] ${out.done} interested WhatsApp candidate(s) registered / applied on the Job Portal`); // eslint-disable-line no-console
+    return out;
+  } finally { running = false; }
+}
+const runQuietly = () => run().catch((e) => { console.error('[portal-interest]', e && e.message); return null; }); // eslint-disable-line no-console
+
+module.exports = { KEY, interest, jobFor, run, runQuietly };

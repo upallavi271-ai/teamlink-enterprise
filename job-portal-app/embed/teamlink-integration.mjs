@@ -1686,6 +1686,49 @@ export function teamlinkFrontRouter({ root, express }) {
   }));
 
   /*
+   * APPLY A CANDIDATE TO A TEAMLINK JOB (founder 2026-12-23: interested on WhatsApp = applied, and the job's recruiter gets an e-mail).
+   *   POST /api/integrations/teamlink/candidates/apply  { candidateId, requirementId } -> { result: applied | already | no-job | no-candidate, mailed }
+   */
+  r.post('/api/integrations/teamlink/candidates/apply', wrap(async (req, res) => {
+    const candidateId = String((req.body && req.body.candidateId) || '').slice(0, 80);
+    const jobId = jobIdFor(String((req.body && req.body.requirementId) || '').slice(0, 80));
+    const { withUser } = await portal();
+    const newId = (await import(pathToFileURL(join(ROOT, 'api', 'src', 'ai', 'interview-lifecycle.js')).href)).newId;
+    const out = await withUser(SYSTEM, async (c) => {
+      const cand = (await c.query('select id, name, email, phone, do_not_contact from candidates where id=$1', [candidateId])).rows[0];
+      if (!cand || cand.do_not_contact) return { result: 'no-candidate' };
+      const job = (await c.query("select id, title, recruiter_id from jobs where id=$1 and status='open'", [jobId])).rows[0];
+      if (!job) return { result: 'no-job' };
+      const had = (await c.query('select id from applications where candidate_id=$1 and job_id=$2', [candidateId, jobId])).rows[0];
+      if (had) return { result: 'already', applicationId: had.id };
+      const id = newId('app');
+      const ins = (await c.query(
+        "insert into applications (id, job_id, candidate_id, stage, source, posting_type) values ($1,$2,$3,'applied','whatsapp','job') returning recruiter_id", [id, jobId, candidateId])).rows[0];
+      await c.query("select notify_create($1,$2,'candidate','APPLICATION_SUBMITTED',$3,$4,$5,$6,$7,null,$8)",
+        [newId('ntf'), candidateId, 'You applied for ' + job.title, 'Your application for ' + job.title + ' has been submitted.', jobId, id, candidateId, JSON.stringify({ jobTitle: job.title })]);
+      const owner = (ins && ins.recruiter_id) || job.recruiter_id;
+      let recruiter = null;
+      if (owner) {
+        await c.query("select notify_create($1,$2,'recruiter','APPLICATION_RECEIVED',$3,$4,$5,$6,$7,$2,$8)",
+          [newId('ntf'), owner, cand.name + ' applied for ' + job.title, cand.name + ' applied for ' + job.title + '. Came from: WhatsApp.', jobId, id, candidateId, JSON.stringify({ jobTitle: job.title, candidateName: cand.name })]);
+        recruiter = (await c.query('select name, email from recruiters where id=$1', [owner])).rows[0] || null;
+      }
+      return { result: 'applied', applicationId: id, recruiter, cand, title: job.title };
+    });
+    let mailed = false;
+    if (out.result === 'applied' && out.recruiter && out.recruiter.email) {
+      const { providers } = await import(pathToFileURL(join(ROOT, 'api', 'src', 'notify', 'providers.js')).href);
+      const subject = out.cand.name + ' applied for ' + out.title;
+      const text = 'A candidate applied for the job role ' + out.title + ' (from WhatsApp).\n\nName: ' + out.cand.name + '\nMobile: ' + (out.cand.phone || '-') + '\nEmail: ' + (out.cand.email || '-') + '\n\nPlease open the Job Portal to see the application.';
+      try {
+        const sent = await providers.email.send({ to: out.recruiter.email, subject, text, html: '<p>' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>', vars: { to_name: out.recruiter.name || 'Recruiter', subject, message: text, notice_kind: 'application_received' } });
+        mailed = !!sent && (sent.status === 'sent' || sent.status === 'delivered');
+      } catch (err) { log('apply: recruiter e-mail failed:', err && err.message); }
+    }
+    res.json({ result: out.result, applicationId: out.applicationId || null, mailed });
+  }));
+
+  /*
    * EVERY TEAMLINK ADMIN / SUPER ADMIN IS A PORTAL ADMIN (founder 2026-10-30: "admin kiii job portal access denied anii
    * ostundhii"). The HRMS sign-in (api/src/routes/hrms-sso.js) opens the portal account with the SAME EMAIL and never
    * makes one; the portal has no screen that adds an administrator (only its seed, api/src/scripts/seed-auth.js). So
