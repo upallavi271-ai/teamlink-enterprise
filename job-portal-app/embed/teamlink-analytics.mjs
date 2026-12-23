@@ -53,12 +53,24 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
         order by w.name`, [me]);
     if (f.recruiter && !mine.some((x) => x.id === f.recruiter)) return res.status(403).json({ error: 'That recruiter is not in your team.' });
 
-    // whose candidates the figures count: everybody's (a BDE lead: the BDE department's, 0173), then the filters
+    /* A team lead sees their own department only (founder 2026-12-23: "department matrame"): the candidates of that
+       department's pool (0173), or with no pool department, held by the team; the team's jobs, interviews and joinings.
+       The Admin sees the company; a BDE lead what 0173 lets them. */
+    const teamOnly = !admin && !lead.bde;
+    const myDept = teamOnly ? ((mine.find((x) => x.id === me) || {}).department || '') : '';
+    const teamIds = mine.map((x) => x.id);
+
+    // whose candidates the figures count, then the filters
     const params = [];
     const p = (v) => { params.push(v); return `$${params.length}`; };
     const where = [];
     const holder = 'coalesce((select i.recruiter_id from candidate_imports i where i.id = x.import_id), x.owner_recruiter_id)';
     if (lead.bde) where.push(`x.id in (select bde_visible_ids(${p(me)}))`);
+    if (teamOnly) {
+      where.push(myDept
+        ? `(x.pool_department = ${p(myDept)} or (coalesce(x.pool_department, '') = '' and ${holder} = any(${p(teamIds)}::text[])))`
+        : `${holder} = any(${p(teamIds)}::text[])`);
+    }
     if (f.recruiter) where.push(`${holder} = ${p(f.recruiter)}`);
     if (f.department) where.push(`${holder} in (select id from recruiters where department = ${p(f.department)})`);
     if (f.source) where.push(`coalesce(x.source, 'Not recorded') = ${p(f.source)}`);
@@ -90,16 +102,19 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
     /* what the filter boxes offer */
     const options = {
       recruiters: mine.map((x) => ({ id: x.id, name: x.name })),
-      departments: (await q(`select distinct department as name from recruiters where coalesce(department,'') <> '' order by 1`, [])).map((x) => x.name),
+      departments: teamOnly ? [...new Set(mine.map((x) => x.department).filter(Boolean))]
+        : (await q(`select distinct department as name from recruiters where coalesce(department,'') <> '' order by 1`, [])).map((x) => x.name),
       sources: (await q(`select distinct coalesce(source, 'Not recorded') as name from candidates order by 1`, [])).map((x) => x.name),
       categories: (await q(`select distinct coalesce(nullif(department, ''), 'Not set') as name from jobs order by 1`, [])).map((x) => x.name),
     };
     // the portal holds a closed stand-in row for every ATS requirement it has not published: those are neither active nor closed here
+    // a team's jobs: on one of them, or (most have no recruiter) of their department by name
     const [jobs] = await q(
       `select count(*) filter (where status = 'open')::int as active,
               count(*) filter (where status <> 'open' and coalesce(description,'') not like '[tl-status:OPEN]%')::int as closed,
               count(*) filter (where status <> 'open' and coalesce(description,'') like '[tl-status:OPEN]%')::int as unpublished
-         from jobs`, []);
+         from jobs${teamOnly ? ` where recruiter_id = any($1::text[]) or (recruiter_id is null and $2 <> '' and position(lower($2) in lower(coalesce(department,''))) > 0)` : ''}`,
+      teamOnly ? [teamIds, myDept] : []);
     // the recruiter table: the same recruiters the person may pick, narrowed by the recruiter / department filter
     const shown = mine.filter((x) => (!f.recruiter || x.id === f.recruiter) && (!f.department || x.department === f.department));
     const tp = [shown.map((x) => x.id)];
@@ -142,7 +157,15 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
       const im = imported.get(w.id) || {};
       return { name: w.name, email: w.email, department: w.department, position: w.position, ...n, files: im.files || 0, rows: im.rows || 0, resumes: resumes.get(w.id) || 0 };
     }).sort((a, b) => b.candidates - a.candidates || a.name.localeCompare(b.name));
-    const [staff] = await q(`select count(*)::int as recruiters, count(*) filter (where is_team_lead)::int as leads from recruiters`, []);
+    const [staff] = await q(`select count(*)::int as recruiters, count(*) filter (where is_team_lead)::int as leads from recruiters
+                              ${teamOnly ? 'where id = any($1::text[])' : ''}`, teamOnly ? [teamIds] : []);
+    // the department's latest registrations (the company's list on the home page is not for this view)
+    const recent = teamOnly ? await q(
+      `select x.name, x.location, case when x.source_details = 'Chatbot' then 'Chatbot' when x.user_id is not null then 'Registered'
+              else coalesce(x.source, 'Added') end as how, coalesce(u.created_at, x.created_at) as at
+         from candidates x left join users u on u.id = x.user_id
+        where ${who.join(' and ') || 'true'} and (x.user_id is not null or x.source_details = 'Chatbot')
+        order by coalesce(u.created_at, x.created_at) desc limit 15`, params.slice(0, whoParams)) : null;
     const added = await q(
       `select ${day_('x.created_at')} as d, count(*)::int as candidates,
               count(*) filter (where x.source = 'Shine')::int as shine, count(*) filter (where x.source = 'Naukri')::int as naukri
@@ -161,7 +184,8 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
         const ask = new URLSearchParams();
         if (f.from) ask.set('from', f.from);
         if (f.to) ask.set('to', f.to);
-        if (f.recruiter || f.department) ask.set('emails', shown.map((x) => x.email).join(','));
+        // never an empty list: TeamLink reads that as everybody
+        if (teamOnly || f.recruiter || f.department) ask.set('emails', shown.map((x) => x.email).join(',') || 'none');
         const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/analytics?${ask}`, {
           headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(20000),
         });
@@ -177,7 +201,7 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
 
     const statsOf = (email) => ats && ats.recruiters.find((x) => x.emails.includes(email));
     const out = {
-      scope: admin ? 'all' : (lead.bde ? 'bde' : 'team'),
+      scope: admin ? 'all' : (lead.bde ? 'bde' : 'department'), department: myDept, recent,
       totals,
       others: Math.max(0, totals.total - totals.shine - totals.naukri),
       sources, departments, categories, jobs, options, filters: f, filtered,
