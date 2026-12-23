@@ -120,6 +120,14 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
     const imported = new Map((await q(
       `select recruiter_id as id, count(*)::int as files, coalesce(sum(total_rows), 0)::int as rows from candidate_imports
         where recruiter_id = any($1::text[])${during} group by recruiter_id`, ip)).map((x) => [x.id, x]));
+    /* resumes each of them imported (recorded from 2026-12-23) */
+    const rp = [shown.map((x) => x.id)];
+    const rv = (v) => { rp.push(v); return `$${rp.length}`; };
+    const rDays = [f.from && ` and (a.created_at at time zone 'Asia/Kolkata')::date >= ${rv(f.from)}::date`,
+      f.to && ` and (a.created_at at time zone 'Asia/Kolkata')::date <= ${rv(f.to)}::date`].filter(Boolean).join('');
+    const resumes = new Map((await q(
+      `select w.id, count(*)::int as n from candidate_activity a join recruiters w on w.user_id::text = a.actor
+        where a.kind = 'resume_imported' and w.id = any($1::text[])${rDays} group by w.id`, rp)).map((x) => [x.id, x.n]));
     const counts = new Map((await q(
       `with held as (${held}),
        n as (select rid, count(*)::int as candidates, count(*) filter (where created_at >= now() - interval '7 days')::int as new7,
@@ -132,7 +140,7 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
     const team = shown.map((w) => {
       const { id, ...n } = counts.get(w.id) || { id: w.id, candidates: 0, new7: 0, shine: 0, naukri: 0, applications: 0 };
       const im = imported.get(w.id) || {};
-      return { name: w.name, email: w.email, department: w.department, position: w.position, ...n, files: im.files || 0, rows: im.rows || 0 };
+      return { name: w.name, email: w.email, department: w.department, position: w.position, ...n, files: im.files || 0, rows: im.rows || 0, resumes: resumes.get(w.id) || 0 };
     }).sort((a, b) => b.candidates - a.candidates || a.name.localeCompare(b.name));
     const [staff] = await q(`select count(*)::int as recruiters, count(*) filter (where is_team_lead)::int as leads from recruiters`, []);
     const added = await q(

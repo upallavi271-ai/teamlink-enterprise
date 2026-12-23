@@ -70,9 +70,21 @@ export function makeImport(P) {
   const ENGINE = { userId: '', role: 'admin', profileId: null };
 
   async function attach(session, candidateId, file, doc, parsed) {
+    /* Whoever imports the file, it goes on (founder 2026-12-23). On a colleague's candidate only an EMPTY resume is
+       filled (theirs is never replaced) and the owner does not change; who can be matched is as before. */
+    let writer = session;
+    if (session.role !== 'admin') {
+      const now = await withUser(session, async (c) => (await c.query(
+        `select app_candidate_editable(id) as own, name, coalesce(resume_storage_path,'') <> '' as has from candidates where id=$1`,
+        [candidateId])).rows[0]);
+      if (now && !now.own) {
+        if (now.has) throw new Error(`${now.name} is another recruiter's candidate and already has a resume on file, so it was not replaced`);
+        writer = ENGINE;
+      }
+    }
     const stored = await P.storage.storeResume({ candidateId, buffer: file.buffer, originalName: file.originalname || 'resume' });
     const confidence = P.fields.parseConfidence({ fields: parsed.fields, chars: doc.chars });
-    await withUser(session, async (c) => {
+    await withUser(writer, async (c) => {
       await c.query(
         `update candidates
             set resume_file=$1, resume_storage_path=$2, resume_mime=$3,
@@ -99,6 +111,14 @@ export function makeImport(P) {
       } catch (err) { await c.query('rollback to savepoint resume_enrich').catch(() => {}); console.error('[tl-resumes] work history / education not written:', err.message); }
       await P.apply.applyExtractedFields(c, candidateId, parsed.fields);
     });
+    // who imported it: the TL Dashboard counts these per recruiter. The history is written by the engine (a recruiter may
+    // not write it directly), after the resume is safely saved; a failure here never fails the import.
+    if (session.userId) {
+      await withUser(ENGINE, async (c) => c.query(
+        `insert into candidate_activity (candidate_id, kind, summary, detail, actor) values ($1, 'resume_imported', 'Resume added by import', $2, $3)`,
+        [candidateId, JSON.stringify({ file: stored.displayName }), session.userId]))
+        .catch((err) => console.error('[tl-resumes] import history not written:', err.message));
+    }
     return stored;
   }
 

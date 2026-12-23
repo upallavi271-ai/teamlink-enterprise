@@ -40,7 +40,7 @@
       if (r.matched) parts.push(r.matched + ' attached to existing candidates');
       if (r.created) parts.push(plural(r.created, 'new candidate') + ' added');
       if (r.unmatched) parts.push(r.unmatched + ' not added');
-      if (r.refused) parts.push(r.refused + ' could not be read');
+      if (r.refused) parts.push(r.refused + ' not attached');
       var html = '<div class="req-note" style="background:var(--ok-100);color:var(--ok-600)">'
         + esc(parts.join(', ') || 'Nothing was added') + '</div>';
 
