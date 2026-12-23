@@ -814,10 +814,14 @@ export default function InterviewCalendar() {
         msg = `Feedback saved. The decision was not saved: ${err.response?.data?.error || 'try again on the Feedback tab.'}`;
       }
     }
+    // SAVE, THEN SEND (founder 2026-11-28): the saved feedback goes to the BDE TL, the team lead, the recruiter and the candidate.
+    // Not the same answer twice: the window stays shut when it is already sent, and the row keeps its "Send again" button.
+    const told = alreadyTold(row, after);
+    const offerSend = !body.nextRound && canFeedback;
+    if (offerSend && told) msg += ` Already sent on ${new Date(told.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, so not sent again.`;
     setNotice(msg);
     load();
-    // SAVE, THEN SEND (founder 2026-11-28): the saved feedback goes to the BDE TL, the team lead, the recruiter and the candidate
-    if (!body.nextRound && canFeedback) setSendFor(row);
+    if (offerSend && !told) setSendFor(row);
     return true;
   }
   const bookNext = (row) => setScheduling({
@@ -1717,6 +1721,16 @@ export default function InterviewCalendar() {
 // THE FEEDBACK ON THE ROW ITSELF (founder 2026-11-28: "screen meedhaney display avvali, feedback"): the decision and the words, without
 // opening Edit feedback. The client's feedback first, else the panel's, else what the interview record says; the full text on hover.
 const sentOf = (r) => (r && Array.isArray(r.history) ? [...r.history].reverse().find((h) => h && h.status === 'FEEDBACK_SENT') : null) || null;
+
+// ALREADY TOLD (2026-12-23: saving the same feedback again reopened the send window, and one candidate got five mails). The send that
+// already carried this answer for this interview, else null. A send carries the client's answer first, else ours (backend
+// utils/feedbackSend.js); a send from before the interview time belongs to an earlier round.
+const answerOf = (r) => String((r && r.clientFeedback && r.clientFeedback.recommendation) || (r && r.result) || '');
+const alreadyTold = (before, after) => {
+  const sent = sentOf(after);
+  if (!sent || answerOf(before) !== answerOf(after)) return null;
+  return after.interviewAt && new Date(sent.createdAt) < new Date(after.interviewAt) ? null : sent;
+};
 
 // SEND THE SAVED FEEDBACK (founder 2026-11-28): who gets it, then one press. The server (POST .../feedback/send) tells the BDE TL, the
 // team lead and the recruiter (bell + mail), mails the candidate the decision and gives the recruiter a "tell the candidate" task.
