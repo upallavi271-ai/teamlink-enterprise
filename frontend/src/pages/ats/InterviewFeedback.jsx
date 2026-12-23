@@ -90,6 +90,8 @@ export default function InterviewFeedback() {
             {rows.map((r) => {
               const step = stepOf(r);
               const decidable = DECIDABLE.includes(r.stage);
+              // waiting for one more round (offline demo): the result can still be written; saving Selected moves them (BDE)
+              const open = decidable || r.stage === 'CLIENT_SHORTLISTED';
               return (
                 <tr key={r.id}>
                   <td className="row-link"><Link to={`/candidates/${r.candidate.id}`}>{r.candidate.name}</Link></td>
@@ -110,23 +112,23 @@ export default function InterviewFeedback() {
                   <td><StatusChip status={step.text} tone={step.tone} /></td>
                   <td>
                     <div className="ivx-actions">
-                      {decidable && canInternal && !r.internalFeedback && (
+                      {open && canInternal && !r.internalFeedback && (
                         <button type="button" className={`btn btn-sm${r.clientFeedback ? '' : ' btn-primary'}`} onClick={() => setDialog({ kind: 'internal', row: r })}>Add feedback</button>
                       )}
                       {decidable && canDecide && (r.internalFeedback || r.clientFeedback) && (
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'decision', row: r })}>Decide</button>
                       )}
-                      {decidable && canInternal && r.internalFeedback && (
+                      {open && canInternal && r.internalFeedback && (
                         <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: 'internal', row: r })}>Edit feedback</button>
                       )}
-                      {decidable && canClient && (
+                      {open && canClient && (
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'client', row: r })}>{r.clientFeedback ? 'Edit client words' : 'Add client words'}</button>
                       )}
                       {/* founder 2026-10-26: once the client's feedback is in, the recruiter sends it to the candidate */}
                       {canInternal && r.clientFeedback && r.candidate && (
                         <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: 'tellCandidate', row: r })}>Send feedback to candidate</button>
                       )}
-                      {(!decidable || (!canInternal && !canClient && !canDecide)) && !(canInternal && r.clientFeedback) && <span className="small-muted">—</span>}
+                      {(!open || (!canInternal && !canClient && !canDecide)) && !(canInternal && r.clientFeedback) && <span className="small-muted">—</span>}
                     </div>
                   </td>
                 </tr>

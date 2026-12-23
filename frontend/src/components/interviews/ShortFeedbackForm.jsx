@@ -163,6 +163,7 @@ export default function ShortFeedbackForm({
               <textarea rows="3" maxLength={4000} placeholder={result === 'NEXT' ? 'What went well? What should the next round check?' : 'One or two lines, e.g. 5 years ICU, calm, clear English. 60-day notice.'} value={comment} onChange={(e) => setComment(e.target.value)} />
             </div>
             {result === 'NEXT' && <div className="ivx-hint">Not a final selection: the step stays at Interview done until round {nextNo} decides. Book round {nextNo} next.</div>}
+            {result === 'Selected' && row.stage === 'CLIENT_SHORTLISTED' && <div className="ivx-hint">Saved by the BDE, this marks them Selected.</div>}
             {result === 'Rejected' && rejectForm && <RejectFields value={rej} onChange={setRej} />}
             {result === 'Rejected' && !rejectForm && kind === 'Internal' && <div className="ivx-hint">Your TL or client manager confirms the reject on the Feedback tab.</div>}
           </>

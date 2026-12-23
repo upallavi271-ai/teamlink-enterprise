@@ -14,6 +14,12 @@ const { hiringTypeOf, isInternalHire } = require('./joining');
 
 const AT_INTERVIEW = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 
+// ONE MORE ROUND, THEN SELECTED (owner 2026-12-23: a candidate held at "Client shortlisted" for an offline demo was later selected with a
+// salary; the BDE saved Selected and nothing moved). From that step too, Selected moves it - only when saved by the client's side (BDE, BDE
+// TL, Super Admin, Developer): the first round's feedback already reads Selected there, so anybody else re-saving it must not move the step.
+const selectsFrom = (user, stage) => AT_INTERVIEW.includes(stage)
+  || (stage === 'CLIENT_SHORTLISTED' && require('./outcomeCorrection').mayCorrect(user)); // eslint-disable-line global-require
+
 // FEEDBACK SAYS REJECTED -> THE STEP IS REJECTED (founder 2026-12-07: "already rejected ani pettaru kadha, malli decide enti?"): the same
 // reject as Decide -> Rejected (routes/applications.js applyStageMove: the rejection record, the history row, the audit line), whoever saved
 // the feedback. Whose decision: the client's on a client job (the BDE writes what the client said), TeamLink's on an internal one; the
@@ -57,7 +63,7 @@ async function selectFromFeedback(user, applicationId, { kind = 'Internal', reco
     if (normalizeRecommendation(recommendation) === 'Rejected') return rejectFromFeedback(user, applicationId, { kind, reject });
     if (normalizeRecommendation(recommendation) !== 'Selected') return null;
     const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
-    if (!app || !AT_INTERVIEW.includes(app.stage)) return null;
+    if (!app || !selectsFrom(user, app.stage)) return null;
     // ANY feedback that says Selected moves the step (founder 2026-12-03: "akkada selected ani pedithey, automatic ga athani step move avvali,
     // annitlo update avvali") - whoever entered it; the history row and the audit line say who
     void isInternalHire;
