@@ -147,9 +147,12 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
 
   // their question: answered first, from this job only
   const q = /\?\s*$|^\s*(what|which|where|when|how|is|are|can|do|does)\b|\b(salary|ctc|package|location|company|jd|job description|role|responsibilit\w*|qualification|timings?|details|positions?|post|link|form|apply|interview mode|entha|ekkada|enti)\b/i;
-  if (q.test(t) && !(s.step === 'salary' && /\d/.test(t)) && !(s.step === 'location' && !/\?/.test(t))) {
+  const opens = /^\s*(what|which|where|when|why|how|is|are|can|could|do|does|will|may|tell|send|share|pls|plz|please|entha|enti|ekkada|eppudu)\b/i.test(t);
+  const answering = !!pending() && !opens && /^\s*(yes|yeah|yep|no|ya|avunu|i\b|i'?m|iam|my|working|currently)/i.test(t);
+  const bare = t.split(/\s+/).length <= 3 && !/\d/.test(t);
+  if (q.test(t) && (opens || /\?\s*$/.test(t) || bare) && !answering) {
     let a = null;
-    if (/salary|ctc|package|\bpay\b|entha/i.test(t)) a = c.salary ? `The salary is ${c.salary}.` : 'The salary details are not specified in the information available to me; our recruitment team can clarify them.';
+    if (/salary|ctc|package|\bpay\b|entha/i.test(t)) a = c.salary ? (/^as\b/i.test(c.salary) ? `The salary is ${c.salary.toLowerCase()}.` : `The salary is ${c.salary}.`) : 'The salary details are not specified in the information available to me; our recruitment team can clarify them.';
     else if (/company|client/i.test(t)) a = 'The job details I have do not include a company name; our recruitment team can clarify it.';
     else if (/location|where|ekkada/i.test(t)) a = c.location ? `The work location is ${c.location}.` : 'The work location is not specified; our team will confirm it.';
     else if (/link|form|apply/i.test(t) && c.link) a = `Please apply here: ${c.link}`;
@@ -178,6 +181,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   if (s.step === 'done') { if (ACK.test(t)) return done(''); tell('FU - wrote after screening'); return done('Thank you, I have noted this for our recruitment team.'); }
   if (/^\s*\[(document|file|pdf)[^\]]*\]|\.(pdf|docx?)\b/i.test(t)) { s.answers.resume = 'received'; return next(); }
   if (!/[\p{L}\p{N}]/u.test(t) || ACK.test(t)) return done(pending());
+  if (s.step === 'resume' && /\b(later|tomorrow|tonight|evening|not now|after)\b|tarvata|repu/i.test(t)) { s.answers.resume = `will send later: ${t.slice(0, 80)}`; s.step = 'done'; tell('INT - Interested, resume pending'); return done('Sure, please share your resume here whenever it is ready.'); }
   s.answers[s.step] = t.slice(0, 160);
   return next();
 }

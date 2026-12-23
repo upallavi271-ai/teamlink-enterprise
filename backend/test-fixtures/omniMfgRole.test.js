@@ -23,7 +23,7 @@ const rows = [
   assert(/company name/.test(await say('Which company?')));
   assert(/schematic/.test(await say('6 years')));
   for (const m of ['yes, PCB layout', 'Engineer at ABC', 'Hyderabad', '18 LPA', '30 days']) await say(m);
-  assert(/noted your details/.test(await say('I will send tonight')));
+  assert(/whenever it is ready/.test(await say('I will send tonight')));
   st = {};
   assert(/which one/i.test(await say('yes', rows.slice(0, 2))));
   console.log('omniMfgRole: all passed');
@@ -49,5 +49,10 @@ const rows = [
   assert(chem.location === 'Hyderabad' && chem.mode === 'Offline' && /Chemical Plant/.test(chem.title));
   st = { campaignId: 'gs:old', step: 'done', id: 'z', answers: { experience: '4' } };
   assert(/years of experience/.test(await say('YES')));
+  st = { campaignId: 'gs:1', step: 'location', id: 'z', answers: { experience: '5', skills: 'yes', current: 'a' } };
+  assert(/expected salary/.test(await say('yes working in hyderabad and relocation is okay to mee?')));
+  assert(/notice/.test(await say('4.5 lpa')));
+  assert(/resume/.test(await say('1 month')));
+  assert(/whenever it is ready/.test(await say('no right now i will send later')));
   console.log('omniMfgRole campaigns: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });
