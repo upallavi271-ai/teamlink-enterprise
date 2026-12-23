@@ -28,6 +28,19 @@ const clean = (v, n = 200) => String(v == null ? '' : v).replace(/\s+/g, ' ').tr
 
 let chain = null;
 
+// a marks memo, an ID proof or a random PDF is not a resume: it needs at least two of the headings a resume has
+export function looksLikeResume(text) {
+  const t = String(text || '').toLowerCase();
+  if (t.length < 300) return false;
+  return [/resume|curriculum vitae|bio-?data|\bcv\b/, /experience|employment|internship|fresher/, /education|qualification|academic/, /skills?\b/, /objective|summary|profile|declaration/]
+    .filter((re) => re.test(t)).length >= 2;
+}
+
+export async function fromWhatsApp(root, file, opts) {
+  const P = await load(root);
+  return makeImport(P)({ userId: '', role: 'admin', profileId: null }, [file], { ...opts, invite: false, onlyResumes: true });
+}
+
 async function load(root) {
   const at = (p) => import(pathToFileURL(join(root, 'api', 'src', p)).href);
   const req = createRequire(join(root, 'api', 'package.json'));
@@ -100,7 +113,9 @@ export function makeImport(P) {
     });
   }
 
-  return async function run(session, files) {
+  // opts (a resume sent on WhatsApp, founder 2026-12-23): phone / name = the sender's, used when the file has none; invite:false = the caller sends the
+  // login; keepExisting = a candidate who already has a resume keeps it; onlyResumes = a file that does not read like a resume is refused.
+  return async function run(session, files, opts = {}) {
     if (!files.length) throw badRequest('Choose the resume files to add.');
     const matched = []; const created = []; const unmatched = []; const refused = [];
 
@@ -117,9 +132,20 @@ export function makeImport(P) {
     for (const r of read) {
       const name = r.file.originalname || 'resume';
       if (r.error) { refused.push({ file: name, reason: r.error }); continue; }
+      if (opts.onlyResumes && !looksLikeResume(r.doc && r.doc.text)) { refused.push({ file: name, reason: 'not a resume' }); continue; }
       const f = r.parsed.fields || {};
-      const hit = await P.match.matchResumeToCandidate(session, f); // eslint-disable-line no-await-in-loop
+      if (opts.phone && !f.phone) f.phone = opts.phone;
+      let hit = await P.match.matchResumeToCandidate(session, f); // eslint-disable-line no-await-in-loop
       try {
+        if (!hit && opts.phone) {
+          const own = (await withUser(session, async (c) => c.query( // eslint-disable-line no-await-in-loop
+            "select id, name from candidates where right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = $1 order by created_at desc limit 1", [opts.phone]))).rows[0];
+          if (own) hit = { candidateId: own.id, name: own.name, by: 'WhatsApp number' };
+        }
+        if (hit && opts.keepExisting && (await withUser(session, async (c) => c.query('select 1 from candidates where id=$1 and resume_file is not null', [hit.candidateId]))).rowCount) { // eslint-disable-line no-await-in-loop
+          matched.push({ file: name, candidateId: hit.candidateId, candidateName: hit.name, matchedBy: hit.by, kept: true });
+          continue;
+        }
         if (hit) {
           const stored = await attach(session, hit.candidateId, r.file, r.doc, r.parsed); // eslint-disable-line no-await-in-loop
           rescreenLater(hit.candidateId);
@@ -129,7 +155,7 @@ export function makeImport(P) {
         const email = clean(f.email, 200).toLowerCase();
         const phone = clean(f.phone || f.altPhone, 32);
         // no name read ("GADAM.ROHITH KUMAR" was refused for its dot): take it from the top of the resume, else the file name / email (resume-name.mjs)
-        const person = clean(f.name, 120) || (email || phone ? nameFallback(r.doc && r.doc.text, email, name) : '');
+        const person = clean(f.name, 120) || (email || phone ? nameFallback(r.doc && r.doc.text, email, name) || clean(opts.name, 120) : '');
         if (!person || (!email && !phone)) {
           unmatched.push({
             file: name,
@@ -144,7 +170,7 @@ export function makeImport(P) {
         await withUser(session, async (c) => c.query( // eslint-disable-line no-await-in-loop
           `insert into candidates (id, name, email, phone, owner_recruiter_id, source, source_details)
            values ($1,$2,$3,$4,$5, candidate_source_canonical($6), $7)`,
-          [id, person, email || null, phone || null, session.role === 'recruiter' ? session.profileId : null, 'Resume Import', 'Import Resumes']));
+          [id, person, email || null, phone || null, session.role === 'recruiter' ? session.profileId : null, opts.phone ? 'WhatsApp' : 'Resume Import', opts.phone ? 'WhatsApp resume' : 'Import Resumes']));
         const stored = await attach(session, id, r.file, r.doc, r.parsed); // eslint-disable-line no-await-in-loop
         toInvite.push({ id, name: person, email: email || null, phone: phone || null });
         created.push({ file: name, candidateId: id, candidateName: person, email: email || null, phone: phone || null, fileName: stored.displayName, loginTo: email ? 'email' : 'phone' });
@@ -154,7 +180,7 @@ export function makeImport(P) {
     }
 
     // 3. the logins, with the TeamLink link, after the answer: a slow message provider must not hold the screen
-    if (toInvite.length) {
+    if (toInvite.length && opts.invite !== false) {
       P.invite.inviteCandidates(toInvite, { invitedBy: session.userId || 'import', addedBy: null })
         .then((s) => console.log(`[tl-resumes] logins: ${s.invited} sent, ${s.skipped} not sent`))
         .catch((err) => console.error('[tl-resumes] logins failed:', err.message));

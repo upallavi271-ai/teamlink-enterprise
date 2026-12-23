@@ -1686,6 +1686,24 @@ export function teamlinkFrontRouter({ root, express }) {
   }));
 
   /*
+   * A RESUME SENT ON WHATSAPP (founder 2026-12-23: register them, read the resume into their profile, attach it). The portal's own Import Resumes does
+   * the reading; no login is sent here (TeamLink calls /candidates/invite). A candidate who already has a resume keeps it unless replace is true.
+   *   POST /api/integrations/teamlink/candidates/resume  { phone, name, filename, base64, replace }  -> { result: created | attached | kept | refused | unmatched, candidateId }
+   */
+  r.post('/api/integrations/teamlink/candidates/resume', express.json({ limit: '15mb' }), wrap(async (req, res) => {
+    const b = req.body || {};
+    const buffer = Buffer.from(String(b.base64 || ''), 'base64');
+    if (!buffer.length) return res.status(400).json({ error: 'No file.' });
+    const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+    const M = await import(pathToFileURL(join(import.meta.dirname, 'resume-import.mjs')).href);
+    const out = await M.fromWhatsApp(ROOT, { buffer, originalname: String(b.filename || 'resume.pdf').slice(0, 160) }, { phone: phone.length === 10 ? phone : '', name: String(b.name || '').slice(0, 120), keepExisting: b.replace !== true });
+    const d = out.detail;
+    const hit = d.created[0] || d.matched[0];
+    const result = d.created[0] ? 'created' : d.matched[0] ? (d.matched[0].kept ? 'kept' : 'attached') : d.unmatched[0] ? 'unmatched' : 'refused';
+    return res.json({ result, candidateId: hit ? hit.candidateId : null, reason: (d.refused[0] || d.unmatched[0] || {}).reason || null });
+  }));
+
+  /*
    * APPLY A CANDIDATE TO A TEAMLINK JOB (founder 2026-12-23: interested on WhatsApp = applied, and the job's recruiter gets an e-mail).
    *   POST /api/integrations/teamlink/candidates/apply  { candidateId, requirementId } -> { result: applied | already | no-job | no-candidate, mailed }
    */

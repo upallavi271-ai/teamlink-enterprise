@@ -7,6 +7,18 @@ const prisma = require('../db');
 
 const KEY = 'omni.wa.portalRegister';
 const DONE = 'omni.portal.reg.';
+const DOC = 'omni.portal.doc.';
+
+/** A document that arrived in any chat: remembered, so the resume goes to the portal with the registration. Never throws. */
+async function onDocument(conv, media) {
+  try {
+    const { isResume } = require('../omniwa/educationResume'); // eslint-disable-line global-require
+    const ten = last10(conv && conv.e164);
+    if (ten.length !== 10 || !isResume(media)) return;
+    const value = JSON.stringify({ id: media.id, mime: media.mime || '', filename: media.filename || 'resume.pdf', numberId: conv.numberId || null, at: Date.now() });
+    await prisma.appSetting.upsert({ where: { key: DOC + ten }, create: { key: DOC + ten, value }, update: { value } });
+  } catch (err) { console.error('[portal-interest] document:', err && err.message); } // eslint-disable-line no-console
+}
 const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
@@ -37,7 +49,7 @@ function jobFor(conv, requirement) {
 }
 
 let running = false;
-async function run({ now = Date.now(), fetchPortal = null, limit = 20 } = {}) {
+async function run({ now = Date.now(), fetchPortal = null, download = null, limit = 20 } = {}) {
   const set = parse((await prisma.appSetting.findUnique({ where: { key: KEY } }) || {}).value, {});
   if (!set.on || !Number(set.since) || running) return { on: !!set.on, done: 0 };
   running = true;
@@ -66,21 +78,32 @@ async function run({ now = Date.now(), fetchPortal = null, limit = 20 } = {}) {
       const requirement = p.requirementId ? await prisma.requirement.findUnique({ where: { id: p.requirementId }, select: { id: true, title: true, department: true } }) : null;
       const job = jobFor(p, requirement);
       // already registered: only a job they have not been applied to yet is new
-      if (before && (!job || (before.jobs || []).includes(job))) continue;
+      const doc = parse((await prisma.appSetting.findUnique({ where: { key: DOC + ten } }) || {}).value, null);
+      const newDoc = !!doc && doc.at >= Number(set.since) && (!before || before.docId !== doc.id);
+      if (before && !newDoc && (!job || (before.jobs || []).includes(job))) continue;
       const staff = await prisma.$queryRawUnsafe('SELECT 1 FROM "Employee" WHERE substr(replace(replace(coalesce("phone", \'\'), \' \', \'\'), \'-\', \'\'), -10) = ? LIMIT 1', ten);
       if (staff.length) continue;
       const cand = (await prisma.candidate.findMany({ where: { phone: { contains: ten } }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, name: true, email: true, phone: true, doNotContact: true } }))
         .find((c) => last10(c.phone) === ten) || null;
       if (cand && cand.doNotContact) continue;
       const name = String((cand && cand.name) || p.name || '').trim();
-      if (name.replace(/[^\p{L}]/gu, '').length < 2) continue;
+      if (name.replace(/[^\p{L}]/gu, '').length < 2 && !newDoc) continue;
       try {
         let candidateId = before && before.candidateId;
         let result = before && before.result;
-        if (!candidateId) {
+        if (newDoc) { // the portal reads the resume into the profile and attaches it (never replacing one already there)
+          const get = download || ((id, o) => require('./waChats').downloadMetaMedia(id, o)); // eslint-disable-line global-require
+          const got = await get(doc.id, { numberId: doc.numberId, maxBytes: 10 * 1024 * 1024, mime: doc.mime });
+          if (got && got.ok) {
+            const up = await portal('/integrations/teamlink/candidates/resume', { method: 'POST', timeoutMs: 120000, body: { phone: ten, name, filename: doc.filename, base64: Buffer.from(got.bytes).toString('base64') } });
+            if (up && up.candidateId && !candidateId) result = null;
+            if (up && up.candidateId) candidateId = up.candidateId;
+          }
+        }
+        if (!candidateId || !result) {
           const inv = await portal('/integrations/teamlink/candidates/invite', { method: 'POST', timeoutMs: 120000, body: { people: [{ ref: ten, name, phone: ten, email: (cand && cand.email) || undefined }], dryRun: false } });
           const r = (inv && inv.results && inv.results[0]) || {};
-          candidateId = r.candidateId || null;
+          candidateId = r.candidateId || candidateId || null;
           result = r.result || 'unknown';
         }
         let applied = null;
@@ -90,7 +113,7 @@ async function run({ now = Date.now(), fetchPortal = null, limit = 20 } = {}) {
         const jobs = [...((before && before.jobs) || []), ...(applied && ['applied', 'already'].includes(applied.result) ? [job] : [])];
         // a login that could not be sent is tried again on the next pass
         if (candidateId) {
-          const value = JSON.stringify({ at: now, candidateId, result, jobs });
+          const value = JSON.stringify({ at: now, candidateId, result, jobs, docId: (doc && doc.id) || undefined });
           await prisma.appSetting.upsert({ where: { key: DONE + ten }, create: { key: DONE + ten, value }, update: { value } });
           out.done += 1;
         } else out.failed += 1;
@@ -105,4 +128,4 @@ async function run({ now = Date.now(), fetchPortal = null, limit = 20 } = {}) {
 }
 const runQuietly = () => run().catch((e) => { console.error('[portal-interest]', e && e.message); return null; }); // eslint-disable-line no-console
 
-module.exports = { KEY, interest, jobFor, run, runQuietly };
+module.exports = { KEY, interest, jobFor, onDocument, run, runQuietly };

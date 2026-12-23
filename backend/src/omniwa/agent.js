@@ -159,6 +159,7 @@ async function onInbound(info, result) {
     if (info.media && info.media.type === 'document') require('./educationResume').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media).catch(() => null); // eslint-disable-line global-require
     // ...and on a Manufacturing number (omniwa/manufacturingChat.js; it does nothing on other numbers)
     if (info.media && info.media.type === 'document') require('./manufacturingChat').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media); // eslint-disable-line global-require -- not waited for
+    if (info.media && info.media.type === 'document') require('../utils/portalInterest').onDocument({ ...conv, numberId: info.numberId || conv.numberId }, info.media); // eslint-disable-line global-require
     await require('./followup').onInbound(conv); // eslint-disable-line global-require -- the customer wrote: follow-ups waiting for them are dropped, the count starts again
     Live.changed();
     return { conv: conv.id };
