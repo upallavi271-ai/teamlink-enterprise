@@ -25,7 +25,7 @@ const when = (a) => a.addedOnText || (a.addedOn ? String(a.addedOn).slice(0, 10)
 export function goToApplication(link) {
   if (!link) return;
   try {
-    window.history.pushState({}, '', link);
+    window.history.pushState({ key: `open-${Date.now()}` }, '', link); // its own key: a second press counts too
     window.dispatchEvent(new PopStateEvent('popstate'));
   } catch {
     window.location.assign(link);

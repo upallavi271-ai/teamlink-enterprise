@@ -1,5 +1,5 @@
 import OutreachTools from '../components/candidate/OutreachTools.jsx'; // market wave 2026-11-21: AI drafts, sequences, call notes, email tools, tests
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CallHistory from '../components/browsercall/CallHistory.jsx'; // real browser calls on this candidate
 import Story from '../components/ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import CandidateHistory from '../components/ats/CandidateHistory.jsx'; // History tab: the complete history of the person (applications, totals, one timeline)
@@ -237,6 +237,20 @@ export default function CandidateDetail() {
     const t = setTimeout(() => { const el = document.querySelector('.pfl-tabs-top'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
     return () => clearTimeout(t);
   }, [wantedTab, id, location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Open this application" (founder 2026-12-23: a recruiter pressed it and nothing happened). The page only holds the applications this
+  // login may see: a link to another recruiter's says so; either way the top of the page is brought into view, so the press shows.
+  const [linkNote, setLinkNote] = useState('');
+  const topRef = useRef(null);
+  useEffect(() => {
+    setLinkNote('');
+    if (!wantedApp || !candidate || candidate.id !== id) return undefined;
+    if (!(candidate.applications || []).some((a) => a.id === wantedApp)) {
+      setLinkNote('That application is with another recruiter (or was removed), so it does not open from your login. Ask your Team Lead.');
+    }
+    if (wantedTab) return undefined; // a link to a tab brings the tabs into view itself
+    const t = setTimeout(() => { if (topRef.current) topRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+    return () => clearTimeout(t);
+  }, [wantedApp, id, location.key, candidate && candidate.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (tab !== 'history') return;
     api.get(`/candidates/${id}/followup-log`)
@@ -428,8 +442,9 @@ export default function CandidateDetail() {
   const currentGroupIndex = groupIndexById(c.stageGroup);
 
   return (
-    <div>
+    <div ref={topRef}>
       <BackLink to="/candidates" label="← Back to candidates" />
+      {linkNote && <div className="notice amber" role="alert" style={{ marginTop: 10 }}>{linkNote}</div>}
       {/* cand7_: initials · name · phone · email · location · current step +
           the big Call / WhatsApp / Mail / SMS buttons; the portal invite beside them. */}
       <div style={{ marginTop: 10 }}>
