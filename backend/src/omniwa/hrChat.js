@@ -164,6 +164,28 @@ const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, 
 const asksSalary = (t) => /\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am|stipend|in.?hand|take.?home|break.?up|how much\b.{0,25}\b(expect|get|paid|offer)/i.test(t) && !/deduct|\bpf\b|\besi|credit|\bwhen\b|\bdate\b/i.test(t);
 const SALARY_FAQ = ['Is the salary negotiable?', 'What is the salary package?', 'What is the monthly in-hand salary?'];
 const THANKS_ONCE = 'Thank you for your response.';
+// SEVERAL QUESTIONS IN ONE MESSAGE (founder 2026-12-23: each one is answered), in his words: targets, hours and weekly off, no fee
+const TARGETS = 'Yes, there will be targets; they will be discussed during the interview.';
+const HOURS = 'Working hours are 9 AM to 6 PM, Monday to Saturday; Sunday is the weekly off.';
+const NO_FEE = 'There is no registration fee or joining fee.';
+const TOPICS = [
+  [/\b(job\s*role|which (role|post|position)|what (is (the )?)?(role|position))\b/i, () => JD_ROLE],
+  [/\bsalary\b|\bctc\b|\bpackage\b|stipend|in.?hand|paid training|jeet?h?am/i, () => CTC_ANSWER],
+  [/\btargets?\b|performance criteria/i, () => TARGETS],
+  [/\b(work(ing)?|office|duty) ?(hours?|timings?|days?)\b|\bweek(ly)?[ -]?(off|offs|holidays?)\b|\bshifts?\b|\bsaturday\b.{0,15}\b(off|working|holiday)\b/i, () => HOURS],
+  [/\b(registration|joining|consultancy|placement|service|processing)\s*(fees?|charges?|amount)\b|\b(any|is there)\b[^?.\n]{0,20}\b(fees?|charges?|deposit)\b|\b(fees?|charges?) (unda|enti|emaina)\b/i, () => NO_FEE],
+  [/\b(location|address|where is (the )?office)\b/i, () => `Our office: ${ADDRESS}\nMap: ${MAP}`],
+];
+/** -> the answers for everything asked, or null when the usual single answer serves. */
+function manyAnswers(input) {
+  const t = String(input || '');
+  if (/\b(my|i am|i'?m|i have)\b/i.test(t) && !/\?/.test(t)) return null;
+  const hit = TOPICS.map(([re, say], i) => (re.test(t) ? { i, say: say() } : null)).filter(Boolean);
+  // targets, hours and fees are answered even alone; role, salary and place alone keep their own answers
+  if (!hit.some((h) => h.i >= 2 && h.i <= 4) && hit.length < 2) return null;
+  return hit.map((h) => h.say).join('\n\n');
+}
+
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
 async function jdOf(conv, given) {
   if (given !== undefined) return given;
@@ -310,6 +332,8 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, update: 'when', askedDay: false, askedAvailability: false });
     return done(ASK_WHEN);
   }
+  const all = manyAnswers(input);
+  if (all) return done(all);
   // "is it a holiday?": said directly from the HRMS holiday calendar (founder 2026-12-23)
   if (/\b(holiday|selavu)\b|సెలవు/i.test(input)) {
     const h = holidayNamed(input, now, off);
