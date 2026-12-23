@@ -919,7 +919,19 @@ export function teamlinkFrontRouter({ root, express }) {
     const mineOf = (x) => ((joined && joined.people) || []).filter((p) => (p.emails || []).includes(String(x.email || '').toLowerCase())
       || (!(p.emails || []).length && String(p.recruiter || '').trim().toLowerCase() === String(x.name || '').trim().toLowerCase()));
     const theirs = rows.flatMap((x) => mineOf(x));
+    // the recruiter's own imports, as people: how many in their files, and what today's files brought
+    let mine = null;
+    if (me) {
+      mine = await withUser(SYSTEM, async (c) => (await c.query(
+        `with f as (select (created_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date as today,
+                           created_count, merged_count from candidate_imports where recruiter_id = $1)
+         select (select count(*)::int from my_imported_ids($1)) as people,
+                coalesce(sum(created_count) filter (where today), 0)::int as "todayNew",
+                coalesce(sum(merged_count) filter (where today), 0)::int as "todayAlready"
+           from f`, [me])).rows[0]);
+    }
     return res.json({
+      mine,
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
         sent: x.sent, joined: joined ? mineOf(x).length : null,
