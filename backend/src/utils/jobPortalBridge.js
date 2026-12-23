@@ -844,6 +844,8 @@ function startSchedule() {
   setTimeout(() => run('startup'), 30000).unref();
   if (every > 0) timer = setInterval(() => run('hourly'), every);
   if (timer) timer.unref();
+  // interested on WhatsApp is registered within two minutes, not at the next hourly sync (does nothing while switched off)
+  setInterval(() => { require('./portalInterest').runQuietly(); }, 120000).unref(); // eslint-disable-line global-require
   const aiEvery = process.env.JOB_PORTAL_AI_POLL_MS === undefined ? 120000 : Number(process.env.JOB_PORTAL_AI_POLL_MS);
   if (aiEvery > 0) setInterval(() => { pollAiInterviews().catch(() => {}); }, aiEvery).unref();
   const shortEvery = process.env.JOB_PORTAL_SHORTLIST_POLL_MS === undefined ? 60000 : Number(process.env.JOB_PORTAL_SHORTLIST_POLL_MS);

@@ -57,19 +57,19 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
   try {
     const portal = fetchPortal || require('./jobPortalBridge').portalFetch; // eslint-disable-line global-require
     const from = Math.max(Number(set.since), now - 3 * 864e5);
+    const tests = (set.testPhones || []).map(last10).filter(Boolean);
     const rows = await prisma.$queryRawUnsafe(`SELECT m."e164" AS e164, m."body" AS body, m."at" AS at, c."name" AS name, c."campaignId" AS "campaignId", c."campaignName" AS "campaignName",
         c."requirementId" AS "requirementId", c."candidateId" AS "candidateId", c."personType" AS "personType", c."collected" AS collected
       FROM "OmniWaMessage" m LEFT JOIN "OmniWaConv" c ON c."id" = m."convId" WHERE m."direction" = 'IN' AND m."at" >= ? ORDER BY m."at" LIMIT 5000`, from);
     const people = new Map();
     for (const r of rows) {
       const ten = last10(r.e164);
-      if (ten.length !== 10 || ['EMPLOYEE', 'CLIENT'].includes(r.personType)) continue;
+      if (ten.length !== 10) continue;
       const p = people.get(ten) || { texts: [] };
       Object.assign(p, r);
       p.texts.push(r.body);
       people.set(ten, p);
     }
-    const tests = (set.testPhones || []).map(last10).filter(Boolean);
     for (const [ten, p] of people) {
       if (out.done + out.failed >= limit) break;
       if (tests.length && !tests.includes(ten)) continue;
@@ -82,7 +82,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
       const newDoc = !!doc && doc.at >= Number(set.since) && (!before || before.docId !== doc.id);
       if (before && !newDoc && (!job || (before.jobs || []).includes(job))) continue;
       const staff = await prisma.$queryRawUnsafe('SELECT 1 FROM "Employee" WHERE substr(replace(replace(coalesce("phone", \'\'), \' \', \'\'), \'-\', \'\'), -10) = ? LIMIT 1', ten);
-      if (staff.length) continue;
+      if ((staff.length || ['EMPLOYEE', 'CLIENT'].includes(p.personType)) && !tests.includes(ten)) continue; // staff and clients are not candidates; a named test number is
       const cand = (await prisma.candidate.findMany({ where: { phone: { contains: ten } }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, name: true, email: true, phone: true, doNotContact: true } }))
         .find((c) => last10(c.phone) === ten) || null;
       if (cand && cand.doNotContact) continue;
