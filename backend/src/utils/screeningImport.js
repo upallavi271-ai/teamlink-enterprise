@@ -97,6 +97,12 @@ function samePerson(sheet, onFile) {
   if (spans(a.join(''), b) || spans(b.join(''), a)) return true;
   return a.every((w) => b.includes(w));
 }
+// Initials alone never make two names one (2026-12-23: "C.Neelakanta" went to "chandana", "Kolla Kowshik" to "K K Ezhilarasan"):
+// at least one whole word, not a title, must be in both.
+function sharesWord(x, y) {
+  const other = wordsOf(y);
+  return wordsOf(x).some((w) => w.length > 1 && !TITLES.has(w) && other.includes(w));
+}
 function mayBeSamePerson(sheet, onFile) {
   const y = nameKeys(onFile).join('');
   return nameKeys(sheet).some((w) => w.length >= 4 && !COMMON.has(w) && y.includes(w));
@@ -154,7 +160,8 @@ async function personOnFile(clientIds, name, date, result = null) {
   // another day: the whole name must be there (spelling by sound), and only one person may fit
   if (!wordsOf(name).length) return null;
   const all = await prisma.application.findMany({ where: at, select: APP_PICK, orderBy: { updatedAt: 'desc' } });
-  let hits = all.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name) || samePerson(name, a.candidate.name));
+  let hits = all.filter((a) => samePerson(name, a.candidate.name)
+    || (sharesWord(name, a.candidate.name) && (wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name))));
   if (hits.some((a) => !madeBySheet(a))) hits = hits.filter((a) => !madeBySheet(a));
   if (new Set(hits.map((a) => a.candidateId)).size > 1) return { ask: `"${name}" fits more than one person at this college (${namesOf(hits).join(', ')})`, near: onePerEach(hits) };
   if (!hits.length) {
