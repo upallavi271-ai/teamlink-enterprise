@@ -23,7 +23,11 @@ const saysToday = (t) => /\btoday\b|\bee ?roju\b|\beroju\b|\bivala\b/i.test(t);
 const saysTomorrow = (t) => /\btomorrow\b|\btmrw?\b|\brepu\b/i.test(t);
 const saysYesterday = (t) => /\byesterday\b|\bninna\b/i.test(t);
 const comeReply = (t) => (saysTomorrow(t) ? TOMORROW : saysToday(t) ? TODAY : VISIT);
-const cannotCome = (t) => /can'?t|can’t|cannot|can not|won'?t|won’t|unable|not (be )?able|not (coming|attending)|raale|ralenu/i.test(t);
+const cannotCome = (t) => /can'?t|can’t|cannot|can not|won'?t|won’t|unable|not (be )?able|not (coming|attending)|not (be )?possible|isn'?t possible|possible (ledu|kadu|kaadu)|kudara[dv]\w*|raale|ralenu|రాలేను|కుదరదు/i.test(t);
+// "tomorrow is not possible" (founder 2026-12-23): okay, come on a later day, up to the JD's last date
+const putsOff = (t) => cannotCome(t) && /\b(tomorrow|tmrw?|today|repu|this week|come|attend|interview|ra+lenu|ra+le\w*)\b|రేపు|రాలేను/i.test(t) && !/salary|\bctc\b|location|distance|\bfar\b|virtual|online/i.test(t);
+const OTHER_DAY = /\b(mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bnext week\b|\bday after\b|ellundi|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b/i;
+const laterDay = (last) => `Okay, no problem. You can come on any day, Monday to Saturday, between 9 AM and 3 PM${last ? `, till ${dayText(last)}` : ''}. Please bring your updated resume.`;
 
 // the interview update flow of the second document: when was it? today -> 2 days; yesterday -> any call or message? no -> not selected
 const ASK_WHEN = 'When was your interview done?';
@@ -264,6 +268,15 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     if (r) return r;
     await save({ ...state, update: 'when', askedDay: false, askedAvailability: false });
     return done(ASK_WHEN);
+  }
+  if (putsOff(input)) {
+    const last = lastDateOf(await jdOf(conv, jdGiven));
+    // a day they name with it is theirs to come on
+    const named = OTHER_DAY.test(input);
+    await save({ ...state, declined: false, askedDay: !named, askedAvailability: false, update: null, availability: String(input).slice(0, 200) });
+    ctx.handoff = `Cannot come on that day: "${String(input).slice(0, 100)}"`;
+    if (last && interviewDay(now, 1).getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
+    return done(named ? VISIT : laterDay(last));
   }
   // "can I attend tomorrow" is a question even without "?": the document answers it
   const asking = /\?\s*$/.test(input) || /^\s*(can|could|may|shall|is|are|do|does|what|when|where|how)\b/i.test(input);
