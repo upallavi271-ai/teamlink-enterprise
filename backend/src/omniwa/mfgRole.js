@@ -5,6 +5,7 @@
  * question first, "not specified" is said when the record holds nothing, no company name. A campaign that cannot be told apart is asked once which job, never guessed.
  */
 const O = require('./otherJobs');
+const RQ = require('./roleQuestions');
 
 const log = (m) => console.log(`[omni-wa] mfg role: ${m}`); // eslint-disable-line no-console
 // figures of the founder's requirement catalogue (appendix A) for what the ATS record leaves empty; an unclear one is left to the team
@@ -74,7 +75,7 @@ async function jobsFor(conv, deps = {}) {
     if (conv.campaignId) sent = await (deps.sent || ((c) => require('./tools').sentBodies(c)))(conv); // eslint-disable-line global-require
     // the newest message only: an older campaign's job is never taken for this one (an Assistant Professor campaign was asked hardware questions, 2026-12-23)
     const text = sent[0] || '';
-    const ad = fromMessage(text);
+    const ad = { ...fromMessage(text), text };
     if (SALES_CHAT.test(`${conv.campaignName || ''} ${ad.title || ''}`) || SALES_CHAT.test(text)) return [];
     const found = match(rows, { requirementId: conv.requirementId, words: `${conv.campaignName || ''} ${text}`.replace(/_/g, ' ') });
     if (kept && found.some((r) => r.id === kept.id)) return [{ ...kept, ad }];
@@ -100,7 +101,7 @@ function card(r) {
   const jd = String(r.jobDescription || r.description || '');
   const years = (jd.match(/\b\d{1,2}\s*(?:to|-|–)\s*\d{1,2}\s*(?:years|yrs)\b/i) || [])[0] || null;
   const main = duty(jd);
-  const base = { ...f, duty: main, asksSlot: !!ad.asksSlot, experience: 'experience' in extra ? extra.experience : f.experience || years, salary: f.salary || extra.salary || null, role: main || lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
+  const base = { ...f, brief: [`Job: ${r.title}`, ad.qualification && `Qualification: ${ad.qualification}`, jd, ad.text], duty: main, asksSlot: !!ad.asksSlot, experience: 'experience' in extra ? extra.experience : f.experience || years, salary: f.salary || extra.salary || null, role: main || lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
   const said = Object.fromEntries(['title', 'positions', 'location', 'qualification', 'experience', 'salary', 'mode', 'jobType', 'link'].filter((k) => ad[k] && !(k === 'positions' && ad.positions.toLowerCase() === String(ad.title || '').toLowerCase())).map((k) => [k, ad[k]]));
   return { ...base, ...said, faculty: /professor|resident|faculty|consultant|medicine|anatomy|surg|gyn|chemistry/i.test(`${r.title} ${ad.positions || ''}`) };
 }
@@ -116,7 +117,9 @@ const STEPS = [
   ['experience', () => 'How many years of experience do you have in this kind of work?'],
   // the qualification and the main work are the campaign's and its JD's own (founder 2026-12-23: the chat follows the JD)
   ['qualification', (c) => (c.qualification && !c.faculty ? `This role asks for ${c.qualification}. What is your highest qualification and specialisation?` : null)],
-  ['skills', (c) => (c.duty && !c.faculty ? `This role involves: ${c.duty}. Have you handled this kind of work?` : skillQ(c.title, c.faculty))],
+  // the questions a recruiter asks for this very job (omniwa/roleQuestions.js); the template question when there are none
+  ...[0, 1, 2].map((i) => [`q${i + 1}`, (c) => (c.qs && c.qs[i]) || null]),
+  ['skills', (c) => (c.qs && !c.faculty ? null : c.duty && !c.faculty ? `This role involves: ${c.duty}. Have you handled this kind of work?` : skillQ(c.title, c.faculty))],
   ['current', () => 'May I know your current designation and company?'],
   ['location', (c) => (/multiple/i.test(c.location || '') ? 'What is your current location and preferred work location?' : `What is your current location, and are you fine working in ${c.location || 'the job location'}?`)],
   ['salary', () => 'What is your expected salary?'],
@@ -128,14 +131,14 @@ const NOT_INT = /not interested|no interest|interest (ledu|ledhu)|^\s*(no+|nope|
 const ACK = /^\s*(ok+|okay|k|hmm+|hm+|fine|👍\S*|thanks?( you)?)\s*[.!]*\s*$/i;
 
 /** -> the agent's reply shape. jobs = jobsFor(conv). */
-async function reply(conv, input, { jobs, state = {}, save = async () => {}, allJobs = null } = {}) {
+async function reply(conv, input, { jobs, state = {}, save = async () => {}, allJobs = null, questions = RQ.get } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const t = String(input || '').trim();
   // another campaign, another talk: nothing of the last one (its questions, its "done") carries over
   const prev = state.campaignId !== undefined && state.campaignId !== (conv.campaignId || null) ? {} : state;
   const s = { id: null, step: null, answers: {}, ...prev, answers: { ...(prev.answers || {}) } };
   s.campaignId = conv.campaignId || null;
-  const tell = (tag) => { ctx.handoff = [tag, s.title, ...Object.entries(s.answers).map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
+  const tell = (tag) => { ctx.handoff = [tag, s.title, ...Object.entries(s.answers).map(([k, v]) => `${(/^q\d$/.test(k) && s.qs && s.qs[k[1] - 1]) || k}: ${String(v).slice(0, 60)}`), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
   const done = async (text) => { await save(s); return text ? { ctx, calls: [], reply: text, written: true, trusted: [] } : { ctx, calls: [], reply: '', silent: true, written: true, trusted: [] }; };
 
   if (jobs.length > 1) {
@@ -150,6 +153,10 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
   if (s.id && (s.id !== c.id || (s.title && s.title !== c.title))) Object.assign(s, { id: null, step: null, answers: {}, other: null });
   const fresh = !s.id;
   s.id = c.id; s.title = c.title;
+  // chosen once per talk, and never after the template question was already answered
+  if (fresh) delete s.qs;
+  if (!s.qs && !s.answers.skills) s.qs = questions(c.id, c.brief) || undefined;
+  c.qs = s.qs;
 
   if (/\bstop\b|do not (message|contact)|don'?t (message|contact)|unsubscribe/i.test(t)) { s.step = 'closed'; tell('DNC - asked for no more messages'); return done('Sure, we will not send you further messages.'); }
   if (s.step === 'closed') return done('');
