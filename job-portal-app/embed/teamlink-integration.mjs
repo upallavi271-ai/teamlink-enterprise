@@ -231,7 +231,12 @@ export function installLoginText(providers) {
               api: teamlinkApi(), secret: pushSecret(),
               makeLink: (login) => L.makeSetupLink(login, { withUser: db.withUser, newSessionToken: auth.newSessionToken, origin: cfgMod.config.publicOrigin }),
             });
-            if (done.handled) return withRcsLogin(loginMessage(ch, args), done.result, rcsOpts());
+            if (done.handled) {
+              /* this SMS did not pass through the portal's provider, so it is written in the ledger here (0175) */
+              await ledger().then((led) => led.recordExternal({ channel: 'sms', type: 'login', to: args.to, vars: args.vars, provider: done.result.provider,
+                ref: done.result.ref, ackId: done.result.ackId || null, ok: done.result.status === 'sent', reportable: true })).catch(() => {});
+              return withRcsLogin(loginMessage(ch, args), done.result, rcsOpts());
+            }
           }
         } catch (err) { log('login sms: skipped:', String((err && err.message) || err).slice(0, 120)); }
         const a = loginMessage(ch, args);
@@ -611,15 +616,32 @@ export async function relaySmsToTeamlink({ to, text, purpose }) {
       body: JSON.stringify({ to, text, purpose: purpose || null }), signal: AbortSignal.timeout(20000),
     });
     const out = await res2.json().catch(() => ({}));
-    if (out && out.ok) return { status: 'sent', provider: 'teamlink-sms', ref: out.providerRef || null };
+    if (out && out.ok) return { status: 'sent', provider: 'teamlink-sms', ref: out.providerRef || null, ...(out.ackId ? { ackId: out.ackId } : {}) };
     if (out && out.notConfigured) return { status: 'not_configured', provider: 'teamlink-sms', error: String(out.error || 'TeamLink SMS is not ready').slice(0, 300) };
-    return { status: 'failed', provider: 'teamlink-sms', error: String((out && out.error) || `HTTP ${res2.status}`).slice(0, 300) };
+    return { status: 'failed', provider: 'teamlink-sms', error: String((out && out.error) || `HTTP ${res2.status}`).slice(0, 300), ...(out && out.unknown ? { unknown: true } : {}) };
   } catch (e) { return { status: 'failed', provider: 'teamlink-sms', error: String((e && e.message) || e).slice(0, 300) }; }
+}
+/* what TeamLink knows about the SMS it sent for the portal (0175): backend GET /api/public/job-portal/sms-status */
+export async function fetchTeamlinkSmsStatus(refs, { api = teamlinkApi(), secret = pushSecret(), fetchFn = fetch } = {}) {
+  const res = await fetchFn(`${api}/api/public/job-portal/sms-status?refs=${encodeURIComponent(refs.slice(0, 100).join(','))}`,
+    { headers: { 'x-job-portal-secret': secret }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`TeamLink answered ${res.status}`);
+  return (await res.json()).statuses || {};
+}
+/* the portal's delivery ledger (api/src/notify/ledger.js); a portal without it simply records nothing here */
+const ledger = () => import(pathToFileURL(join(ROOT, 'api', 'src', 'notify', 'ledger.js')).href);
+function startSmsStatusPoll() {
+  if (/^(1|true)$/i.test(String(process.env.DISABLE_BACKGROUND_WORK || ''))) return;
+  const timer = setInterval(() => {
+    ledger().then((L) => L.pollSmsStatus(fetchTeamlinkSmsStatus)).catch((err) => log('sms delivery status:', String((err && err.message) || err).slice(0, 120)));
+  }, 5 * 60 * 1000);
+  if (timer.unref) timer.unref();
 }
 let integrationsRegistered = false;
 function registerTeamlinkIntegrations() {
   if (integrationsRegistered) return;
   integrationsRegistered = true;
+  startSmsStatusPoll();
   hostApi().then((H) => {
     H.useHostIntegrations({ load: () => pullTeamlinkIntegrations(), sendSms: relaySmsToTeamlink });
     log('integrations: the portal uses TeamLink Administration > Integrations for the channels it has not connected itself');
@@ -1084,7 +1106,8 @@ export function teamlinkFrontRouter({ root, express }) {
     let how = null; let why = '';
     try {
       const { emailProvider } = await import(pathToFileURL(join(ROOT, 'api', 'src', 'notify', 'providers.js')).href);
-      const sent = await emailProvider.send({ to: issued.email, subject, text, html });
+      /* 'never' queued: when the portal cannot send it, TeamLink's account does, below */
+      const sent = await emailProvider.send({ to: issued.email, subject, text, html, purpose: 'password_reset', defer: 'never' });
       if (sent && (sent.status === 'sent' || sent.status === 'delivered')) how = 'the portal mail account';
       else why = `portal mail: ${(sent && (sent.error || sent.status)) || 'no answer'}`;
     } catch (e) { why = `portal mail: ${e.message}`; }
@@ -1095,6 +1118,8 @@ export function teamlinkFrontRouter({ root, express }) {
           body: JSON.stringify({ to: issued.email, subject, text, html }), signal: AbortSignal.timeout(30000),
         });
         const o = await r2.json().catch(() => ({}));
+        await ledger().then((led) => led.recordExternal({ channel: 'email', type: 'password_reset', to: issued.email, provider: 'teamlink-email',
+          ref: o.providerRef || null, ok: !!o.ok, error: o.ok ? null : o.error })).catch(() => {});
         if (o && o.ok) how = 'TeamLink\'s email account'; else why += `; TeamLink email: ${String((o && o.error) || `HTTP ${r2.status}`).slice(0, 200)}`;
       } catch (e) { why += `; TeamLink email: ${e.message}`; }
     }

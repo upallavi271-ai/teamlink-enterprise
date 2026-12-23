@@ -151,17 +151,40 @@ router.get('/omni-campaigns', mirror((e) => require('../utils/portalOmniMirror')
 // THE PORTAL'S SMS GO THROUGH TEAMLINK'S SMS CHANNEL (founder 2026-11-02): the portal cannot speak the SMS Push Platform, so its SMS provider
 // (job-portal-app/embed/teamlink-integration.mjs) hands each message here with the bridge secret. It leaves through TeamLink's own SMS
 // gateway - its DLT templates, its opt-out list and its "not proven until a real SMS was delivered" rule - and the answer says what happened.
+// It goes by the recorded channel send (channels/index.js), so there is a record with the provider's ids for the delivery report to land on.
 router.post('/sms', async (req, res) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ ok: false, error: 'Invalid or missing job portal secret' });
   const to = String((req.body && req.body.to) || '').trim();
   const text = String((req.body && req.body.text) || '').trim();
   if (!to || !text) return res.status(422).json({ ok: false, error: 'to and text are required' });
   try {
-    const out = await require('../utils/smsGateway').sendSms({ to, kind: 'bulk', text }); // eslint-disable-line global-require
+    // kind stays 'bulk' (the one approved general template); the portal's purpose is what the record says it was
+    const purpose = String((req.body && req.body.purpose) || '').replace(/[^A-Za-z0-9_ -]/g, '').slice(0, 40) || 'Portal message';
+    const out = await require('../channels').send('SMS', { to, kind: 'bulk', text, providerOnly: 'sms.gateway', meta: { module: 'Job Portal', purpose } }); // eslint-disable-line global-require
     // always 200: the portal reads ok / notConfigured / error (a 5xx would be retried by api.js and send twice)
-    return res.json({ ok: !!out.ok, providerRef: out.providerRef || null, provider: out.provider || null, notConfigured: !!out.notConfigured, invalid: !!out.invalid, error: out.ok ? undefined : String(out.error || 'not sent').slice(0, 300) });
+    return res.json({ ok: !!out.ok, providerRef: out.providerRef || null, ackId: out.ackId || null, provider: out.provider || null, notConfigured: !!out.notConfigured, invalid: !!out.invalid, unknown: !!out.unknown, error: out.ok ? undefined : String(out.error || 'not sent').slice(0, 300) });
   } catch (err) {
     return res.json({ ok: false, error: String((err && err.message) || err).slice(0, 300) });
+  }
+});
+
+// DELIVERY STATUS OF THE SMS SENT FOR THE PORTAL: what the delivery reports have said so far (channels/store.js), by provider or ack id.
+// "sent" here only means the provider took it; the portal changes nothing for anything but delivered / failed. Bridge secret; read-only.
+router.get('/sms-status', async (req, res) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ ok: false, error: 'Invalid or missing job portal secret' });
+  const refs = String(req.query.refs || '').split(',').map((r) => r.trim()).filter((r) => /^[A-Za-z0-9._-]{1,120}$/.test(r)).slice(0, 100);
+  const store = require('../channels/store'); // eslint-disable-line global-require
+  const statuses = {};
+  try {
+    for (const ref of refs) {
+      const rec = await store.byRef(ref); // eslint-disable-line no-await-in-loop
+      if (!rec || rec.channel !== 'SMS') continue;
+      const last = (rec.history || [])[(rec.history || []).length - 1];
+      statuses[ref] = { status: rec.status, error: rec.status === 'failed' ? rec.error : null, at: (last && last.at) || rec.at };
+    }
+    return res.json({ ok: true, statuses });
+  } catch (err) {
+    return res.json({ ok: false, statuses, error: String((err && err.message) || err).slice(0, 200) });
   }
 });
 

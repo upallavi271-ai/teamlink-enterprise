@@ -63,7 +63,7 @@ export async function sendLoginSetupSms(args, deps) {
   if (!ans) { log('login sms: TeamLink could not be reached (the usual SMS goes)'); return { handled: false }; }
   if (ans.status === 'sent' || ans.status === 'duplicate') {
     log(`login sms: ${ans.status}`);
-    return { handled: true, result: { status: 'sent', provider: 'teamlink-dlt-login', ref: ans.providerRef || null } };
+    return { handled: true, result: { status: 'sent', provider: 'teamlink-dlt-login', ref: ans.providerRef || null, ...(ans.ackId ? { ackId: ans.ackId } : {}) } };
   }
   log(`login sms: ${ans.status}${ans.reason ? ` (${String(ans.reason).slice(0, 140)})` : ''}; the usual SMS goes`);
   return { handled: false };
