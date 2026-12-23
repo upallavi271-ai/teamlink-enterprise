@@ -3,7 +3,7 @@
 // COMPANY CELEBRATION APPROVAL TEST (2026-12-23) - SANDBOX ONLY.
 //   node scripts/celebration-test.js      (needs the sandbox API: TL_API, default http://localhost:4011, and prisma/sandbox.db)
 //
-// HR applies, ONLY the real Super Admin approves or rejects; routes/celebrations.js.
+// HR applies (the Super Admin may too), ONLY the real Super Admin approves or rejects; routes/celebrations.js.
 // Removes every row it made and puts the Internal HR list back. Refuses to run against dev.db / port 4010.
 // ---------------------------------------------------------------------------
 /* eslint-disable no-console */
@@ -55,6 +55,7 @@ const next = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 1
     before = await prisma.appSetting.findUnique({ where: { key: HRS.SETTINGS_KEY || 'hr-super-access' } });
 
     const sa = await mk('super', 'SUPER_ADMIN', 'Leadership');
+    const sa2 = await mk('super2', 'SUPER_ADMIN', 'Leadership');
     const hr = await mk('hr', 'HR', 'HR');
     const hrDept = await mk('hrdept', 'RECRUITER', 'HR');
     const hrTl = await mk('internalhr', 'TL', 'Medical');
@@ -67,9 +68,9 @@ const next = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 1
 
     console.log('A. who sees what');
     const acc = async (who) => (await call(who.t, 'GET', '/celebrations/access')).body;
-    let a = await acc(sa); ok(a.canSee && a.canDecide && !a.canRaise, 'Super Admin: sees, decides, does not apply', a);
+    let a = await acc(sa); ok(a.canSee && a.canDecide && a.canRaise && !a.canChangeAll, 'Super Admin: sees, decides, may apply, does not change others', a);
     for (const [who, label] of [[hr, 'HR role'], [hrDept, 'HR department'], [hrTl, 'Internal HR login']]) {
-      a = await acc(who); ok(a.canSee && a.canRaise && !a.canDecide, `${label}: sees and applies, cannot decide`, a);
+      a = await acc(who); ok(a.canSee && a.canRaise && a.canChangeAll && !a.canDecide, `${label}: sees and applies, cannot decide`, a);
     }
     for (const [who, label] of [[emp, 'Employee'], [tl, 'Team Leader'], [admin, 'Admin']]) {
       a = await acc(who);
@@ -89,8 +90,7 @@ const next = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 1
     }
 
     console.log('C. apply');
-    let r = await call(sa.t, 'POST', '/celebrations', form()); ok(r.status === 403, 'Super Admin cannot apply (only HR)', r.status);
-    r = await call(hr.t, 'POST', '/celebrations', form({ status: 'Approved', decidedBy: 'me', requestedById: emp.id }));
+    let r = await call(hr.t, 'POST', '/celebrations', form({ status: 'Approved', decidedBy: 'me', requestedById: emp.id }));
     ok(r.status === 201 && r.body.status === 'Pending' && !r.body.decidedBy && r.body.requestedById === hr.id && r.body.budget === 25000, 'HR applies; extra fields sent by the browser are ignored', r.text);
     const one = r.body; made.requests.push(one.id);
     r = await call(hr.t, 'POST', '/celebrations', form()); ok(r.status === 409, 'the same request twice is refused', r.status);
@@ -136,10 +136,24 @@ const next = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 1
     ok(both.map((x) => x.status).sort().join() === '200,409', 'one is saved, the other refused', both.map((x) => x.status));
     b = await bells(hrDept.id); ok(b.length === 1 && /approved/.test(b[0].title), 'the person who applied is told once', b.map((x) => x.title));
 
+    console.log('S. the Super Admin raises one');
+    r = await call(sa.t, 'POST', '/celebrations', form({ name: `ZZCB Christmas ${RUN}` })); ok(r.status === 201 && r.body.requestedById === sa.id && r.body.status === 'Pending', 'Super Admin applies', r.text);
+    const own = r.body; made.requests.push(own.id);
+    const about = async (who) => (await bells(who.id)).filter((x) => x.title.includes(`Christmas ${RUN}`));
+    ok((await about(sa)).length === 0, 'the one who raised it gets no alert about it');
+    ok((await about(sa2)).length === 1, 'the other Super Admin is told');
+    r = await call(sa2.t, 'PUT', `/celebrations/${own.id}`, form({ name: `ZZCB Christmas ${RUN}`, budget: '1' })); ok(r.status === 403, 'another Super Admin cannot edit it', r.status);
+    r = await call(sa2.t, 'POST', `/celebrations/${own.id}/cancel`); ok(r.status === 403, 'another Super Admin cannot cancel it', r.status);
+    r = await call(sa.t, 'PUT', `/celebrations/${own.id}`, form({ name: `ZZCB Christmas ${RUN}`, budget: '9000' })); ok(r.status === 200 && r.body.budget === 9000, 'the one who raised it can edit', r.text);
+    r = await call(sa.t, 'POST', `/celebrations/${own.id}/decide`, { decision: 'Approved', seenAt: r.body.updatedAt }); ok(r.status === 200 && r.body.status === 'Approved' && r.body.decidedById === sa.id, 'and can approve it', r.text);
+    ok((await about(sa)).length === 0, 'no alert to themselves for their own approval');
+    r = await call(sa.t, 'POST', '/celebrations', form({ name: `ZZCB Ugadi ${RUN}` })); made.requests.push(r.body.id);
+    r = await call(sa.t, 'POST', `/celebrations/${r.body.id}/cancel`); ok(r.status === 200 && r.body.status === 'Cancelled', 'and can cancel their own', r.text);
+
     console.log('H. cancel');
     r = await call(hrTl.t, 'POST', '/celebrations', form({ name: `ZZCB Team lunch ${RUN}` })); ok(r.status === 201, 'Internal HR login applies', r.text);
     const three = r.body; made.requests.push(three.id);
-    r = await call(sa.t, 'POST', `/celebrations/${three.id}/cancel`); ok(r.status === 403, 'Super Admin does not cancel (only HR)', r.status);
+    r = await call(sa.t, 'POST', `/celebrations/${three.id}/cancel`); ok(r.status === 403, 'Super Admin does not cancel HR\'s request', r.status);
     r = await call(hr.t, 'POST', `/celebrations/${three.id}/cancel`); ok(r.status === 200 && r.body.status === 'Cancelled', 'HR cancels while waiting', r.text);
     b = await bells(sa.id); ok(b.some((x) => x.title.startsWith('Celebration request cancelled')), 'Super Admin is told it was cancelled', b.map((x) => x.title));
     r = await call(sa.t, 'POST', `/celebrations/${three.id}/decide`, { decision: 'Approved' }); ok(r.status === 409, 'a cancelled request cannot be approved', r.status);

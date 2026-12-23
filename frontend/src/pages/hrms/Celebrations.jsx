@@ -1,8 +1,9 @@
-// COMPANY CELEBRATIONS (founder 2026-12-23): HR applies, the Super Admin approves or rejects with a remark. A section inside
-// Employee Services > Announcements. The server says who may see it (GET /celebrations/access); everybody else gets nothing here.
+// COMPANY CELEBRATIONS (founder 2026-12-23): HR applies (the Super Admin may too), the Super Admin approves or rejects with a
+// remark. A section inside Employee Services > Announcements. The server says who may see it (GET /celebrations/access); everybody else gets nothing here.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext.jsx';
 import Fold from '../../components/Fold.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { AssignRow } from '../../components/proto.jsx';
@@ -16,7 +17,7 @@ const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const stamp = (t) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 const BADGE = { Pending: 'status pending', Approved: 'status approved', Rejected: 'status rejected', Cancelled: 'status' };
 
-function RequestForm({ row, onClose, onSaved }) {
+function RequestForm({ row, decides, onClose, onSaved }) {
   const [f, setF] = useState(row
     ? { name: row.name, date: row.date, time: row.time || '', place: row.place, budget: String(row.budget), notes: row.notes || '' }
     : { name: '', date: '', time: '', place: '', budget: '', notes: '' });
@@ -24,10 +25,11 @@ function RequestForm({ row, onClose, onSaved }) {
   const set = (k) => (e) => setF((old) => ({ ...old, [k]: e.target.value }));
   async function submit() {
     const res = await run(() => (row ? api.put(`/celebrations/${row.id}`, f) : api.post('/celebrations', f)), 'Could not save the request');
-    if (res) onSaved(row ? 'Saved. The Super Admin has been told about the change.' : 'Sent to the Super Admin for approval.');
+    const told = row ? 'Saved. The Super Admin has been told about the change.' : 'Sent to the Super Admin for approval.';
+    if (res) onSaved(decides ? (row ? 'Saved.' : 'Added. Press Approve to approve it.') : told);
   }
   return (
-    <ComposeModal title={row ? 'Change celebration request' : 'New celebration request'} onClose={onClose} onSubmit={submit} submitLabel={row ? 'Save changes' : 'Send for approval'} busy={busy} error={error}>
+    <ComposeModal title={row ? 'Change celebration request' : 'New celebration request'} onClose={onClose} onSubmit={submit} submitLabel={row ? 'Save changes' : decides ? 'Add request' : 'Send for approval'} busy={busy} error={error}>
       <Field label="What is being celebrated" required><input value={f.name} maxLength={120} onChange={set('name')} placeholder="e.g. New Year celebration" /></Field>
       <Row>
         <Field label="Date" required><input type="date" value={f.date} min={today()} onChange={set('date')} /></Field>
@@ -40,7 +42,7 @@ function RequestForm({ row, onClose, onSaved }) {
   );
 }
 
-function DecideForm({ row, decision, onClose, onSaved, onStale }) {
+function DecideForm({ row, decision, own, onClose, onSaved, onStale }) {
   const [remark, setRemark] = useState('');
   const { busy, error, setError, run } = useSubmit();
   const reject = decision === 'Rejected';
@@ -49,7 +51,7 @@ function DecideForm({ row, decision, onClose, onSaved, onStale }) {
     const res = await run(() => api.post(`/celebrations/${row.id}/decide`, { decision, remark, seenAt: row.updatedAt })
       // somebody changed or decided it meanwhile: close this box, so the next look shows the fresh details
       .catch((e) => { if (e.response?.status !== 409) throw e; onStale(e.response.data.error); return null; }), 'Could not save your decision');
-    if (res) onSaved(`${decision}: ${row.name}. HR has been told.`);
+    if (res) onSaved(own ? `${decision}: ${row.name}.` : `${decision}: ${row.name}. ${row.requestedBy} has been told.`);
   }
   return (
     <ComposeModal title={`${reject ? 'Reject' : 'Approve'}: ${row.name}`} onClose={onClose} onSubmit={submit} submitLabel={reject ? 'Reject' : 'Approve'} busy={busy} error={error}>
@@ -60,6 +62,7 @@ function DecideForm({ row, decision, onClose, onSaved, onStale }) {
 }
 
 function Requests({ access, onChanged }) {
+  const { user } = useAuth();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -117,7 +120,7 @@ function Requests({ access, onChanged }) {
                 <button type="button" className="btn btn-sm" onClick={() => { setNote(''); setDeciding({ row: r, decision: 'Rejected' }); }}>Reject</button>
               </>
             )}
-            {r.status === 'Pending' && access.canRaise && (
+            {r.status === 'Pending' && (access.canChangeAll || r.requestedById === user?.id) && (
               <>
                 <button type="button" className="btn btn-sm" onClick={() => { setNote(''); setForm({ row: r }); }}>Edit</button>
                 <button type="button" className="btn btn-sm" onClick={() => cancel(r)}>Cancel request</button>
@@ -127,8 +130,8 @@ function Requests({ access, onChanged }) {
         </AssignRow>
       ))}
       {rows && rows.length > 0 && <Pager page={page} noun="requests" />}
-      {form && <RequestForm row={form.row} onClose={() => { setForm(null); load(); }} onSaved={saved} />}
-      {deciding && <DecideForm row={deciding.row} decision={deciding.decision} onClose={() => setDeciding(null)} onSaved={saved} onStale={(message) => { setDeciding(null); setNote(message); load(); }} />}
+      {form && <RequestForm row={form.row} decides={access.canDecide} onClose={() => { setForm(null); load(); }} onSaved={saved} />}
+      {deciding && <DecideForm row={deciding.row} decision={deciding.decision} own={deciding.row.requestedById === user?.id} onClose={() => setDeciding(null)} onSaved={saved} onStale={(message) => { setDeciding(null); setNote(message); load(); }} />}
     </div>
   );
 }

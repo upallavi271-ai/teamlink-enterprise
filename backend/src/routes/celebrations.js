@@ -2,8 +2,9 @@
 // COMPANY CELEBRATIONS (founder 2026-12-23: "for any company celebration HR has to apply and the Super Admin has to approve").
 //
 //   HR raises a request (what, date, time, place, estimated budget, short notes).
-//   ONLY the real Super Admin approves or rejects it, with a remark.
-//   HR may change or cancel it while it is still Pending.
+//   The Super Admin may raise one too (founder 2026-12-23: "Yes, add it").
+//   ONLY the real Super Admin approves or rejects, with a remark.
+//   While it is still Pending, HR may change or cancel any request; a Super Admin only the ones they raised.
 //
 // Shown inside Employee Services > Announcements. Everybody else gets nothing: GET /access answers canSee: false and every
 // other call here answers 403. Rows are never deleted.
@@ -32,11 +33,14 @@ async function isHr(u) {
   return !!own && HR_DEPT.test(own.department || '');
 }
 
+// canRaise = gets the "New" button; canChangeAll = HR, who may edit or cancel anybody's waiting request.
 async function accessOf(user) {
   const canDecide = isSuperAdmin(user);
-  const canRaise = await isHr(user);
-  return { canDecide, canRaise, canSee: canDecide || canRaise };
+  const canChangeAll = await isHr(user);
+  const canRaise = canDecide || canChangeAll;
+  return { canDecide, canRaise, canChangeAll, canSee: canRaise };
 }
+const mayChange = async (user, row) => (await isHr(user)) || (isSuperAdmin(user) && row.requestedById === user.id);
 
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // India date
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
@@ -72,9 +76,9 @@ function when(row) {
 const rupees = (n) => `Rs ${Number(n || 0).toLocaleString('en-IN')}`;
 const line = (row) => `${row.name}: ${when(row)}, at ${row.place}. Estimated budget ${rupees(row.budget)}.`;
 
-// In-app bell (and the phone alert that goes with it). A failed note never fails the request itself.
-async function tell(userIds, title, message) {
-  await Promise.all([...new Set(userIds.filter(Boolean))].map((userId) => pushNotification({ userId, title, message, open: OPEN })
+// In-app bell (and the phone alert that goes with it). Nobody is told about their own action. A failed note never fails the request.
+async function tell(userIds, title, message, actorId) {
+  await Promise.all([...new Set(userIds.filter((id) => id && id !== actorId))].map((userId) => pushNotification({ userId, title, message, open: OPEN })
     .catch((e) => console.error('[celebrations] notification failed:', e.message))));
 }
 async function superAdminIds() {
@@ -99,7 +103,7 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  if (!(await isHr(req.user))) return res.status(403).json({ error: 'Only HR can apply for a celebration.' });
+  if (!(await accessOf(req.user)).canRaise) return res.status(403).json({ error: 'Only HR or the Super Admin can apply for a celebration.' });
   const form = readForm(req.body || {});
   if (form.error) return res.status(400).json({ error: form.error });
   // a double click must not raise the same request twice
@@ -107,7 +111,7 @@ router.post('/', async (req, res) => {
   if (same) return res.status(409).json({ error: 'This celebration is already waiting for the Super Admin.' });
   const row = await prisma.celebrationRequest.create({ data: { ...form.data, requestedById: req.user.id, requestedBy: req.user.name } });
   await logAudit({ userId: req.user.id, action: 'Celebration request raised', entity: 'CelebrationRequest', entityId: row.id, toValue: line(row) });
-  await tell(await superAdminIds(), `Celebration approval needed: ${row.name}`, `${req.user.name} is asking for your approval. ${line(row)}`);
+  await tell(await superAdminIds(), `Celebration approval needed: ${row.name}`, `${req.user.name} is asking for your approval. ${line(row)}`, req.user.id);
   return res.status(201).json(row);
 });
 
@@ -115,9 +119,10 @@ const DECIDED = 'This request is no longer waiting. Refresh to see where it stan
 
 // Change a request that is still waiting. The Super Admin is told, so an approval is never given on old details.
 router.put('/:id', async (req, res) => {
-  if (!(await isHr(req.user))) return res.status(403).json({ error: 'Only HR can change a celebration request.' });
+  if (!(await accessOf(req.user)).canSee) return res.status(403).json({ error: 'Only HR can change a celebration request.' });
   const before = await prisma.celebrationRequest.findUnique({ where: { id: req.params.id } });
   if (!before) return res.status(404).json({ error: 'Request not found.' });
+  if (!(await mayChange(req.user, before))) return res.status(403).json({ error: 'Only HR can change a celebration request.' });
   const form = readForm(req.body || {});
   if (form.error) return res.status(400).json({ error: form.error });
   if (before.status === 'Pending' && Object.keys(form.data).every((k) => form.data[k] === before[k])) return res.json(before);
@@ -125,18 +130,21 @@ router.put('/:id', async (req, res) => {
   if (!done.count) return res.status(409).json({ error: DECIDED });
   const row = await prisma.celebrationRequest.findUnique({ where: { id: before.id } });
   await logAudit({ userId: req.user.id, action: 'Celebration request changed', entity: 'CelebrationRequest', entityId: row.id, fromValue: line(before), toValue: line(row) });
-  await tell(await superAdminIds(), `Celebration request changed: ${row.name}`, `${req.user.name} changed it. It now reads: ${line(row)}`);
+  await tell(await superAdminIds(), `Celebration request changed: ${row.name}`, `${req.user.name} changed it. It now reads: ${line(row)}`, req.user.id);
   return res.json(row);
 });
 
 router.post('/:id/cancel', async (req, res) => {
-  if (!(await isHr(req.user))) return res.status(403).json({ error: 'Only HR can cancel a celebration request.' });
-  const done = await prisma.celebrationRequest.updateMany({ where: { id: req.params.id, status: 'Pending' }, data: { status: 'Cancelled' } });
-  const row = await prisma.celebrationRequest.findUnique({ where: { id: req.params.id } });
-  if (!row) return res.status(404).json({ error: 'Request not found.' });
+  const no = { error: 'Only HR can cancel a celebration request.' };
+  if (!(await accessOf(req.user)).canSee) return res.status(403).json(no);
+  const before = await prisma.celebrationRequest.findUnique({ where: { id: req.params.id } });
+  if (!before) return res.status(404).json({ error: 'Request not found.' });
+  if (!(await mayChange(req.user, before))) return res.status(403).json(no);
+  const done = await prisma.celebrationRequest.updateMany({ where: { id: before.id, status: 'Pending' }, data: { status: 'Cancelled' } });
   if (!done.count) return res.status(409).json({ error: DECIDED });
+  const row = await prisma.celebrationRequest.findUnique({ where: { id: before.id } });
   await logAudit({ userId: req.user.id, action: 'Celebration request cancelled', entity: 'CelebrationRequest', entityId: row.id, toValue: line(row) });
-  await tell(await superAdminIds(), `Celebration request cancelled: ${row.name}`, `${req.user.name} cancelled it. No decision is needed.`);
+  await tell(await superAdminIds(), `Celebration request cancelled: ${row.name}`, `${req.user.name} cancelled it. No decision is needed.`, req.user.id);
   return res.json(row);
 });
 
@@ -161,7 +169,7 @@ router.post('/:id/decide', async (req, res) => {
   if (!done.count) return res.status(409).json({ error: DECIDED });
   const row = await prisma.celebrationRequest.findUnique({ where: { id: before.id } });
   await logAudit({ userId: req.user.id, action: `Celebration request ${decision.toLowerCase()}`, entity: 'CelebrationRequest', entityId: row.id, fromValue: 'Pending', toValue: decision, reason: remark || undefined });
-  await tell([row.requestedById], `Celebration ${decision.toLowerCase()}: ${row.name}`, `${req.user.name} ${decision.toLowerCase()} it. ${line(row)}${remark ? `\nRemark: ${remark}` : ''}`);
+  await tell([row.requestedById], `Celebration ${decision.toLowerCase()}: ${row.name}`, `${req.user.name} ${decision.toLowerCase()} it. ${line(row)}${remark ? `\nRemark: ${remark}` : ''}`, req.user.id);
   return res.json(row);
 });
 
