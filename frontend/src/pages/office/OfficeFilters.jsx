@@ -256,7 +256,7 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
                 <tr key={x.id}>
                   <td style={{ whiteSpace: 'nowrap' }}>{String(x.date).slice(0, 10)}</td><td>{x.text || '—'}</td><td>{money(x.amount)}</td>
                   <td>{inPeriod.includes(x) ? 'Yes' : 'No'}</td>
-                  <td><button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></td>
+                  <td>{x.auto ? <span className="small-muted">automatic</span> : <button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button>}</td>
                 </tr>
               ))}
             </tbody>

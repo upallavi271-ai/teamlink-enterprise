@@ -18,6 +18,22 @@ const parse = (row) => { try { const v = JSON.parse(row.value); return Array.isA
 const sorted = (list) => [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
 const who = (req) => (req.user && (req.user.name || req.user.email)) || 'Unknown';
 
+// GST ALREADY PAID TO THE GOVERNMENT comes by itself from Office & Expenses (founder 2026-12-23): a PAID bill that says it is a GST payment
+// ("GST payment", "GST challan", "GST paid to government" ...) - never a bank charge "+GST", a filing fee or a vendor bill that merely carries GST.
+const IS_GST_PAYMENT = /\bgst\b[\s-]*(filing[\s-]*)?(payment|paid|challan)\b|\bgst\b[\s-]*(paid[\s-]*)?(to[\s-]*)?(the[\s-]*)?(govt|government)\b/i;
+const NOT_PAYMENT = /\b(fees?|charges?|chg|consult\w*|auditor)\b/i;
+async function paidFromExpenses() {
+  const bills = await prisma.officeExpense.findMany({ where: { paidStatus: 'Paid' } });
+  return bills.filter((b) => {
+    const t = [b.category, b.vendor, b.description].join(' | ');
+    return b.entryKind !== 'hand' && b.approvalStatus !== 'REJECTED' && IS_GST_PAYMENT.test(t) && !NOT_PAYMENT.test(t);
+  }).map((b) => ({
+    id: `auto:${b.id}`, auto: true, date: String(b.paymentDate || (b.paidAt && new Date(b.paidAt).toISOString()) || b.expenseDate || '').slice(0, 10),
+    text: `${b.vendor || b.description || b.category}${b.expenseCode ? ` (${b.expenseCode})` : ''} - paid, from Office & Expenses`,
+    amount: Math.round((Number(b.monthlyAmount || 0) - Number(b.tdsAmount || 0)) * 100) / 100, createdAt: '',
+  }));
+}
+
 function make(KEY, LABEL) {
   const router = express.Router();
   router.use(requireAuth);
@@ -35,7 +51,8 @@ function make(KEY, LABEL) {
 
   router.get('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
     const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-    res.json({ entries: sorted(row ? parse(row) : []) });
+    const auto = KEY === 'accounts.gst-paid-govt' ? await paidFromExpenses() : [];
+    res.json({ entries: sorted([...(row ? parse(row) : []), ...auto]) });
   });
 
   router.post('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
