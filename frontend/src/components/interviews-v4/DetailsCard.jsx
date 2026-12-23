@@ -29,6 +29,28 @@ function Field({ icon, label, children }) {
   );
 }
 
+// What was written about this interview, in full (2026-12-23: the salary agreed was only behind the History button).
+// The same boxes as History. The server already leaves out what a login may not see, so this shows only what the row carries.
+export function FeedbackBoxes({ row }) {
+  let boxes = [['Interview feedback', row.internalFeedback], ['Client feedback', row.clientFeedback]]
+    .filter(([, f]) => f && (f.overall || f.recommendation));
+  if (!row.internalFeedback && !row.clientFeedback && row.feedback) {
+    boxes = [['Feedback', { overall: row.feedback, recommendation: row.result && row.result !== '—' ? row.result : '' }]];
+  }
+  if (!boxes.length) return null;
+  return (
+    <div style={{ padding: '10px 14px 0' }}>
+      {boxes.map(([label, f]) => (
+        <div key={label} style={{ background: 'var(--surface-2, #f6f7fb)', borderRadius: 8, padding: '8px 10px', marginBottom: 6, fontSize: 12.5 }}>
+          <b>{label}{f.recommendation ? ` — ${f.recommendation}` : ''}</b>
+          {f.submittedBy && <span className="iv4-muted">{` · ${f.submittedBy}`}</span>}
+          {f.overall && <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 3 }}>{f.overall}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function DetailsCard({
   row, auto = false, onClear, onOpenCandidate, onFull, actions, loaded = true,
 }) {
@@ -78,6 +100,7 @@ export default function DetailsCard({
           History{history.length ? ` (${history.length})` : ''}
         </button>
       </div>
+      {tab === 'details' && <FeedbackBoxes row={row} />}
       {tab === 'details' ? (
         <ul className="iv4-det-list">
           <Field icon="calendar" label="Date & time">
