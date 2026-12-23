@@ -44,6 +44,11 @@ const num = (v) => (typeof v === 'bigint' ? Number(v) : (v == null ? 0 : Number(
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 const csv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
 const digitsOf = (v) => String(v || '').replace(/\D/g, '');
+// INVISIBLE MARKS COPIED FROM META (founder 2026-12-23: "+91 9515724949" pasted from WhatsApp Manager was refused with "Enter the number with
+// country code"): Meta pads a copied number with a left-to-right mark (U+200E) and sometimes a no-break space, zero-width space or byte-order
+// mark. They look like nothing, but they are not digits and not whitespace to a regular expression, so the number was refused. Taken out
+// of the number, the Phone number ID and the Business Account ID before they are checked and saved.
+const stripInvisible = (v) => String(v == null ? '' : v).replace(/[\u00A0\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '');
 const SEC_PREFIX = 'wa.num.sec.';
 const SETTINGS_KEY = 'wa.numbers.settings';
 const UNKNOWN_PROVIDER = 'whatsapp.unknown-number';
@@ -1034,7 +1039,7 @@ async function ensureSubscribed(cfg) {
 
 // ---- validation -----------------------------------------------------------------------------------------------------------------------------------------
 function cleanE164(raw) {
-  const t = String(raw || '').replace(/[\s\-().]/g, '');
+  const t = stripInvisible(raw).replace(/[\s\-().]/g, '');
   if (!/^\+[1-9]\d{7,14}$/.test(t)) return null;
   return t;
 }
@@ -1052,12 +1057,12 @@ function validate(b, { editing = false, legacyRow = false } = {}) {
     v.displayNumber = d; v.displayDigits = digitsOf(d);
   }
   if (!legacyRow && (!editing || b.phoneNumberId !== undefined)) {
-    const p = String(b.phoneNumberId || '').trim();
+    const p = stripInvisible(b.phoneNumberId).trim();
     if (!/^\d{6,25}$/.test(p)) return bad('The Phone number ID is only digits (for example 104512345678901). Copy it from Meta > WhatsApp > API Setup.');
     v.phoneNumberId = p;
   }
   if (!legacyRow && b.wabaId !== undefined) {
-    const w = String(b.wabaId || '').trim();
+    const w = stripInvisible(b.wabaId).trim();
     if (w && !/^\d{6,25}$/.test(w)) return bad('The WhatsApp Business Account ID is only digits. Copy it from Meta > WhatsApp > API Setup.');
     v.wabaId = w || null;
   }
