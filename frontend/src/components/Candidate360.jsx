@@ -571,6 +571,7 @@ export function ReturnDialog({
 // ---------------------------------------------------------------------------
 const CLOSED = ['REJECTED', 'JOINED', 'HIRED'];
 const JOIN = '__JOIN'; // "Joined" in Move to: opens the Joined window
+const OWN = '__OWN'; // "Write my own reason" in Move to: a typed reason closes this requirement for the person
 const INTERVIEW_WINDOW = ['bde_review', 'client_submission', 'client_decision', 'interview', 'feedback'];
 
 export function CandidateActions({
@@ -581,6 +582,7 @@ export function CandidateActions({
   const [decision, setDecision] = useState(null);
   const [moveOpen, setMoveOpen] = useState(noDelete); // in the one-page record the steps are open at once
   const [moveTo, setMoveTo] = useState('');
+  const [own, setOwn] = useState({ by: '', why: '' });
   const [moreOpen, setMoreOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -763,12 +765,41 @@ export function CandidateActions({
         <div className="cdw-moveto" style={{ marginTop: 6 }}>
           <Combo value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
             <option value="">Move to…</option>
+            {mayReject && <option value={OWN}>✍ Write my own reason (close)</option>}
             {otherStages.map((s) => <option key={s} value={s}>{stageLabelFor(s, { internal: isInternalApp(app) })}</option>)}
             {mayJoinMove && <option value={JOIN} disabled={!joinNow}>{joinNow ? 'Joined' : `Joined (after ${isInternalApp(app) ? 'the offer is accepted' : 'Selected'})`}</option>}
             {mayDrop && <option value={DROP}>Dropped</option>}
           </Combo>
           {moveTo === JOIN && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => { setMoveTo(''); setMoveOpen(false); setStepPop('joined'); }}>Mark joined…</button>}
-          {moveTo !== DROP && moveTo !== JOIN && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
+          {moveTo !== DROP && moveTo !== JOIN && moveTo !== OWN && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
+        </div>
+      )}
+      {/* WRITE MY OWN REASON (user 2026-12-23): pick it, type the reason, done. It is the same record as the Reject button (whose decision +
+          reason), so the person leaves the late list for this requirement; the server files a typed reason under "Other". */}
+      {moveOpen && app && moveTo === OWN && mayReject && (
+        <div className="cdw-card cdw-decision" style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+          <label className="rjx-field">
+            <span>Whose decision</span>
+            <select value={own.by} onChange={(e) => setOwn({ ...own, by: e.target.value })}>
+              <option value="">Select…</option>
+              {REJECTED_BY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          <label className="rjx-field">
+            <span>Reason</span>
+            <textarea rows={3} maxLength={500} value={own.why} onChange={(e) => setOwn({ ...own, why: e.target.value })} />
+          </label>
+          <div className="cdw-row">
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMoveTo('')}>Cancel</button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={busy || !own.by || !own.why.trim()}
+              onClick={() => move('REJECTED', { rejectedBy: own.by, rejectKind: 'not_suitable', reasonCategory: 'Other', reasonDetail: own.why.trim() })}
+            >
+              Submit and close
+            </button>
+          </div>
         </div>
       )}
       {moveOpen && app && moveTo === DROP && (
