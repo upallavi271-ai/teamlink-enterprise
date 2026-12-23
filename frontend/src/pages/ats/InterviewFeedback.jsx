@@ -121,14 +121,14 @@ export default function InterviewFeedback() {
                       {open && canInternal && r.internalFeedback && (
                         <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: 'internal', row: r })}>Edit feedback</button>
                       )}
-                      {open && canClient && (
+                      {(open || r.stage === 'SELECTED') && canClient && (
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'client', row: r })}>{r.clientFeedback ? 'Edit client words' : 'Add client words'}</button>
                       )}
                       {/* founder 2026-10-26: once the client's feedback is in, the recruiter sends it to the candidate */}
                       {canInternal && r.clientFeedback && r.candidate && (
                         <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: 'tellCandidate', row: r })}>Send feedback to candidate</button>
                       )}
-                      {(!open || (!canInternal && !canClient && !canDecide)) && !(canInternal && r.clientFeedback) && <span className="small-muted">—</span>}
+                      {((!open && r.stage !== 'SELECTED') || (!canInternal && !canClient && !canDecide)) && !(canInternal && r.clientFeedback) && <span className="small-muted">—</span>}
                     </div>
                   </td>
                 </tr>
