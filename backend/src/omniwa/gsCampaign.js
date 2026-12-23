@@ -12,11 +12,31 @@ const WAIT_MS = 8000;
 const RETRY_MS = 6000;
 let login = null; // { token, wss, at }
 
+let signing = null; // one sign-in at a time: Green Start allows only a few a minute
 async function session() {
   if (login && Date.now() - login.at < TOKEN_MS) return login;
-  const { token } = await GI.signIn();
-  login = { token, wss: await GI.workspacesOf(token), at: Date.now() };
-  return login;
+  if (!signing) {
+    signing = (async () => {
+      const { token } = await GI.signIn();
+      login = { token, wss: await GI.workspacesOf(token), at: Date.now() };
+      return login;
+    })().finally(() => { signing = null; });
+  }
+  return signing;
+}
+// A sign-in that ran out before we expected is signed in again and the call made once more (2026-12-23: "session has expired" left a new campaign
+// unrecognised, so the chatbot stayed silent or carried on the old talk).
+const EXPIRED = /session has expired|sign in again|unauthori[sz]ed/i;
+async function call(method, path, opts = {}) {
+  const used = (login && login.token) || opts.token;
+  try {
+    return await GI.call(method, path, { ...opts, token: used });
+  } catch (err) {
+    if (!EXPIRED.test((err && err.message) || '')) throw err;
+    if (login && login.token === used) login = null;
+    const fresh = await session();
+    return GI.call(method, path, { ...opts, token: fresh.token });
+  }
 }
 // the workspaces this chat may touch. No map at all = the old one-number company: every workspace. A number the map does not know is not in Omni-Channel: none.
 async function workspacesFor(numberId, wss) {
@@ -34,7 +54,7 @@ async function recentSend(e164, days, numberId) {
     let best = null;
     for (const ws of await workspacesFor(numberId, wss)) {
       // eslint-disable-next-line no-await-in-loop
-      const r = await inTime(GI.call('GET', `/campaigns/recent-recipient?phone=${encodeURIComponent(e164)}&days=${Number(days) || 7}`, { token, ws: ws.id }));
+      const r = await inTime(call('GET', `/campaigns/recent-recipient?phone=${encodeURIComponent(e164)}&days=${Number(days) || 7}`, { token, ws: ws.id }));
       const at = r && r.found ? new Date(r.sentAt).getTime() : 0;
       if (at && (!best || at > best.at)) best = { campaignId: `gs:${r.campaignId}`, campaignName: r.campaignName, at };
     }
@@ -54,7 +74,7 @@ async function newestThread(e164, token, wss) {
   let best = null;
   for (const ws of wss) {
     // eslint-disable-next-line no-await-in-loop
-    const r = await inTime(GI.call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=5`, { token, ws: ws.id })).catch(() => null);
+    const r = await inTime(call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=5`, { token, ws: ws.id })).catch(() => null);
     const at = Math.max(0, ...((r && r.items) || []).map((c) => new Date(c.lastMessageAt || 0).getTime()).filter(Number.isFinite));
     if (at && (!best || at > best.at)) best = { ws, at };
   }
@@ -76,7 +96,7 @@ async function mirror(e164, text, providerMessageId, numberId, again = true) {
     const home = mapped.length ? mapped : await newestThread(e164, token, wss);
     for (const ws of home) {
       // eslint-disable-next-line no-await-in-loop
-      const r = await inTime(GI.call('POST', '/conversations/import-outbound', { token, ws: ws.id, body: { phone: e164, text: String(text).slice(0, 4000), ...(providerMessageId ? { providerMessageId } : {}) } }));
+      const r = await inTime(call('POST', '/conversations/import-outbound', { token, ws: ws.id, body: { phone: e164, text: String(text).slice(0, 4000), ...(providerMessageId ? { providerMessageId } : {}) } }));
       if (r && r.stored) { await remember({ phone: tail, numberId: numberId || null, by: mapped.length ? 'number map' : 'newest thread', workspace: ws.name, stored: true }); return; }
     }
     if (again && home.length) { setTimeout(() => { mirror(e164, text, providerMessageId, numberId, false); }, RETRY_MS); return; }
@@ -96,10 +116,10 @@ async function sentText(e164, numberId) {
     const out = [];
     for (const ws of await workspacesFor(numberId, wss)) {
       // eslint-disable-next-line no-await-in-loop
-      const list = await inTime(GI.call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=3`, { token, ws: ws.id })).catch(() => null);
+      const list = await inTime(call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=3`, { token, ws: ws.id })).catch(() => null);
       for (const c of ((list && list.items) || []).slice(0, 2)) {
         // eslint-disable-next-line no-await-in-loop
-        const m = await inTime(GI.call('GET', `/conversations/${c.id}/messages?page=1&pageSize=100`, { token, ws: ws.id })).catch(() => null);
+        const m = await inTime(call('GET', `/conversations/${c.id}/messages?page=1&pageSize=100`, { token, ws: ws.id })).catch(() => null);
         ((m && m.items) || []).filter((x) => x.direction === 'outbound' && (x.type === 'template' || x.templateName) && String(x.text || '').trim())
           .forEach((x) => out.push({ at: new Date(x.createdAt || x.sentAt || 0).getTime() || 0, text: String(x.text).trim() }));
       }
@@ -121,10 +141,10 @@ async function staffWrote(e164, numberId, sinceMs) {
     const { token, wss } = await inTime(session());
     for (const ws of await workspacesFor(numberId, wss)) {
       // eslint-disable-next-line no-await-in-loop
-      const list = await inTime(GI.call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=5`, { token, ws: ws.id }));
+      const list = await inTime(call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(e164).slice(-10))}&pageSize=5`, { token, ws: ws.id }));
       for (const c of (list && list.items) || []) {
         if (new Date(c.lastMessageAt || 0).getTime() < sinceMs) continue;
-        const page = (p) => inTime(GI.call('GET', `/conversations/${c.id}/messages?page=${p}&pageSize=100`, { token, ws: ws.id }));
+        const page = (p) => inTime(call('GET', `/conversations/${c.id}/messages?page=${p}&pageSize=100`, { token, ws: ws.id }));
         // eslint-disable-next-line no-await-in-loop
         let r = await page(1);
         // oldest first: the newest are on the last page
