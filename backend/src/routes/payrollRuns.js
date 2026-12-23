@@ -180,6 +180,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       prisma.payrollSyncLog.findMany({ where: { month } }),
     ]);
     const editStates = await PEdit.readStates(entries.map((e) => e.id));
+    const accessNow = await accessOf(req);
     const ctcOf = await CTC.monthlyCtcFor(entries); // register figure, else the salary structure
     // Everybody on the list: payable employees with NO record this month (no salary structure yet, a structure added since the last
     // Calculate, joins later ...) - shown under the table with the reason. Not asked for while a status filter is on.
@@ -214,7 +215,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
         statusLabel: E.STATUS_LABEL[e.status],
         monthlyCtc: ctcOf.has(e.id) ? ctcOf.get(e.id).value : null,
         monthlyCtcFrom: ctcOf.get(e.id) || null,
-        lock: PEdit.lockOf(e),
+        lock: PEdit.lockOf(e, accessNow),
         edit: (() => {
           const st = editStates.get(e.id);
           const last = st && st.versions && st.versions.length > 1 ? st.versions[st.versions.length - 1] : null;
@@ -422,7 +423,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const e = await scopedEntry(req, res);
     if (!e) return undefined;
     try {
-      const r = await PEdit.saveEdit({ entry: e, body: req.body || {}, actor: actor(req), ip: ipOf(req) });
+      const r = await PEdit.saveEdit({ entry: e, body: req.body || {}, actor: actor(req), ip: ipOf(req), access: await accessOf(req) });
       return res.json({ ok: true, version: r.version, before: r.before, after: r.after, changes: r.changes, status: r.entry.status, payload: await PEdit.editorPayload(r.entry, await accessOf(req)) });
     } catch (err) { return editFail(res, err); }
   });
@@ -431,10 +432,10 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     if (!e) return undefined;
     try {
       if (!(req.body && req.body.apply)) {
-        const c = await PEdit.engineCompare(e);
+        const c = await PEdit.engineCompare(e, await accessOf(req));
         return res.json({ same: c.same, changes: c.changes, before: c.before, after: c.after });
       }
-      const r = await PEdit.applyEngine({ entry: e, actor: actor(req), ip: ipOf(req), reason: req.body.reason });
+      const r = await PEdit.applyEngine({ entry: e, actor: actor(req), ip: ipOf(req), reason: req.body.reason, access: await accessOf(req) });
       return res.json({ ok: true, version: r.version, before: r.before, after: r.after, changes: r.changes, payload: await PEdit.editorPayload(r.entry, await accessOf(req)) });
     } catch (err) { return editFail(res, err); }
   });
@@ -442,7 +443,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const e = await scopedEntry(req, res);
     if (!e) return undefined;
     return res.json({
-      ...(await PEdit.historyOf(e)), lock: PEdit.lockOf(e), status: e.status, statusLabel: E.STATUS_LABEL[e.status],
+      ...(await PEdit.historyOf(e)), lock: PEdit.lockOf(e, await accessOf(req)), status: e.status, statusLabel: E.STATUS_LABEL[e.status],
       calculatedAt: e.calculatedAt, calculatedBy: e.calculatedBy, transitions: await E.historyOf(e.id),
     });
   });

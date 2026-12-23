@@ -192,7 +192,7 @@ export default function PayrollEditor({ entryId, canAdjust = false, onClose, onS
     };
     try {
       const r = await api.put(`/payroll/entries/${entryId}/edit`, body);
-      onSaved(`Saved. ${e.employee.name}'s net pay is now ${inr(r.data.after.netPay)} (was ${inr(r.data.before.netPay)}).${r.data.status === 'DRAFT' ? '' : ''}`);
+      onSaved(`Saved. ${e.employee.name}'s net pay is now ${inr(r.data.after.netPay)} (was ${inr(r.data.before.netPay)}).${data.reopens ? ' The record is back in Draft: submit it for approval again.' : ''}`);
     } catch (err) { setError(errText(err, 'Could not save.')); } finally { setBusy(''); }
   }
   async function compare() {
@@ -203,7 +203,7 @@ export default function PayrollEditor({ entryId, canAdjust = false, onClose, onS
     setBusy('apply'); setError('');
     try {
       const r = await api.post(`/payroll/entries/${entryId}/edit/recalc`, { apply: true, reason: reason.trim() || 'Recalculated from attendance' });
-      onSaved(`Recalculated from attendance. Net pay is now ${inr(r.data.after.netPay)} (was ${inr(r.data.before.netPay)}).`);
+      onSaved(`Recalculated from attendance. Net pay is now ${inr(r.data.after.netPay)} (was ${inr(r.data.before.netPay)}).${data.reopens ? ' The record is back in Draft: submit it for approval again.' : ''}`);
     } catch (err) { setError(errText(err, 'Could not apply.')); } finally { setBusy(''); }
   }
 
@@ -260,6 +260,7 @@ export default function PayrollEditor({ entryId, canAdjust = false, onClose, onS
       >
         {data.lock && <div className="pe-lock" data-testid="edit-lock"><b>This month cannot be edited.</b> {data.lock.message}</div>}
         {canAdjust && data.lock && <AdjustmentForm employeeId={e.employee.id} sourceMonth={e.month} onDone={() => { if (onSaved) onSaved('Adjustment added.', true); }} />}
+        {data.reopens && !data.lock && <div className="pe-lock" data-testid="edit-reopens"><b>This record is Approved.</b> If you save a change, it goes back to Draft and has to be submitted and approved again (by somebody other than you).</div>}
         {data.edited && !data.lock && <div className="small-muted" style={{ marginBottom: 8 }}>This record was edited by hand. A normal “Recalculate payroll” leaves it as it is.</div>}
         {error && <div className="pe-problem">{error}</div>}
         <div className="pe-wrap">

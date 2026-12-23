@@ -266,6 +266,32 @@ async function main() {
   ok(edI.body.lock && edI.body.lock.code === 'IMPORTED' && (await http(S.sa, 'PUT', `/payroll/entries/${im.id}/edit`, saveBody(edI.body, { hra: 4600 }))).status === 409, 'T48 an imported pay-register month is read-only', edI.body.lock);
   ok((await http(S.sa, 'POST', `/payroll/entries/${pd.id}/edit/recalc`, { apply: true })).status === 409, 'T49 "Recalculate from attendance" is refused on a Paid month too');
 
+  console.log('--- the Super Admin edits an Approved record that is not posted (Edit in place of Adjust): it goes back to Draft');
+  const listSa = await http(S.sa, 'GET', `/payroll/entries?month=${M_APPROVED}`);
+  const listHr = await http(S.hr, 'GET', `/payroll/entries?month=${M_APPROVED}`);
+  const rowSa = listSa.body && listSa.body.entries ? listSa.body.entries.find((x) => x.id === e3a.id) : null;
+  const rowHr = listHr.body && listHr.body.entries ? listHr.body.entries.find((x) => x.id === e3a.id) : null;
+  ok(rowSa && rowSa.lock === null && rowHr && rowHr.lock && rowHr.lock.code === 'APPROVED', 'T49a the Payroll list: the Super Admin gets no lock (Edit button), HR still gets the lock (Adjust button)', { sa: rowSa && rowSa.lock, hr: rowHr && rowHr.lock });
+  const edSa = await http(S.sa, 'GET', `/payroll/entries/${e3a.id}/edit`);
+  ok(edSa.status === 200 && !edSa.body.lock && edSa.body.canEdit && edSa.body.reopens === true, 'T49b the Super Admin opens the Approved record in the editor: not locked, and it says saving sends it back to Draft', { lock: edSa.body.lock, canEdit: edSa.body.canEdit, reopens: edSa.body.reopens });
+  ok(edA.body.reopens === false, 'T49c HR still sees the Approved record locked, with no "reopens" notice', edA.body.reopens);
+  const apNoReason = await http(S.sa, 'PUT', `/payroll/entries/${e3a.id}/edit`, { ...saveBody(edSa.body, { hra: 4600 }), reason: '' });
+  ok(apNoReason.status === 400 && (await prisma.employeePayrollRun.findUnique({ where: { id: e3a.id } })).status === 'APPROVED', 'T49d an edit of an Approved record without a reason is refused and nothing changes', apNoReason.body);
+  const svSa = await http(S.sa, 'PUT', `/payroll/entries/${e3a.id}/edit`, saveBody(edSa.body, { hra: 4600 }));
+  const e3b = await prisma.employeePayrollRun.findUnique({ where: { id: e3a.id } });
+  ok(svSa.status === 200 && e3b.status === 'DRAFT' && e3b.hra === 4600 && e3b.approvedBy === null && e3b.approvedAt === null && /Edited after approval/.test(e3b.rejectionReason || ''), 'T49e the Super Admin saves: HRA changed, status back to Draft, approval cleared, the reason is noted', svSa.body && { s: svSa.status, e: svSa.body.error, st: e3b.status, hra: e3b.hra, ab: e3b.approvedBy, rr: e3b.rejectionReason });
+  ok(await prisma.auditLog.count({ where: { entityId: e3a.id, action: 'Payroll edited after approval: back to Draft', fromValue: 'APPROVED', toValue: 'DRAFT' } }) === 1, 'T49f the move from Approved back to Draft is in the audit log');
+  const hist3 = await http(S.sa, 'GET', `/payroll/entries/${e3a.id}/history`);
+  ok(hist3.status === 200 && hist3.body.edited && hist3.body.versions.some((v) => v.kind === 'edit' && v.changes.some((ch) => ch.field === 'hra')), 'T49g the edit is in the record\'s history (Edited badge)', hist3.body && hist3.body.versions);
+  ok(!!(await PEdit.makerCheckerBlock(e3b, S.sa)) && !(await PEdit.makerCheckerBlock(e3b, S.admin)), 'T49h the person who edited the Approved record cannot approve it again (maker-checker holds); another approver can');
+  // an Approved record that is already posted to Accounts (it has a journal) stays locked, even for the Super Admin
+  await prisma.employeePayrollRun.update({ where: { id: e3a.id }, data: { status: 'APPROVED', approvedBy: 'ZZTEST', approvedAt: new Date(), journalEntryId: 'zztest-fake-journal' } });
+  const edPosted = await http(S.sa, 'GET', `/payroll/entries/${e3a.id}/edit`);
+  ok(edPosted.body.lock && edPosted.body.lock.code === 'APPROVED' && !edPosted.body.canEdit && edPosted.body.reopens === false, 'T49j an Approved record that has a journal in Accounts stays locked, even for the Super Admin', edPosted.body.lock);
+  ok((await http(S.sa, 'PUT', `/payroll/entries/${e3a.id}/edit`, saveBody(edPosted.body, { hra: 4700 }))).status === 409, 'T49k and the server refuses to save it');
+  await prisma.employeePayrollRun.update({ where: { id: e3a.id }, data: { journalEntryId: null } });
+  ok((await http(S.hr, 'PUT', `/payroll/entries/${e3a.id}/edit`, saveBody(edA.body, { hra: 4800 }))).status === 409 && (await prisma.employeePayrollRun.findUnique({ where: { id: e3a.id } })).status === 'APPROVED', 'T49l HR cannot edit an Approved record (only the Super Admin can)');
+
   console.log('--- reports, payslip, voucher read the edited numbers');
   const rep = await http(S.sa, 'GET', `/payroll/reports/compliance?month=${M_OPEN}&includeDraft=1`);
   const repRow = rep.body && rep.body.rows ? rep.body.rows.find((r) => r.employeeCode === 'ZZTEST-PE-1') : null;

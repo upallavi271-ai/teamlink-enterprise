@@ -84,13 +84,23 @@ async function writeState(id, st, actor) {
 // ---- Locks ---------------------------------------------------------------------
 const isImported = (e) => !!(e.importNote || e.importedBreakup);
 // null = editable; otherwise { code, message } in plain words.
-function lockOf(entry) {
+// `access` (optional, the caller's payroll access): the Super Admin (access.reopen) may EDIT an Approved record that is not posted
+// to Accounts yet. Saving sends that one record back to Draft, to be approved again by somebody else (founder 2026-12-23: "Edit"
+// in place of "Adjust" on the December payroll). Everybody else, and every caller that passes no access, still sees it locked.
+function lockOf(entry, access) {
   const m = monthLabel(entry.month);
   if (isImported(entry)) return { code: 'IMPORTED', message: `${m} is an imported pay register month. It is read-only. Put a correction in the next open month as an adjustment.` };
   if (entry.status === 'PAID') return { code: 'PAID', message: `${m} is Paid. It cannot be changed. Add an adjustment for the next open month instead.` };
   if (entry.status === 'SYNCED_TO_ACCOUNTS') return { code: 'POSTED', message: `${m} is posted to Accounts. It cannot be changed. Add an adjustment for the next open month instead.` };
-  if (entry.status === 'APPROVED') return { code: 'APPROVED', message: `${m} is Approved. Ask the Super Admin to reopen it.` };
+  if (entry.status === 'APPROVED') {
+    if (reopensForEdit(entry, access)) return null;
+    return { code: 'APPROVED', message: `${m} is Approved. Ask the Super Admin to reopen it.` };
+  }
   return null;
+}
+// An Approved record the caller may edit (and so send back to Draft): only the Super Admin, and only before it is posted to Accounts.
+function reopensForEdit(entry, access) {
+  return !!(entry && entry.status === 'APPROVED' && access && access.reopen && access.edit && !entry.journalEntryId && !isImported(entry));
 }
 
 // ---- Rules (what the editor's recalculation uses) ---------------------------------
@@ -197,7 +207,7 @@ async function editorPayload(entry, access) {
   const c = { ...base, manual };
   const snap = await E.readSnapshot(entry.month);
   const awl = snap && snap.people && snap.people[entry.employeeId] ? snap.people[entry.employeeId].awl : null;
-  const lock = lockOf(entry);
+  const lock = lockOf(entry, access);
   const cyc = await PC.cycleFor(entry.month).catch(() => null);
   // joined inside the pay period: the LOP days box also holds the days before joining, said under it (utils/payrollJoinDays.js)
   // (what is before the start, whatever the record deducts today: the window counts LOP after it)
@@ -210,6 +220,8 @@ async function editorPayload(entry, access) {
       attendanceSource: entry.attendanceSource,
     },
     lock, canEdit: !!(access && access.edit) && !lock,
+    // true = this record is Approved; saving sends it back to Draft and somebody else must approve it again
+    reopens: reopensForEdit(entry, access),
     components: {
       ...c,
       extraEarn: undefined, extraDed: undefined,
@@ -303,20 +315,30 @@ async function writeAudit({ entry, actor, ip, reason, changes, before, after, ki
 }
 
 // Common tail of a save: version, state, audit, month run, snapshot.
-async function commit({ entry, state, res, c, lines, loan, manual, kind, actor, ip, reason, awlDays, allowNegative, notes, resetManual }) {
+async function commit({ entry, state, res, c, lines, loan, manual, kind, actor, ip, reason, awlDays, allowNegative, notes, resetManual, access }) {
   const before = totalsOfRow(entry);
   const beforeFields = { ...fieldsOfRow(entry, state), awlDays: state.awlDays };
   const cols = columnsOf(res, c);
   const fresh = await prisma.employeePayrollRun.findUnique({ where: { id: entry.id } });
-  if (!fresh || !EDITABLE.includes(fresh.status) || fresh.status !== entry.status) throw new EditError(409, 'This record changed while you were editing - close the editor and open it again.');
+  // an Approved record is editable only for the Super Admin and only while it is not posted to Accounts (reopensForEdit)
+  const reopening = !!fresh && fresh.status === 'APPROVED' && reopensForEdit(fresh, access);
+  if (!fresh || !(EDITABLE.includes(fresh.status) || reopening) || fresh.status !== entry.status) throw new EditError(409, 'This record changed while you were editing - close the editor and open it again.');
   // two saves at once (a double click, two people): the second one sees a newer version and is refused
   const latestState = await readState(entry.id);
   if ((latestState.v || 0) !== (state.v || 0)) throw new EditError(409, 'This record was just changed by someone else - close the editor and open it again.');
   const data = { ...cols, calculatedBy: actor.name, calculatedAt: new Date() };
   if (fresh.status === 'PENDING_APPROVAL') Object.assign(data, { status: 'DRAFT', submittedBy: null, submittedAt: null, rejectionReason: `Edited by ${actor.name}${reason ? `: ${reason}` : ''}`.slice(0, 500) });
+  // An Approved record that is edited goes back to Draft: the approval no longer covers these figures, so it must be submitted and approved again.
+  if (reopening) Object.assign(data, { status: 'DRAFT', submittedBy: null, submittedAt: null, approvedBy: null, approvedAt: null, rejectionReason: `Edited after approval by ${actor.name}${reason ? `: ${reason}` : ''}`.slice(0, 500) });
   // optimistic lock: only if nobody saved this record since the editor read it (updatedAt)
   const u = await prisma.employeePayrollRun.updateMany({ where: { id: entry.id, status: fresh.status, updatedAt: entry.updatedAt }, data });
   if (!u.count) throw new EditError(409, 'This record changed while you were editing - close the editor and open it again.');
+  if (reopening) {
+    await logAudit({
+      userId: actor.id || null, actorName: actor.name, action: 'Payroll edited after approval: back to Draft',
+      entity: 'EmployeePayrollRun', entityId: entry.id, fromValue: 'APPROVED', toValue: 'DRAFT', reason: reason || monthLabel(entry.month),
+    }).catch(() => {});
+  }
   const updated = await prisma.employeePayrollRun.findUnique({ where: { id: entry.id }, include: { employee: true } });
 
   const nextState = { ...state };
@@ -380,8 +402,8 @@ async function updateSnapshotAwl(entry, awlDays, res) {
 }
 
 // ---- SAVE -------------------------------------------------------------------------------------------
-async function saveEdit({ entry, body, actor, ip }) {
-  const lock = lockOf(entry);
+async function saveEdit({ entry, body, actor, ip, access }) {
+  const lock = lockOf(entry, access);
   if (lock) throw new EditError(409, lock.message, { code: lock.code });
   const reason = String((body && body.reason) || '').trim();
   if (reason.length < 3) throw new EditError(400, 'Say why you are changing this payroll (at least 3 letters).');
@@ -450,12 +472,12 @@ async function saveEdit({ entry, body, actor, ip }) {
     && JSON.stringify(manual) === JSON.stringify(state.manual)
     && (awlDays === undefined);
   if (same) throw new EditError(400, 'Nothing was changed.');
-  return commit({ entry, state, res, c, lines, loan, manual, kind: 'edit', actor, ip, reason, awlDays, allowNegative, notes: body && body.notes !== undefined ? String(body.notes).slice(0, 500) : undefined });
+  return commit({ entry, state, res, c, lines, loan, manual, kind: 'edit', actor, ip, reason, awlDays, allowNegative, access, notes: body && body.notes !== undefined ? String(body.notes).slice(0, 500) : undefined });
 }
 
 // ---- Recalculate from attendance ---------------------------------------------------------------------
-async function engineCompare(entry) {
-  const lock = lockOf(entry);
+async function engineCompare(entry, access) {
+  const lock = lockOf(entry, access);
   if (lock) throw new EditError(409, lock.message, { code: lock.code });
   const row = await E.engineRowFor(entry.employeeId, entry.month);
   if (!row) throw new EditError(409, `There is no salary structure effective in ${monthLabel(entry.month)}.`);
@@ -466,9 +488,9 @@ async function engineCompare(entry) {
   const ct = totalsOfRow(entry); const nt = totalsOfRow(row);
   return { row, changes, before: ct, after: nt, same: !changes.length && !state.edited };
 }
-async function applyEngine({ entry, actor, ip, reason }) {
+async function applyEngine({ entry, actor, ip, reason, access }) {
   const why = String(reason || '').trim() || 'Recalculated from attendance';
-  const cmp = await engineCompare(entry);
+  const cmp = await engineCompare(entry, access);
   const state = await readState(entry.id);
   const { rules } = await rulesFor(entry);
   const row = cmp.row;
@@ -480,7 +502,7 @@ async function applyEngine({ entry, actor, ip, reason }) {
   const res = payrollCalc(c, rules);
   // The engine row wins for the figures the engine itself decides (caps on TDS / other deductions).
   const merged = { ...res, tds: row.tds, otherDeductions: row.otherDeductions, totalDeductions: row.totalDeductions, netPay: row.netPay, grossPay: row.grossPay, earnedGross: row.earnedGross };
-  const out = await commit({ entry, state, res: merged, c: { ...c, daysPresent: row.daysPresent }, lines, loan: 0, manual: {}, kind: 'recalculated', actor, ip, reason: why, resetManual: true });
+  const out = await commit({ entry, state, res: merged, c: { ...c, daysPresent: row.daysPresent }, lines, loan: 0, manual: {}, kind: 'recalculated', actor, ip, reason: why, resetManual: true, access });
   return out;
 }
 
@@ -702,7 +724,7 @@ async function editInfoFor(slip) {
 module.exports = {
   payslipLinesOf, snapshotPayslipLines, payslipLines, editInfoFor,
   EDITABLE, QUICK_REASONS, FIELD_LABELS, EditError,
-  readState, readStates, lockOf, isImported, rulesFromVersion, rulesFor, componentsOf, driftOf, editorPayload, saveEdit,
+  readState, readStates, lockOf, reopensForEdit, isImported, rulesFromVersion, rulesFor, componentsOf, driftOf, editorPayload, saveEdit,
   engineCompare, applyEngine, historyOf, changesInRun, makerCheckerBlock, editedIds,
   adjustmentsFor, applyAdjustments, afterCalculate, createAdjustment, listAdjustments, nextOpenMonth, totalsOfRow,
 };

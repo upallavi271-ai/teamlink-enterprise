@@ -383,7 +383,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
                       {(e.status === 'PAID' || e.status === 'SYNCED_TO_ACCOUNTS') && <div className="prb-note">{e.status === 'PAID' ? 'Paid' : 'Posted to Accounts'}</div>}
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      {a.edit && !e.lock && <button className="btn btn-sm btn-primary" title="Change this person's pay" onClick={() => setEditId(e.id)}>Edit</button>}
+                      {a.edit && !e.lock && <button className="btn btn-sm btn-primary" title={e.status === 'APPROVED' ? "Change this person's pay. It is approved now: saving sends it back to Draft and it must be approved again" : "Change this person's pay"} onClick={() => setEditId(e.id)}>Edit</button>}
                       {a.edit && e.lock && <button className="btn btn-sm" title={e.lock.message} onClick={() => setEditId(e.id)}>Adjust</button>}{' '}
                       <button className="btn btn-sm" title="The full breakup of this month's pay" onClick={() => setDetail(e.id)}>Details</button>{' '}
                       <button className="btn btn-sm" title="Every change to this record: edits, recalculations, approvals" onClick={() => setHistId(e.id)}>History</button>{' '}
