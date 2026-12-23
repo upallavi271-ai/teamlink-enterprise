@@ -8,6 +8,7 @@ const workflow = require('../utils/approvalWorkflow');
 const { withoutSystemAccounts, systemRequesterError } = require('../utils/systemAccounts');
 const { can } = require('../middleware/auth');
 const leaveText = require('../utils/leaveText');
+const OH = require('../utils/optionalHoliday'); // one optional holiday of each pair: a paid holiday, not leave
 const policy = require('../utils/leavePolicy');
 const { pushNotification } = require('../utils/notify');
 const { toXlsxBook } = require('../utils/tabularExport');
@@ -57,7 +58,7 @@ function duplicateReply(res, clash) {
   const when = clash.fromDate === clash.toDate ? ex.dmy(clash.fromDate) : `${ex.dmy(clash.fromDate)} to ${ex.dmy(clash.toDate)}`;
   const half = leaveText.halfOf(clash);
   return res.status(409).json({
-    error: `Duplicate leave: you already applied for ${/leave$/i.test(clash.type) ? clash.type : `${clash.type} leave`}${half ? ` (${half})` : ''} on ${when} (${clash.status === 'Cancellation Requested' ? 'Approved' : clash.status}). You cannot apply again for the same day.`,
+    error: `Duplicate leave: you already applied for ${OH.is(clash.type) ? 'an Optional Holiday' : /leave$/i.test(clash.type) ? clash.type : `${clash.type} leave`}${half ? ` (${half})` : ''} on ${when} (${clash.status === 'Cancellation Requested' ? 'Approved' : clash.status}). You cannot apply again for the same day.`,
     code: 'DUPLICATE_LEAVE',
     duplicateOf: clash.id,
   });
@@ -563,8 +564,15 @@ const overTlLimit = (leave, employee) => policy.isOverTlLimit(leave, employee);
 
 router.post('/', async (req, res, next) => {
   try {
-  const { type, fromDate, reason } = req.body;
-  let { toDate } = req.body;
+  const { fromDate, reason } = req.body;
+  let { type, toDate } = req.body;
+  // AN OPTIONAL HOLIDAY (utils/optionalHoliday.js): one whole day, a paid holiday - no balance, no pay-month quota, no handover.
+  const optional = OH.is(type);
+  if (optional) {
+    type = OH.TYPE;
+    if (req.body.halfDay) return res.status(400).json({ error: 'An optional holiday is a whole day.' });
+    toDate = fromDate;
+  }
   // FULL DAY / HALF DAY. A half day is one date, 0.5 day, First or Second half.
   const halfDay = leaveText.HALF_DAYS.find((h) => h.toLowerCase() === String(req.body.halfDay || '').trim().toLowerCase()) || null;
   if (req.body.halfDay && !halfDay) return res.status(400).json({ error: 'Half day must be First Half or Second Half.' });
@@ -599,6 +607,10 @@ router.post('/', async (req, res, next) => {
     {
       const clash = await duplicateOf({ employeeId, fromDate, toDate, halfDay });
       if (clash) return duplicateReply(res, clash);
+    }
+    if (optional) {
+      const no = await OH.refusal({ employeeId, date: fromDate, self: employee.userId === req.user.id });
+      if (no) return res.status(400).json({ error: no, code: 'OPTIONAL_HOLIDAY' });
     }
     // A REMINDER, NOT A BLOCK (founder 2026-10-26: "employee apply cheyochu, leave apply avali, valla department lo leave lo unna kuda"):
     // the employee may apply even when colleagues are away; the cap is only said back with the saved request.
@@ -647,7 +659,7 @@ router.post('/', async (req, res, next) => {
   // for somebody else is not held to the notice and handover rules.
   const policyLeave = await P27.appliesTo(fromDate);
   const selfApply = !!employee && employee.userId === req.user.id;
-  if (policyLeave && selfApply) {
+  if (policyLeave && selfApply && !optional) {
     const late = P27.noticeProblem({ type, fromDate });
     if (late) return res.status(400).json({ error: late, code: 'LEAVE_NOTICE' });
     const { cycle } = await require('../utils/leaveMonths').load(); // eslint-disable-line global-require
@@ -699,9 +711,13 @@ router.post('/', async (req, res, next) => {
   const saving = await applyLock.oneAtATime(employeeId, async () => {
     const clash = await duplicateOf({ employeeId, fromDate, toDate, halfDay });
     if (clash) return { clash };
+    // the partner of the pair may have been taken a moment ago
+    const no = optional ? await OH.refusal({ employeeId, date: fromDate }) : null;
+    if (no) return { refused: no };
     return { leave: await prisma.leaveRequest.create({ data: { employeeId, type, fromDate, toDate, days, reason: storedReason } }) };
   });
   if (saving.clash) return duplicateReply(res, saving.clash);
+  if (saving.refused) return res.status(400).json({ error: saving.refused, code: 'OPTIONAL_HOLIDAY' });
   const { leave } = saving;
   await logAudit({ userId: req.user.id, action: 'Leave requested', entity: 'LeaveRequest', entityId: leave.id });
   if (req.leaveTeamLimitOverride) {
@@ -730,12 +746,13 @@ router.post('/', async (req, res, next) => {
       // Lead and then HR, every further day the Super Admin. Not under that rule (switched off, a TL's own leave): as before.
       try {
         const hasBelowSuperAdmin = leaveSplit.firstApprovers(await workflow.loadSteps(WF, leave.id)).length > 0;
-        const plan = hasBelowSuperAdmin ? await leaveSplit.plan({ employee, fromDate, toDate, days, halfDay, excludeId: leave.id }) : null;
+        const plan = hasBelowSuperAdmin && !optional ? await leaveSplit.plan({ employee, fromDate, toDate, days, halfDay, excludeId: leave.id }) : null;
         if (plan) { saved = await leaveSplit.divide(leave, plan); split = await leaveSplit.of(leave.id); }
       } catch (err) {
         console.error('[leave] the pay-month approval rule failed', err.message);
       }
       if (split) await leaveSplit.shapeChain(leave.id, split);
+      else if (optional) await leaveSplit.optionalChain(leave, employee);
       else if (await overTlLimit(leave, employee)) await sendPastTl(leave.id);
       chain = workflow.summarize(await workflow.loadSteps(WF, leave.id));
     }
@@ -1317,7 +1334,7 @@ async function employeeLeaveFor(request, current = null) {
   const inYear = (r) => (span ? String(r.fromDate).slice(0, 10) >= span.from && String(r.fromDate).slice(0, 10) <= span.to : String(r.fromDate).slice(0, 4) === year);
   const totals = { approved: { requests: 0, days: 0 }, pending: { requests: 0, days: 0 }, rejected: { requests: 0, days: 0 }, cancelled: { requests: 0, days: 0 } };
   const BUCKET = { Approved: 'approved', 'Cancellation Requested': 'approved', Pending: 'pending', Rejected: 'rejected', Cancelled: 'cancelled' };
-  rows.filter(inYear).forEach((r) => {
+  rows.filter((r) => inYear(r) && !OH.is(r.type)).forEach((r) => {
     const b = totals[BUCKET[r.status]];
     if (!b) return;
     b.requests += 1;
@@ -1423,7 +1440,7 @@ async function monthlyData(employees, year) {
   const [balances, requests] = await Promise.all([
     prisma.leaveBalance.findMany({ where: { employeeId: { in: ids } } }),
     prisma.leaveRequest.findMany({
-      where: { employeeId: { in: ids }, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
+      where: { employeeId: { in: ids }, type: OH.NOT_LEAVE, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
       select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, status: true, reason: true },
     }),
   ]);
@@ -1614,7 +1631,7 @@ router.get('/monthly-requests', async (req, res, next) => {
     // The Sick Leave number also holds the first days that were applied as Casual / Planned Leave.
     const wanted = combined
       ? { type: { in: (await prisma.leaveType.findMany({ select: { name: true } })).map((t) => t.name).filter((n) => policy.COMBINED_NAMES.test(n)) } }
-      : sick && type === sick.sick ? { type: { in: [sick.sick, ...sick.movable] } } : type ? { type } : {};
+      : sick && type === sick.sick ? { type: { in: [sick.sick, ...sick.movable] } } : type ? { type } : { type: OH.NOT_LEAVE };
     const rows = await prisma.leaveRequest.findMany({
       where: { employeeId: emp.id, ...wanted, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
       orderBy: [{ fromDate: 'asc' }, { createdAt: 'asc' }],
@@ -1746,14 +1763,14 @@ router.get('/rollup', async (req, res) => {
     const ids = employees.map((e) => e.id);
     await ensureBalances(employees.filter((e) => e.employmentStatus !== 'Relieved').map((e) => e.id));
     const [reqs, balances] = await Promise.all([
-      prisma.leaveRequest.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, status: true, days: true } }),
+      prisma.leaveRequest.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, type: true, status: true, days: true } }),
       prisma.leaveBalance.findMany({ where: { employeeId: { in: ids } } }),
     ]);
     const agg = new Map();
     const g = (id) => { if (!agg.has(id)) agg.set(id, { approved: 0, pending: 0, rejected: 0, cancelled: 0, requests: 0, daysTaken: 0 }); return agg.get(id); };
     reqs.forEach((r) => {
       const a = g(r.employeeId); a.requests += 1; const d = Number(r.days == null ? 1 : r.days); const st = String(r.status || '');
-      if (st === 'Approved') { a.approved += 1; a.daysTaken += d; }
+      if (st === 'Approved') { a.approved += 1; if (!OH.is(r.type)) a.daysTaken += d; }
       else if (st === 'Pending' || st === 'Cancellation Requested') a.pending += 1;
       else if (st === 'Rejected') a.rejected += 1;
       else if (st === 'Cancelled') a.cancelled += 1;
@@ -2185,7 +2202,21 @@ router.get('/holidays', async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return res.send(toXlsxBook([{ name: `Holidays ${req.query.year || ''}`.trim(), headers: ['Date', 'Day', 'Holiday', 'Type'], rows: body }]));
   }
-  return res.json(holidays.map((h) => ({ ...h, day: validIso(h.date) ? dayName(h.date) : null })));
+  // the optional ones: which others are the same choice, and what that means for the person looking (utils/optionalHoliday.js)
+  const optional = holidays.some((h) => h.type === 'Optional') ? await OH.optionalRows() : [];
+  let states = null;
+  if (optional.length) {
+    const me = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (me && !await systemRequesterError(me, 'leave')) states = await OH.statesFor(me.id, optional);
+  }
+  return res.json(holidays.map((h) => ({
+    ...h,
+    day: validIso(h.date) ? dayName(h.date) : null,
+    ...(h.type === 'Optional' ? {
+      choiceWith: OH.partnersOf(h, optional).map((x) => ({ id: x.id, name: x.name, date: x.date })),
+      ...(states ? { my: states.get(h.id) } : {}),
+    } : {}),
+  })));
 });
 
 router.get('/holiday-types', (req, res) => res.json(HOLIDAY_TYPES));
@@ -2275,6 +2306,8 @@ router.post('/holidays', requirePerm(null, 'hrms', 'Leave & Holidays', 'create')
     const span = Math.round((Date.parse(toDate) - Date.parse(date)) / 86400000) + 1;
     if (span > 31) return res.status(400).json({ error: 'A multi-day holiday can cover at most 31 days.' });
     const type = b.optional ? 'Optional' : holidayTypeOf(b.type, 'Festival');
+    const choiceWith = type === 'Optional' && span === 1 ? String(b.choiceWithId || '') : '';
+    if (choiceWith && !await prisma.holiday.findFirst({ where: { id: choiceWith, type: 'Optional' } })) return res.status(400).json({ error: 'Pick another optional holiday to choose with.' });
     const dates = Array.from({ length: span }, (_, i) => addDays(date, i));
     const wanted = dates.map((d) => ({ name, date: d, type }));
     if (b.repeatYearly) dates.forEach((d) => wanted.push({ name, date: nextYear(d), type, repeat: true }));
@@ -2285,6 +2318,7 @@ router.post('/holidays', requirePerm(null, 'hrms', 'Leave & Holidays', 'create')
     if (firstClash) return res.status(409).json({ error: `"${name}" is already on the calendar for ${firstClash.date}.` });
     const toCreate = wanted.filter((w) => !clash(w)); // next year's copy is skipped if it exists already
     const created = await prisma.$transaction(toCreate.map((w) => prisma.holiday.create({ data: { name: w.name, date: w.date, type: w.type } })));
+    if (choiceWith) await OH.setPartner(created[0].id, choiceWith);
     await logAudit({
       userId: req.user.id, actorName: req.user.name, action: 'Holiday added', entity: 'Holiday', entityId: created[0].id,
       toValue: `${name} (${date}${toDate !== date ? ` to ${toDate}` : ''}, ${type}${b.repeatYearly ? ', repeats next year' : ''}) — ${created.length} row(s)`,
@@ -2305,7 +2339,12 @@ router.put('/holidays/:id', requirePerm(null, 'hrms', 'Leave & Holidays', 'edit'
     if (!validIso(date)) return res.status(400).json({ error: 'Date is required (YYYY-MM-DD).' });
     const dup = await prisma.holiday.findFirst({ where: { date, id: { not: h.id } } });
     if (dup && dup.name.trim().toLowerCase() === name.toLowerCase()) return res.status(409).json({ error: `"${name}" is already on the calendar for ${date}.` });
+    if (b.choiceWithId && type === 'Optional' && (String(b.choiceWithId) === h.id || !await prisma.holiday.findFirst({ where: { id: String(b.choiceWithId), type: 'Optional' } }))) {
+      return res.status(400).json({ error: 'Pick another optional holiday to choose with.' });
+    }
     const updated = await prisma.holiday.update({ where: { id: h.id }, data: { name, date, type } });
+    if (type !== 'Optional') { await OH.dropFromChoice(h); if (h.choiceGroup) updated.choiceGroup = null; }
+    else if (b.choiceWithId !== undefined) await OH.setPartner(h.id, String(b.choiceWithId || ''));
     await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Holiday updated', entity: 'Holiday', entityId: h.id, fromValue: `${h.name} (${h.date}, ${h.type})`, toValue: `${name} (${date}, ${type})` });
     return res.json(updated);
   } catch (err) { return next(err); }
@@ -2314,6 +2353,7 @@ router.put('/holidays/:id', requirePerm(null, 'hrms', 'Leave & Holidays', 'edit'
 router.delete('/holidays/:id', require('../utils/internalHr').blockRoute('delete'), requirePerm(null, 'hrms', 'Leave & Holidays', 'edit'), async (req, res) => {
   const holiday = await prisma.holiday.findUnique({ where: { id: req.params.id } });
   if (!holiday) return res.status(404).json({ error: 'Holiday not found' });
+  await OH.dropFromChoice(holiday);
   await prisma.holiday.delete({ where: { id: req.params.id } });
   await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Holiday removed', entity: 'Holiday', entityId: req.params.id, fromValue: `${holiday.name} (${holiday.date})` });
   res.json({ ok: true });

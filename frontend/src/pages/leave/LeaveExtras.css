@@ -80,3 +80,16 @@
 .lvx-hist thead th{position:sticky;top:0;background:var(--paper-raised,#fff);z-index:1}
 .lvx-same td{background:var(--card2,#EFF6FF)}
 @media (max-width:700px){.lvx-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.lvx-wide-only{display:none}.lvx-bal table,.lvx-hist table,.lvx-months table{width:100%;min-width:0}.lvx-bal th,.lvx-bal td,.lvx-hist th,.lvx-hist td,.lvx-months th,.lvx-months td{padding:6px;white-space:normal}}
+/* optional holidays: one of each pair (founder 2026-12-22) */
+.lvx-opt{margin:12px 18px 0;padding:12px;border:1px solid var(--line,#E3E8F0);border-radius:12px;background:var(--card2,#EFF6FF)}
+.lvx-opt-title{font-weight:700;margin-bottom:8px}
+.lvx-opt-title span{font-weight:400;margin-left:6px}
+.lvx-opt-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;margin-top:8px}
+.lvx-opt-card{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line,#E3E8F0);border-radius:10px;background:var(--paper-raised,#fff)}
+.lvx-opt-card:only-child{grid-column:1}
+.lvx-opt-card.chosen{border-color:var(--teal,#0F766E)}
+.lvx-opt-card.frozen{opacity:.6;border-style:dashed}
+.lvx-opt-name{font-weight:600}
+.lvx-opt-or{color:var(--muted,#8A94A6);font-size:11.5px;text-align:center}
+.status.lvx-frozen{background:var(--line,#E3E8F0);color:var(--muted,#64748B)}
+@media (max-width:700px){.lvx-opt-pair{grid-template-columns:minmax(0,1fr)}.lvx-opt-pair+.lvx-opt-pair{border-top:1px solid var(--line,#E3E8F0);margin-top:14px;padding-top:14px}}

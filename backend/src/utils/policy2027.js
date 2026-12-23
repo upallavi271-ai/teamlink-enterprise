@@ -163,7 +163,7 @@ async function approvedDays(employeeIds) {
   const out = new Map(employeeIds.map((i) => [i, []]));
   const [rows, types] = await Promise.all([
     prisma.leaveRequest.findMany({
-      where: { employeeId: { in: employeeIds }, status: { in: USED }, toDate: { gte: FROM } },
+      where: { employeeId: { in: employeeIds }, status: { in: USED }, toDate: { gte: FROM }, type: require('./optionalHoliday').NOT_LEAVE }, // eslint-disable-line global-require
       select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, reason: true },
     }),
     prisma.leaveType.findMany({ where: { unit: 'unpaid' }, select: { name: true } }),

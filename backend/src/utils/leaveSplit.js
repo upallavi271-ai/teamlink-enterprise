@@ -33,6 +33,7 @@ const prisma = require('../db');
 const leaveMeta = require('./leaveMeta');
 const leaveDays = require('./leaveDays');
 const leaveText = require('./leaveText');
+const OH = require('./optionalHoliday'); // an optional holiday is not leave: it uses no day of the month
 const PC = require('./payrollCycle');
 const policy = require('./leavePolicy');
 const leadRule = require('./leadLeave');
@@ -125,7 +126,7 @@ async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, stat
   const from = ranges.map((r) => r.from).sort()[0];
   const to = ranges.map((r) => r.to).sort().pop();
   const rows = await prisma.leaveRequest.findMany({
-    where: { employeeId, status: { in: statuses }, fromDate: { lte: to }, toDate: { gte: from }, ...(excludeId ? { id: { not: excludeId } } : {}), ...(createdBefore ? { createdAt: { lt: createdBefore } } : {}) },
+    where: { employeeId, type: OH.NOT_LEAVE, status: { in: statuses }, fromDate: { lte: to }, toDate: { gte: from }, ...(excludeId ? { id: { not: excludeId } } : {}), ...(createdBefore ? { createdAt: { lt: createdBefore } } : {}) },
     select: { fromDate: true, toDate: true, days: true, reason: true },
   });
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
@@ -184,7 +185,7 @@ async function recentMonths(rows, today = todayIst()) {
   const later = empty(); // already applied for a pay month after the running one
   const recent = rows.filter((r) => day(r.toDate || r.fromDate) >= since);
   for (const r of recent) { // eslint-disable-line no-restricted-syntax
-    const bucket = BUCKET[r.status]; // a cancelled leave is listed but counts nowhere
+    const bucket = OH.is(r.type) ? null : BUCKET[r.status]; // a cancelled leave is listed but counts nowhere, and so is an optional holiday
     if (bucket) {
       const laid = await daysOnDates({ fromDate: r.fromDate, toDate: r.toDate, days: r.days ?? 1, halfDay: leaveText.halfOf(r) }); // eslint-disable-line no-await-in-loop
       // days that sit on no working date (a Sunday counted by the sandwich rule) go with the leave's last date
@@ -321,9 +322,14 @@ async function toLeadThenHr(recordId, limit, carried, { fresh = false } = {}) {
   if (!keep.length) return toSuperAdmin(recordId, limit, carried);
   const cur = await of(recordId); // remembered for the labels: is there an HR to approve after the Team Lead?
   if (cur) await leaveMeta.setMeta(recordId, { split: { ...cur, hr: keep.some((s) => s.level === 'HR') } });
+  return onlyThese(steps, keep, tlVisNote(limit, carried), fresh);
+}
+
+// `keep` approve, one after the other; every other waiting step of the chain only sees it.
+async function onlyThese(steps, keep, note, fresh = false) {
   const ids = new Set(keep.map((s) => s.id));
   const others = steps.filter((s) => !ids.has(s.id) && ['Pending', 'Waiting'].includes(s.status));
-  if (others.length) await prisma.approvalStep.updateMany({ where: { id: { in: others.map((s) => s.id) } }, data: { status: 'Visibility', note: tlVisNote(limit, carried) } });
+  if (others.length) await prisma.approvalStep.updateMany({ where: { id: { in: others.map((s) => s.id) } }, data: { status: 'Visibility', note } });
   const now = new Date();
   for (let i = 0; i < keep.length; i += 1) {
     const s = keep[i];
@@ -339,6 +345,17 @@ async function toLeadThenHr(recordId, limit, carried, { fresh = false } = {}) {
   return keep[0];
 }
 
+// AN OPTIONAL HOLIDAY (utils/optionalHoliday.js; founder 2026-12-23: the Team Lead approves it, like other leave): when this rule applies it
+// goes to the approvers of a month's first days - the Team Lead, and HR where the date is before the policy of 16 Dec 2026. A lead's own, or
+// somebody with no approver below the Super Admin, keeps the usual chain.
+async function optionalChain(leave, employee) {
+  if (!(await status()).applies || await leadRule.isLeadEmployee(employee)) return;
+  const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: leave.id }, orderBy: { seq: 'asc' } });
+  const approvers = firstApprovers(steps);
+  const keep = (await P27.isOn()) && String(leave.fromDate).slice(0, 10) >= P27.FROM ? approvers.slice(0, 1) : approvers;
+  if (keep.length) await onlyThese(steps, keep, 'Not needed - an optional holiday is approved by the Team Lead. Shown for information.');
+}
+
 // THE LEAVES OF ONE EMPLOYEE THAT CAN COME BACK TO THE TEAM LEAD. Called after one of their leaves was rejected, cancelled or deleted (it no
 // longer uses days of the pay month). A waiting leave part that is with the Super Admin only is looked at again, oldest first, counting only
 // the leaves applied BEFORE it; when all its days now fit the month's first days it goes back to the Team Lead (then HR): the saved split,
@@ -351,7 +368,7 @@ async function rebalance(employeeId, { by = null, byUserId = null } = {}) {
   if (!s.applies || !employeeId) return [];
   const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
   if (!employee || await leadRule.isLeadEmployee(employee)) return [];
-  const waiting = await prisma.leaveRequest.findMany({ where: { employeeId, status: 'Pending' }, orderBy: { createdAt: 'asc' } });
+  const waiting = await prisma.leaveRequest.findMany({ where: { employeeId, status: 'Pending', type: OH.NOT_LEAVE }, orderBy: { createdAt: 'asc' } });
   const moved = [];
   for (const leave of waiting) { // eslint-disable-line no-restricted-syntax
     const meta = await leaveMeta.getMeta(leave.id); // eslint-disable-line no-await-in-loop
@@ -432,5 +449,5 @@ function noticeFor(split) {
 }
 
 module.exports = {
-  KEY, getSettings, saveSettings, status, plan, daysOnDates, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, rebalance, of, firstApprovers, shapeChain, approvalsFor, parts, noticeFor, explain, refusal,
+  KEY, getSettings, saveSettings, status, plan, daysOnDates, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, rebalance, of, firstApprovers, shapeChain, optionalChain, approvalsFor, parts, noticeFor, explain, refusal,
 };

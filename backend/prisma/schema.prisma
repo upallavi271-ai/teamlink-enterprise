@@ -1533,6 +1533,8 @@ model Holiday {
   name      String
   date      String
   type      String?  @default("Festival") // National Holiday | Festival | Optional
+  // optional holidays with the same group are one choice: a person takes one of them (utils/optionalHoliday.js)
+  choiceGroup String?
   createdAt DateTime @default(now())
 }
 

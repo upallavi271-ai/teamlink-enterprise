@@ -37,6 +37,7 @@ const PC = require('./payrollCycle'); // payroll cycle + the absent-without-leav
 const ANL = require('./absentNoLeave');
 const PS = require('./punchSources'); // where each punch came from (Web / Biometric / Pulse / HR)
 const WFH = require('./workFromHome'); // people on work from home: their empty working days read Present
+const OH = require('./optionalHoliday'); // an optional holiday somebody took is a holiday for that person
 
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -916,6 +917,8 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
   // An OPTIONAL holiday is a holiday only for whoever takes it, so it is not
   // a day off for everyone: those dates stay working days here.
   const holidayOf = new Map(holidays.filter((h) => h.type !== 'Optional').map((h) => [String(h.date).slice(0, 10), h.name]));
+  // ... and for whoever took it (an approved 'Optional Holiday' request, utils/optionalHoliday.js) it is a paid holiday, not leave.
+  const optionalOf = OH.takenDays(leaves, holidays);
   const logOf = new Map(imported.map((h) => [key(h.employeeId, h.date), h.punchTimes]));
   const regOf = new Map();
   const regRowOf = new Map();
@@ -937,7 +940,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       if (s.approverName) push(waitingFor, s.recordId, s.approverName);
     });
   }
-  const leaveRows = leaves.map((l) => ({
+  const leaveRows = leaves.filter((l) => !OH.isTaken(l)).map((l) => ({
     ...l, from: String(l.fromDate).slice(0, 10), to: String(l.toDate).slice(0, 10),
     // Half day = the form's marker OR a single date applied for 0.5 day (leaveText.halfOf).
     half: leaveHalfOf(l), unpaid: unpaidTypes.has(l.type),
@@ -980,7 +983,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
         date: d, record: recordOf.get(k) || null, punches: ps,
         leave: leave ? { id: leave.id, type: leave.type, half: leave.half, unpaid: leave.unpaid, approvedBy: leave.approvedBy || null } : null,
         pendingLeave: pend ? { id: pend.id, type: pend.type, half: pend.half, waitingFor: pend.waitingFor || null, approvedSoFar: pend.approvedSoFar || null } : null,
-        holiday: holidayOf.get(d) || null, joined, cfg, today, offs, now, preview,
+        holiday: holidayOf.get(d) || optionalOf.get(k) || null, joined, cfg, today, offs, now, preview,
         // The latest correction request for the day, when it is still waiting.
         regularization: regRowOf.has(k) && regRowOf.get(k).status === 'Pending' ? regRowOf.get(k) : null,
         noData: !withData.has(d),
@@ -998,7 +1001,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       // with a punch or a hand mark is never touched; a full-day leave, a holiday and a week off stay as they are.
       if (!row.superAdminPresent && !ps.length && !recordOf.has(k) && WFH.covers(wfhOf.get(employee.id), d)) fillFromHome(row, leave, pend);
       // one early logout a month is not cut (see giveFreeEarlyLogout above)
-      if (freeEarly && d >= EARLY_FREE_FROM && !holidayOf.get(d) && !offs.has(new Date(`${d}T00:00:00Z`).getUTCDay()) && shortOnlyForLeavingEarly(row, cfg)) {
+      if (freeEarly && d >= EARLY_FREE_FROM && !holidayOf.get(d) && !optionalOf.has(k) && !offs.has(new Date(`${d}T00:00:00Z`).getUTCDay()) && shortOnlyForLeavingEarly(row, cfg)) {
         const m = payMonthOf(d);
         if ((freeUsed.get(m) || 0) < freeEarly) { freeUsed.set(m, (freeUsed.get(m) || 0) + 1); giveFreeEarlyLogout(row, cfg); }
       }

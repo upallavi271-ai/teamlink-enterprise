@@ -87,7 +87,7 @@ async function evaluateTlRule(rule, request) {
   // count: TL-level approvals for this employee in the leave's start month.
   const ym = monthOf(request.fromDate);
   const sameMonth = await prisma.leaveRequest.findMany({
-    where: { employeeId: request.employeeId, fromDate: { startsWith: ym }, id: { not: request.id } },
+    where: { employeeId: request.employeeId, fromDate: { startsWith: ym }, id: { not: request.id }, type: require('./optionalHoliday').NOT_LEAVE }, // eslint-disable-line global-require
     select: { id: true },
   });
   const used = sameMonth.length ? await prisma.approvalStep.count({
