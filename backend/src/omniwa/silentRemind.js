@@ -102,7 +102,8 @@ function message(n, max, { edu = null, asked = '', te = false } = {}) {
     return te || edu.te ? `Sir / Madam, maa Job Portal lo meeru inka register avvaledu andi. Register ayite meeku nachina chaala manchi jobs ikkada unnayi, apply cheyochu:\n${url}` : `Sir / Madam, you have not registered on our Job Portal yet. Please register here: there are many more good jobs for you on the portal, and you can apply to them directly:\n${url}`;
   }
   if (last) return lead;
-  const owed = edu && edu.key ? require('./educationFlow').again(edu).trim() : asked; // eslint-disable-line global-require
+  // (a question kept from an older message may still start with the line the founder had removed)
+  const owed = edu && edu.key ? require('./educationFlow').again(edu).trim() : String(asked || '').replace(/Sorry, I could not follow that\.\s*/gi, ''); // eslint-disable-line global-require
   return owed ? `${lead}\n\n${owed}` : lead;
 }
 

@@ -56,6 +56,8 @@ function fromMessage(text) {
     salary: val(/^salary\s*:\s*(.*)$/i),
     mode: val(/^interview mode\s*:\s*(.*)$/i),
     jobType: val(/^job type\s*:\s*(.*)$/i),
+    // the message asks them for a time for the interview
+    asksSlot: /time slot|preferred (?:date|time)|availability (?:for|to attend)|convenient time/i.test(x) || null,
     link: (x.match(/https:\/\/(?:forms\.gle|docs\.google\.com\/forms)\/\S+/i) || [])[0] || null,
   };
 }
@@ -82,12 +84,23 @@ async function jobsFor(conv, deps = {}) {
   } catch (e) { log(`job not read: ${e.message}`); return []; }
 }
 
+/** The first real responsibility written in the JD: what the talk asks them about. null = the JD lists none. */
+function duty(jd) {
+  const lines = String(jd || '').split(/\r?\n/).map((x) => x.replace(/^[\s\-•*]*(?:\d+\s*[.)])?\s*/, '').trim());
+  const at = lines.findIndex((x) => /^(?:key |job |main )?(?:responsibilities|duties)(?: (?:&|and) \w+)?\s*:?$/i.test(x));
+  const line = at < 0 ? null : lines.slice(at + 1).find((x) => x);
+  return line && line.length > 20 && line.length <= 160 && !/:\s*$/.test(line) ? line.replace(/[.;, ]+$/, '') : null;
+}
+
 function card(r) {
   const f = O.read(r);
   const extra = CATALOGUE[r.reqCode] || {};
   const lines = String(r.jobDescription || r.description || '').split(/\r?\n/).map((x) => x.replace(/^[\s\-•*]+/, '').trim()).filter((x) => x.length > 25 && !/:\s*$|^(location|qualification|salary|experience|package)\b/i.test(x));
   const ad = r.ad || {};
-  const base = { ...f, experience: 'experience' in extra ? extra.experience : f.experience, salary: f.salary || extra.salary || null, role: lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
+  const jd = String(r.jobDescription || r.description || '');
+  const years = (jd.match(/\b\d{1,2}\s*(?:to|-|–)\s*\d{1,2}\s*(?:years|yrs)\b/i) || [])[0] || null;
+  const main = duty(jd);
+  const base = { ...f, duty: main, asksSlot: !!ad.asksSlot, experience: 'experience' in extra ? extra.experience : f.experience || years, salary: f.salary || extra.salary || null, role: main || lines.slice(0, 2).map((x) => x.replace(/[.;]+$/, '')).join('; ').slice(0, 220) || null };
   const said = Object.fromEntries(['title', 'positions', 'location', 'qualification', 'experience', 'salary', 'mode', 'jobType', 'link'].filter((k) => ad[k] && !(k === 'positions' && ad.positions.toLowerCase() === String(ad.title || '').toLowerCase())).map((k) => [k, ad[k]]));
   return { ...base, ...said, faculty: /professor|resident|faculty|consultant|medicine|anatomy|surg|gyn|chemistry/i.test(`${r.title} ${ad.positions || ''}`) };
 }
@@ -101,11 +114,14 @@ const skillQ = (title, faculty) => (faculty ? 'What is your highest qualificatio
             : 'Which work in your experience is closest to this role?');
 const STEPS = [
   ['experience', () => 'How many years of experience do you have in this kind of work?'],
-  ['skills', (c) => skillQ(c.title, c.faculty)],
+  // the qualification and the main work are the campaign's and its JD's own (founder 2026-12-23: the chat follows the JD)
+  ['qualification', (c) => (c.qualification && !c.faculty ? `This role asks for ${c.qualification}. What is your highest qualification and specialisation?` : null)],
+  ['skills', (c) => (c.duty && !c.faculty ? `This role involves: ${c.duty}. Have you handled this kind of work?` : skillQ(c.title, c.faculty))],
   ['current', () => 'May I know your current designation and company?'],
   ['location', (c) => (/multiple/i.test(c.location || '') ? 'What is your current location and preferred work location?' : `What is your current location, and are you fine working in ${c.location || 'the job location'}?`)],
   ['salary', () => 'What is your expected salary?'],
   ['notice', () => 'What is your notice period?'],
+  ['slot', (c) => (c.asksSlot ? `${c.mode ? `The interview mode is ${c.mode}. ` : ''}Which date and time suits you for the interview?` : null)],
   ['resume', () => 'Could you share your updated resume here?'],
 ];
 const NOT_INT = /not interested|no interest|interest (ledu|ledhu)|^\s*(no+|nope|vaddu)\s*[.!]*\s*$/i;
@@ -143,7 +159,7 @@ async function reply(conv, input, { jobs, state = {}, save = async () => {}, all
     if (r) { s.other = r.memory; s.step = 'done'; if (r.tag) tell(r.tag); return done(r.say.en); }
   }
   const next = () => {
-    const k = STEPS.find(([key]) => !s.answers[key]);
+    const k = STEPS.find(([key, ask]) => !s.answers[key] && ask(c));
     if (!k) { s.step = 'done'; tell('INT - Interested Candidate (screening complete)'); return done('Thank you, I have noted your details for our recruitment team.'); }
     s.step = k[0]; return done(k[1](c));
   };
