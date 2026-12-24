@@ -663,6 +663,45 @@ function startInterestSync() {
   if (first.unref) first.unref();
   if (timer.unref) timer.unref();
 }
+/* $1 = the signed-in recruiter ('' for the Admin), $2 = one person of those, or ''. At most 500 rows; total is the full count. */
+export function teamDetailSql(kind) {
+  const who = `with who as (
+      select r.* from recruiters r
+       where ($2 = '' or r.id = $2)
+         and ($1 = '' or r.id = $1
+          or exists (select 1 from recruiters l
+                      where l.id = $1 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
+                        and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end)))`;
+  const when = (col) => `to_char(${col} at time zone 'Asia/Kolkata', 'DD Mon HH24:MI')`;
+  const person = `c.name as "Name", c.phone as "Phone", c.email as "Email", c.location as "Location"`;
+  const from = {
+    files: `select i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", i.total_rows as "Rows", i.created_count as "New",
+              i.merged_count as "Already there", i.skipped_count as "Skipped", count(*) over() as total
+         from candidate_imports i join who w on w.id = i.recruiter_id order by i.created_at desc`,
+    new: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
+         from candidate_imports i join who w on w.id = i.recruiter_id join candidates c on c.import_id = i.id order by i.created_at desc, c.name`,
+    already: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
+         from candidate_imports i join who w on w.id = i.recruiter_id join candidate_merge_logs g on g.import_id = i.id
+         join candidates c on c.id = g.candidate_id order by i.created_at desc, c.name`,
+    skipped: `select x->>'reason' as "Why it was skipped", (select string_agg(v, ' | ') from jsonb_array_elements_text(
+                case when jsonb_typeof(x->'raw') = 'array' then x->'raw' else '[]'::jsonb end) v where v <> '') as "What the row had",
+              x->>'line' as "Row no", i.filename as "File", w.name as "Imported by", count(*) over() as total
+         from candidate_imports i join who w on w.id = i.recruiter_id,
+              jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
+        order by i.created_at desc`,
+    shine: mail('shine'), naukri: mail('naukri'),
+    sent: `select ${person}, w.name as "Sent by", count(*) over() as total
+         from applications a join who w on w.id = a.recruiter_id join candidates c on c.id = a.candidate_id
+        where a.ats_pushed_via = 'send_to_ats' order by c.name`,
+  }[kind];
+  function mail(source) {
+    return `select ${person}, w.name as "Mailbox of", count(*) over() as total
+         from (select distinct b.recruiter_id, m.candidate_id from email_messages m join email_mailboxes b on b.id = m.mailbox_id
+                where m.candidate_id is not null and m.from_address ilike '%${source}%') s
+         join who w on w.id = s.recruiter_id join candidates c on c.id = s.candidate_id order by c.name`;
+  }
+  return from ? `${who} ${from} limit 500` : '';
+}
 let integrationsRegistered = false;
 function registerTeamlinkIntegrations() {
   if (integrationsRegistered) return;
@@ -958,7 +997,7 @@ export function teamlinkFrontRouter({ root, express }) {
           where m.candidate_id is not null group by b.recruiter_id),
        sent as (
          select recruiter_id, count(distinct candidate_id)::int as n from applications where ats_pushed_via = 'send_to_ats' group by recruiter_id)
-       select w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
+       select w.id, w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
               coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
               coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri
@@ -994,11 +1033,28 @@ export function teamlinkFrontRouter({ root, express }) {
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
         sent: x.sent, joined: joined ? mineOf(x).length : null,
-        name: x.name, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
+        id: x.id, name: x.name, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
         created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
       })),
     });
   }));
+  /* what is behind a number on the Recruiters' data tiles: the same people as the tile counts (me, or my team when I lead) */
+  r.get('/api/teamlink/team-imports/detail', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
+    const sql = teamDetailSql(String(req.query.kind || ''));
+    if (!sql) return res.status(400).json({ error: 'Unknown list' });
+    const { withUser } = await portal();
+    const rows = await withUser(SYSTEM, async (c) => (await c.query(sql, [me, String(req.query.person || '')])).rows);
+    return res.json({ total: rows.length ? Number(rows[0].total) : 0, rows: rows.map(({ total, ...x }) => x) });
+  }));
+
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
   // THE TL DASHBOARD (2026-12-22): ./teamlink-analytics.mjs
   analyticsRoute({ r, wrap, root: ROOT, portal, system: SYSTEM, teamlinkApi, pushSecret });
