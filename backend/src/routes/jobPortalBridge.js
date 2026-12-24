@@ -98,6 +98,13 @@ router.get('/interested', async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// INTERESTED FROM SOMEBODY'S OWN PROMOTIONS (2026-12-24, utils/promoInterested.js). emails = whose; all=1 = everybody's (Admin).
+router.get('/promo-interested', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  const emails = String(req.query.emails || '').toLowerCase().split(',').filter(Boolean).slice(0, 500);
+  try { return res.json(await require('../utils/promoInterested').promoInterested(req.query.all === '1' ? null : emails)); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+
 // THE PORTAL'S TL DASHBOARD (2026-12-22): the counts only TeamLink can make (utils/portalAnalytics.js). Counts only, no names.
 router.get('/analytics', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });

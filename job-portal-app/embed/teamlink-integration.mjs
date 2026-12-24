@@ -895,6 +895,38 @@ export function teamlinkFrontRouter({ root, express }) {
   // WHO IMPORTED HOW MUCH, FOR THE PERSON ASKING (founder 2026-12-22: "tls ki emo aa recruiter antha data import chesaru ... position tho
   // patu ... shine mail nunchi enni import ayyayi"). An Admin: everyone; a team lead: their team (a BDE lead: the BDE department); a
   // recruiter: themself. Files / rows / new / already-there (merged) / skipped from the import records; Shine and Naukri from their mailbox.
+  /* who said Interested to MY promotions (a team lead: their department's recruiters'; the Admin: everybody's) */
+  r.get('/api/teamlink/promo-interested', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
+    let query = 'all=1';
+    if (me) {
+      const { withUser } = await portal();
+      const team = await withUser(SYSTEM, async (c) => (await c.query(
+        `select lower(r.email) as email from recruiters r
+          where r.id = $1
+             or exists (select 1 from recruiters l
+                         where l.id = $1 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
+                           and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end)`,
+        [me])).rows);
+      query = `emails=${encodeURIComponent(team.map((x) => x.email).filter(Boolean).join(','))}`;
+    }
+    if (!pushSecret()) return res.json({ total: 0, people: [] });
+    try {
+      const out = await fetch(`${teamlinkApi()}/api/public/job-portal/promo-interested?${query}`, {
+        headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(10000),
+      });
+      if (!out.ok) return res.status(502).json({ error: 'TeamLink did not answer' });
+      return res.json(await out.json());
+    } catch { return res.status(502).json({ error: 'TeamLink did not answer' }); }
+  }));
+
   r.get('/api/teamlink/team-imports', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
     const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
