@@ -663,6 +663,11 @@ function startInterestSync() {
   if (first.unref) first.unref();
   if (timer.unref) timer.unref();
 }
+/* a filter date from the screen: YYYY-MM-DD or nothing */
+const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+/* the India day of a timestamp is between $n and $n+1 ('' = no limit) */
+const inDates = (col, n) => `($${n} = '' or (${col} at time zone 'Asia/Kolkata')::date >= nullif($${n}, '')::date)
+      and ($${n + 1} = '' or (${col} at time zone 'Asia/Kolkata')::date <= nullif($${n + 1}, '')::date)`;
 /* $1 = the signed-in recruiter ('' for the Admin), $2 = one person of those, or ''. At most 500 rows; total is the full count. */
 export function teamDetailSql(kind) {
   const who = `with who as (
@@ -677,30 +682,36 @@ export function teamDetailSql(kind) {
   const from = {
     files: `select i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", i.total_rows as "Rows", i.created_count as "New",
               i.merged_count as "Already there", i.skipped_count as "Skipped", count(*) over() as total
-         from candidate_imports i join who w on w.id = i.recruiter_id order by i.created_at desc`,
+         from candidate_imports i join who w on w.id = i.recruiter_id where ${inDates('i.created_at', 3)} order by i.created_at desc`,
     new: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
-         from candidate_imports i join who w on w.id = i.recruiter_id join candidates c on c.import_id = i.id order by i.created_at desc, c.name`,
+         from candidate_imports i join who w on w.id = i.recruiter_id join candidates c on c.import_id = i.id where ${inDates('i.created_at', 3)} order by i.created_at desc, c.name`,
     already: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
          from candidate_imports i join who w on w.id = i.recruiter_id join candidate_merge_logs g on g.import_id = i.id
-         join candidates c on c.id = g.candidate_id order by i.created_at desc, c.name`,
+         join candidates c on c.id = g.candidate_id where ${inDates('i.created_at', 3)} order by i.created_at desc, c.name`,
     skipped: `select x->>'reason' as "Why it was skipped", (select string_agg(v, ' | ') from jsonb_array_elements_text(
                 case when jsonb_typeof(x->'raw') = 'array' then x->'raw' else '[]'::jsonb end) v where v <> '') as "What the row had",
               x->>'line' as "Row no", i.filename as "File", w.name as "Imported by", count(*) over() as total
          from candidate_imports i join who w on w.id = i.recruiter_id,
               jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
-        order by i.created_at desc`,
+        where ${inDates('i.created_at', 3)} order by i.created_at desc`,
     shine: mail('shine'), naukri: mail('naukri'),
     sent: `select ${person}, w.name as "Sent by", count(*) over() as total
          from applications a join who w on w.id = a.recruiter_id join candidates c on c.id = a.candidate_id
-        where a.ats_pushed_via = 'send_to_ats' order by c.name`,
+        where a.ats_pushed_via = 'send_to_ats' and ${inDates('a.ats_pushed_at', 3)} order by c.name`,
+    /* the skipped rows of one person's files as they were read (cells), to import them again */
+    cells: `select i.id as "importId", i.filename as "file", x->'raw' as "cells", count(*) over() as total
+         from candidate_imports i join who w on w.id = i.recruiter_id,
+              jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
+        where ${inDates('i.created_at', 3)} and w.id = $1 and jsonb_typeof(x->'raw') = 'array' and coalesce(x->>'reason', '') not like 'skipped%' order by i.created_at desc`,
   }[kind];
   function mail(source) {
     return `select ${person}, w.name as "Mailbox of", count(*) over() as total
          from (select distinct b.recruiter_id, m.candidate_id from email_messages m join email_mailboxes b on b.id = m.mailbox_id
-                where m.candidate_id is not null and m.from_address ilike '%${source}%') s
+                where m.candidate_id is not null and m.from_address ilike '%${source}%' and ${inDates('m.received_at', 3)}) s
          join who w on w.id = s.recruiter_id join candidates c on c.id = s.candidate_id order by c.name`;
   }
-  return from ? `${who} ${from} limit 500` : '';
+  /* every list takes the same four values; the ones a list does not use are still named so Postgres can type them */
+  return from ? `${who}, args as (select $1::text, $2::text, $3::text, $4::text) ${from} limit ${kind === 'cells' ? 5000 : 500}` : '';
 }
 let integrationsRegistered = false;
 function registerTeamlinkIntegrations() {
@@ -988,22 +999,23 @@ export function teamlinkFrontRouter({ root, express }) {
        files as (
          select recruiter_id, count(*)::int as files, coalesce(sum(total_rows),0)::int as rows_read, coalesce(sum(created_count),0)::int as created,
                 coalesce(sum(merged_count),0)::int as merged, coalesce(sum(skipped_count),0)::int as skipped, max(created_at) as last_import
-           from candidate_imports group by recruiter_id),
+           from candidate_imports where ${inDates('created_at', 2)} group by recruiter_id),
        mail as (
          select b.recruiter_id,
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%shine%')::int as shine,
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%naukri%')::int as naukri
            from email_messages m join email_mailboxes b on b.id = m.mailbox_id
-          where m.candidate_id is not null group by b.recruiter_id),
+          where m.candidate_id is not null and ${inDates('m.received_at', 2)} group by b.recruiter_id),
        sent as (
-         select recruiter_id, count(distinct candidate_id)::int as n from applications where ats_pushed_via = 'send_to_ats' group by recruiter_id)
+         select recruiter_id, count(distinct candidate_id)::int as n from applications
+          where ats_pushed_via = 'send_to_ats' and ${inDates('ats_pushed_at', 2)} group by recruiter_id)
        select w.id, w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
               coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
               coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri
          from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id
         where $1 <> '' or f.files > 0 or mm.shine > 0 or mm.naukri > 0
-        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me])).rows);
+        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to)])).rows);
     // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
     let joined = null;
     if (pushSecret()) {
@@ -1049,9 +1061,10 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
     const sql = teamDetailSql(String(req.query.kind || ''));
+    const range = [day(req.query.from), day(req.query.to)];
     if (!sql) return res.status(400).json({ error: 'Unknown list' });
     const { withUser } = await portal();
-    const rows = await withUser(SYSTEM, async (c) => (await c.query(sql, [me, String(req.query.person || '')])).rows);
+    const rows = await withUser(SYSTEM, async (c) => (await c.query(sql, [me, String(req.query.person || ''), ...range])).rows);
     return res.json({ total: rows.length ? Number(rows[0].total) : 0, rows: rows.map(({ total, ...x }) => x) });
   }));
 
