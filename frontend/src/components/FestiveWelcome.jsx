@@ -1,6 +1,7 @@
 // THE CHRISTMAS WELCOME (founder 2026-12-24: "when employee open the application its showing like christmas celebration theme,
-// colourful balloons and santa"). Staff only (components/Shell.jsx). Each time the app is opened: balloons, snow and a greeting with
-// Santa, which closes itself; a string of lights stays along the top on those days. Nothing here blocks a click. Days: utils/festive.js.
+// colourful balloons and santa"). Staff only (components/Shell.jsx). Every time the app is opened or the page is refreshed (founder:
+// "any number of times"): balloons, snow and a greeting with Santa, which closes itself; a string of lights stays along the top on
+// those days. Moving between screens does not bring it back. Nothing here blocks a click. Days: utils/festive.js.
 import { useEffect, useState } from 'react';
 import { BRAND } from '../brand.js';
 import { festiveOn } from '../utils/festive.js';
@@ -47,18 +48,14 @@ function Santa() {
 
 export default function FestiveWelcome({ user }) {
   const on = festiveOn();
-  const key = `tl-christmas-2026-${user?.id || ''}`;
-  const [open, setOpen] = useState(() => {
-    try { return on && !sessionStorage.getItem(key); } catch { return on; }
-  });
+  const [open, setOpen] = useState(on);
   useEffect(() => {
     if (!open) return undefined;
-    try { sessionStorage.setItem(key, '1'); } catch { /* a private window: it may show again */ }
     const timer = setTimeout(() => setOpen(false), STAY_MS);
     const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', esc);
     return () => { clearTimeout(timer); window.removeEventListener('keydown', esc); };
-  }, [open, key]);
+  }, [open]);
 
   if (!on) return null;
   const first = String(user?.name || '').replace(/\(.*\)/, '').trim().split(/\s+/)[0];
