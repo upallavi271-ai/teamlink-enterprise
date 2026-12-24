@@ -637,11 +637,38 @@ function startSmsStatusPoll() {
   }, 5 * 60 * 1000);
   if (timer.unref) timer.unref();
 }
+/* People who said "Interested" in TeamLink's WhatsApp chat are Interested in the Talent Pool too. Only somebody with no
+   answer yet is changed: a recruiter's own "Not Interested" (or a later stage) is never overwritten. */
+export async function syncChatInterested({ api = teamlinkApi(), secret = pushSecret(), fetchFn = fetch, withUser } = {}) {
+  if (!secret) return 0;
+  const res = await fetchFn(`${api}/api/public/job-portal/interested`, { headers: { 'x-job-portal-secret': secret }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`TeamLink answered ${res.status}`);
+  const people = (await res.json()).people || [];
+  const phones = people.map((p) => p.phone).filter((p) => String(p || '').length === 10);
+  const emails = people.map((p) => p.email).filter(Boolean);
+  if (!phones.length && !emails.length) return 0;
+  const run = withUser || (await portal()).withUser;
+  return run(SYSTEM, async (c) => (await c.query(
+    `update candidates set pool_status = 'interested'
+      where coalesce(pool_status, 'sourced') in ('sourced', 'registered')
+        and (right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 10) = any($1) or lower(coalesce(email, '')) = any($2))
+      returning id`, [phones, emails])).rows.length);
+}
+function startInterestSync() {
+  if (/^(1|true)$/i.test(String(process.env.DISABLE_BACKGROUND_WORK || ''))) return;
+  const run = () => syncChatInterested().then((n) => { if (n) log(`chat interest: ${n} marked Interested`); })
+    .catch((err) => log('chat interest:', String((err && err.message) || err).slice(0, 120)));
+  const first = setTimeout(run, 60 * 1000);
+  const timer = setInterval(run, 5 * 60 * 1000);
+  if (first.unref) first.unref();
+  if (timer.unref) timer.unref();
+}
 let integrationsRegistered = false;
 function registerTeamlinkIntegrations() {
   if (integrationsRegistered) return;
   integrationsRegistered = true;
   startSmsStatusPoll();
+  startInterestSync();
   hostApi().then((H) => {
     H.useHostIntegrations({ load: () => pullTeamlinkIntegrations(), sendSms: relaySmsToTeamlink });
     log('integrations: the portal uses TeamLink Administration > Integrations for the channels it has not connected itself');

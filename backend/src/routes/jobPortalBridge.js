@@ -86,6 +86,18 @@ router.get('/joined-month', async (req, res, next) => {
   try { return res.json(await require('../utils/portalJoined').joinedThisMonth(String(req.query.month || ''))); } catch (err) { return next(err); } // eslint-disable-line global-require
 });
 
+// WHO SAID "INTERESTED" IN THE WHATSAPP CHAT (2026-12-24): the portal marks the same people Interested in its Talent Pool.
+router.get('/interested', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try {
+    const prisma = require('../db'); // eslint-disable-line global-require
+    const said = await prisma.$queryRawUnsafe('SELECT "personId" FROM "WaChatMeta" WHERE "personType" = \'CANDIDATE\' AND "intent" = \'interested\'')
+      .catch(() => []); // no chat has been used yet: the table is not there
+    const people = await prisma.candidate.findMany({ where: { id: { in: said.map((x) => String(x.personId)) } }, select: { phone: true, email: true } });
+    return res.json({ people: people.map((c) => ({ phone: String(c.phone || '').replace(/\D/g, '').slice(-10), email: String(c.email || '').toLowerCase() })) });
+  } catch (err) { return next(err); }
+});
+
 // THE PORTAL'S TL DASHBOARD (2026-12-22): the counts only TeamLink can make (utils/portalAnalytics.js). Counts only, no names.
 router.get('/analytics', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
