@@ -31,6 +31,7 @@
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const { sendMail } = require('./mailer');
+const { pictureMail } = require('./announcementMail'); // an announcement's picture goes in its email too (2026-12-23)
 const { logAudit } = require('./audit');
 const { localDate, localTime } = require('./attendanceDays');
 
@@ -581,7 +582,8 @@ async function sendDigests({ now = new Date(), mailer = sendMail, testMode = fal
 const retriesDoneOf = (st) => { const m = /will retry, (\d) left/.exec(String(st || '')); return m ? MAX_RETRIES - Number(m[1]) : null; };
 const testFilter = (r, testMode, scope) => (testMode ? !!scope && (scope.userIds.includes(r.userId) || /zz-am-/i.test(r.recipient || '')) : !isTest(r.recipient));
 async function sendRow(row, { mailer, retriesDone = 0, manual = false }) {
-  const r = await mailer({ to: row.recipient, subject: `TeamLink — ${row.title}`, text: row.message || row.title, useEmployeeFrom: false });
+  const picture = await pictureMail({ title: row.title, text: row.message, madeAt: row.createdAt });
+  const r = await mailer({ to: row.recipient, subject: `TeamLink — ${row.title}`, text: row.message || row.title, useEmployeeFrom: false, ...picture });
   const status = statusOfResult(r, retriesDone, manual);
   await prisma.notification.update({ where: { id: row.id }, data: { status } });
   return status;
@@ -765,7 +767,9 @@ async function sendBells({ now, mailer, settings, testMode, scope }) {
       }
       const text = String(b.message || b.title).replace(/(^|\n)Open: (\/\S*)/g, (m, nl, p) => `${nl}Open: ${base ? base + p : p}`);
       // eslint-disable-next-line no-await-in-loop
-      const r = await mailer({ to: u.email, subject: `TeamLink — ${b.title}`, text, useEmployeeFrom: false, canWait: true });
+      const picture = await pictureMail({ title: b.title, text, madeAt: b.createdAt }); // eslint-disable-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop
+      const r = await mailer({ to: u.email, subject: `TeamLink — ${b.title}`, text, useEmployeeFrom: false, canWait: true, ...picture });
       // the mail server's hourly limit: nothing is written down, so a later run sends it (it used to be marked failed for good)
       if (r.hourlyLimit) break;
       const status = statusOfResult(r, 0);

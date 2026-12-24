@@ -247,6 +247,9 @@ function reservedTestAddress(addr) {
 async function sendQueued(rows, { subject, text, senderEmail, senderName }) {
   // eslint-disable-next-line global-require
   const messaging = require('./messaging');
+  // an announcement with a picture: its emails show it (one look for the whole list, which shares one notice)
+  // eslint-disable-next-line global-require
+  const picture = rows.length ? await require('./announcementMail').pictureMail({ title: subject, text, madeAt: rows[0].createdAt }) : {};
   for (const row of rows) {
     // claimed first ("Sending"), so the resume sweep below and this loop never send one mail twice
     // eslint-disable-next-line no-await-in-loop
@@ -255,12 +258,13 @@ async function sendQueued(rows, { subject, text, senderEmail, senderName }) {
     // One retry for a transient failure; the per-channel rate limit lives in
     // messaging.send().
     // eslint-disable-next-line no-await-in-loop
-    let result = await messaging.send(row.channel || 'Email', { to: row.recipient, kind: 'bulk', subject, text, vars: [text], senderEmail, senderName });
+    const extra = (row.channel || 'Email') === 'Email' ? picture : {};
+    let result = await messaging.send(row.channel || 'Email', { to: row.recipient, kind: 'bulk', subject, text, vars: [text], senderEmail, senderName, ...extra });
     if (!result.ok && result.transient) {
       // eslint-disable-next-line no-await-in-loop
       await new Promise((r) => { setTimeout(r, 3000); });
       // eslint-disable-next-line no-await-in-loop
-      result = await messaging.send(row.channel || 'Email', { to: row.recipient, kind: 'bulk', subject, text, vars: [text], senderEmail, senderName });
+      result = await messaging.send(row.channel || 'Email', { to: row.recipient, kind: 'bulk', subject, text, vars: [text], senderEmail, senderName, ...extra });
     }
     // eslint-disable-next-line no-await-in-loop
     await prisma.notification.update({
