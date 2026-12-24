@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
+import { REJECTED_BY_OPTIONS } from '../../atsVocab';
 import { shortDate } from './rejectionUi.jsx';
 import StillFits, { forgetStillFits } from './StillFits.jsx';
 import './Rejections.css';
@@ -26,6 +27,7 @@ export default function RejectionHistory({ candidateId, onChanged }) {
   const [busy, setBusy] = useState('');
   const [notes, setNotes] = useState({});
   const [lift, setLift] = useState(null); // reason text while lifting
+  const [edit, setEdit] = useState(null); // { applicationId, by, why } while a reason is being edited
 
   const load = useCallback(() => {
     if (!candidateId) return;
@@ -66,6 +68,22 @@ export default function RejectionHistory({ candidateId, onChanged }) {
       if (onChanged) onChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'Could not lift the block. Please try again.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveReason() {
+    setBusy('edit');
+    setError('');
+    try {
+      await api.patch(`/applications/${edit.applicationId}/rejection`, { rejectedBy: edit.by, reason: edit.why.trim() });
+      setEdit(null);
+      setSaid('Reason updated.');
+      load();
+      if (onChanged) onChanged();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not save the reason. Please try again.');
     } finally {
       setBusy('');
     }
@@ -133,6 +151,30 @@ export default function RejectionHistory({ candidateId, onChanged }) {
           </div>
           {h.detail && <div className="rjx-sub">{h.detail}</div>}
           {h.clientSaid && <div className="rjx-said">{`Client said: "${h.clientSaid}"`}</div>}
+          {h.canEdit && (!edit || edit.applicationId !== h.applicationId) && (
+            <div className="rjx-row" style={{ marginTop: 4 }}>
+              <button type="button" className="btn btn-sm" onClick={() => { setSaid(''); setError(''); setEdit({ applicationId: h.applicationId, by: h.side || '', why: h.detail || '' }); }}>✎ Edit reason</button>
+            </div>
+          )}
+          {h.canEdit && edit && edit.applicationId === h.applicationId && (
+            <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
+              <label className="rjx-field">
+                <span>Whose decision</span>
+                <select value={edit.by} onChange={(e) => setEdit({ ...edit, by: e.target.value })}>
+                  <option value="">Select…</option>
+                  {REJECTED_BY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+              <label className="rjx-field">
+                <span>Reason</span>
+                <textarea rows={3} maxLength={500} value={edit.why} onChange={(e) => setEdit({ ...edit, why: e.target.value })} />
+              </label>
+              <div className="rjx-row">
+                <button type="button" className="btn btn-sm" disabled={busy === 'edit'} onClick={() => { setEdit(null); setError(''); }}>Cancel</button>
+                <button type="button" className="btn btn-sm btn-primary" disabled={busy === 'edit' || !edit.by || !edit.why.trim()} onClick={saveReason}>Save reason</button>
+              </div>
+            </div>
+          )}
         </div>
       ))}
       {doNotUse !== 'approved' && (

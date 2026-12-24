@@ -57,6 +57,15 @@ const ROLE_WORD = {
 };
 const roleWord = (r) => ROLE_WORD[r] || '';
 
+// WHO MAY EDIT THE WORDS OF A REJECTION: the person who recorded it, or a team lead and above (and the BDE TL, who leads that desk).
+// The move rule itself (may this login Reject at the step it was at) is checked as well, by the caller.
+function mayEditReason(user, { byUserId } = {}) {
+  if (!user || [user.atsRole, user.role].includes('CLIENT')) return false;
+  if (byUserId && byUserId === user.id) return true;
+  const P = require('./permissions'); // eslint-disable-line global-require
+  return P.stageGlobal(user) || require('./scope').isBdeTl(user) || ['TL', 'STL', 'MANAGER', 'ASSISTANT_MANAGER'].includes(P.stageRoleOf(user)); // eslint-disable-line global-require
+}
+
 // ---------------------------------------------------------------------------
 // THE INDEX — every application currently at REJECTED, with its latest
 // rejection event. Read for the whole company once and kept for two minutes
@@ -135,6 +144,7 @@ async function loadIndex() {
       reason: reasonOf(e),
       detail: detailOf(e) || (e && isPlaceholder(e) && a.interviewFeedback ? String(a.interviewFeedback).slice(0, 300) : null),
       fromStage: e && e.fromStage ? stageLabel(e.fromStage) : null,
+      fromStageKey: e ? e.fromStage || null : null,
       // What the client said, in their words (the reject dialog asks for it
       // when the side is Client; kept on the event's comment).
       clientSaid: e && e.actorSide === 'Client' && e.comment && e.comment !== (e.reasonDetail || '') ? e.comment : null,
@@ -503,6 +513,7 @@ module.exports = {
   reconsiderNote,
   requestDoNotUse,
   canDecide,
+  mayEditReason,
   shortDate,
   RULES_ID,
   rejectionRules,

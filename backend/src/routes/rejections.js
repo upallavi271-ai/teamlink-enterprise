@@ -25,7 +25,7 @@ const { requireAuth, requirePerm, requireProduct, can } = require('../middleware
 const {
   requirementWhere, candidateWhere, matches, OUT_OF_SCOPE,
 } = require('../utils/scope');
-const { stageGlobal } = require('../utils/permissions');
+const { stageGlobal, canMoveToStage } = require('../utils/permissions');
 const { requirementIsLive, REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab');
 const { logAudit } = require('../utils/audit');
 const { notifyUsers } = require('../utils/notify');
@@ -173,6 +173,13 @@ router.get('/candidate/:id', async (req, res) => {
       reason: x.reason, detail: x.detail, requestedBy: x.by, at: x.at, approverName: x.dnu.approverName, canDecide: mayDecide,
     });
   }
+  // "Edit reason" shows only where the save would be accepted (routes/applications.js PATCH /:id/rejection checks again)
+  const visible = await Promise.all(hist.visible.map(async (h) => {
+    const rec = all.find((x) => x.applicationId === h.applicationId);
+    const canEdit = !!(rec && rec.eventId) && rj.mayEditReason(req.user, rec)
+      && !(await canMoveToStage(req.user, 'REJECTED', { fromStage: rec.fromStageKey, internal: rec.internal }));
+    return { ...h, canEdit };
+  }));
   return res.json({
     candidateId: candidate.id,
     name: candidate.name,
@@ -180,7 +187,7 @@ router.get('/candidate/:id', async (req, res) => {
     doNotUse: hist.doNotUse,
     total: hist.count,
     hiddenCount: hist.hiddenCount,
-    history: hist.visible,
+    history: visible,
     requests,
     dnuReasons: rj.DNU_REASONS,
     canLift: candidate.profileStatus === rj.DNU_STATUS && stageGlobal(req.user),

@@ -1620,6 +1620,44 @@ router.patch('/:id/stage', async (req, res, next) => {
   }
 });
 
+// EDIT THE REASON OF A REJECTION (user 2026-12-23: a recruiter rejected someone and then had no way to put the right words on it).
+// The same rejection, not a second one: the latest history entry into REJECTED takes the new decision and words (filed under "Other",
+// as "Write my own reason" does). What it said before is kept in the audit log. Nothing is sent to anyone and the step does not change.
+router.patch('/:id/rejection', async (req, res, next) => {
+  try {
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+      include: { candidate: true, requirement: { include: { client: true, recruiter: true, bde: true } } },
+    });
+    if (!app) return res.status(404).json({ error: 'Application not found' });
+    if (!applicationInScope(req.user, app)) return res.status(403).json(OUT_OF_SCOPE);
+    if (app.stage !== 'REJECTED') return res.status(409).json({ error: 'This person is not rejected here, so there is no rejection reason to edit.' });
+    const ev = await prisma.applicationStageEvent.findFirst({ where: { applicationId: app.id, toStage: 'REJECTED' }, orderBy: { createdAt: 'desc' } });
+    if (!ev) return res.status(404).json({ error: 'No rejection record was found to edit.' });
+    const rj = require('../utils/rejections'); // eslint-disable-line global-require
+    if (!rj.mayEditReason(req.user, { byUserId: ev.actorUserId })) return res.status(403).json({ error: 'Only the person who rejected, or a team lead, can edit this reason.' });
+    // the same rule as rejecting at the step the person was at (after the client, that is the BDE TL's)
+    const refusal = await canMoveToStage(req.user, 'REJECTED', { fromStage: ev.fromStage, internal: hiringTypeOf(app, app.requirement) === 'TeamLink Internal Hire' });
+    if (refusal) return res.status(refusal.status).json(refusal.body);
+    const side = String((req.body && req.body.rejectedBy) || '').trim();
+    if (!REJECTED_BY.includes(side)) return res.status(400).json({ error: `Say whose decision the rejection was: ${REJECTED_BY.map((s) => REJECTED_BY_LABEL[s]).join(', ')}.` });
+    const why = String((req.body && req.body.reason) || '').trim().slice(0, 500);
+    if (!why) return res.status(400).json({ error: 'Write the reason.' });
+    const words = (s, c, d, m) => [REJECTED_BY_LABEL[s] || s, c, d, m && m !== d ? m : null].filter(Boolean).join(' · ').slice(0, 600);
+    // what the client said (the event's comment) stays; a comment that only repeated the old reason goes with it
+    const kept = ev.comment && ev.comment !== ev.reasonDetail ? ev.comment : null;
+    await prisma.applicationStageEvent.update({ where: { id: ev.id }, data: { actorSide: side, reasonCategory: 'Other', reasonDetail: why, comment: kept } });
+    await logAudit({
+      userId: req.user.id, actorName: req.user.name, action: 'Rejection reason edited', entity: 'Application', entityId: app.id,
+      fromValue: words(ev.actorSide, ev.reasonCategory, ev.reasonDetail, ev.comment), toValue: words(side, 'Other', why),
+    });
+    rj.invalidate();
+    return res.json({ ok: true, message: 'Reason updated.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;
 // Re-exported from the engine so any older importer of this name keeps
 // working and there is still only ONE table.
