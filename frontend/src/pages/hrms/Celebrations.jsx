@@ -1,7 +1,8 @@
 // COMPANY CELEBRATIONS (founder 2026-12-23): HR applies (the Super Admin may too), the Super Admin approves or rejects with a
-// remark. A section inside Employee Services > Announcements. The server says who may see it (GET /celebrations/access); everybody else gets nothing here.
+// remark. A section inside Employee Services > Announcements, and the waiting ones again on the Super Admin's Dashboard.
+// The server says who may see it (GET /celebrations/access); everybody else gets nothing here.
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Fold from '../../components/Fold.jsx';
@@ -132,6 +133,45 @@ function Requests({ access, onChanged }) {
       {rows && rows.length > 0 && <Pager page={page} noun="requests" />}
       {form && <RequestForm row={form.row} decides={access.canDecide} onClose={() => { setForm(null); load(); }} onSaved={saved} />}
       {deciding && <DecideForm row={deciding.row} decision={deciding.decision} own={deciding.row.requestedById === user?.id} onClose={() => setDeciding(null)} onSaved={saved} onStale={(message) => { setDeciding(null); setNote(message); load(); }} />}
+    </div>
+  );
+}
+
+// The waiting requests on the Super Admin's Dashboard (founder 2026-12-23: "Yes, show there"). Nothing at all when none is waiting.
+export function CelebrationsWaiting() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [note, setNote] = useState('');
+  const [deciding, setDeciding] = useState(null); // { row, decision }
+  const load = () => api.get('/celebrations/access')
+    .then((a) => (a.data.canDecide && a.data.pending ? api.get('/celebrations').then((r) => r.data.rows.filter((x) => x.status === 'Pending')) : []))
+    .then(setRows)
+    .catch(() => {}); // a card that cannot load stays away; the section in Announcements still works
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const done = (message) => { setDeciding(null); setNote(message); load(); };
+  if (!rows.length && !note) return null;
+  return (
+    <div className="panel" role="region" aria-label="Celebrations waiting for your approval">
+      <div className="panel-head">
+        <h3>Celebrations waiting for your approval{rows.length ? `: ${rows.length}` : ''}</h3>
+        <Link className="link-btn" to="/employee-services?tab=announcements&section=celebrations">Open all →</Link>
+      </div>
+      {note && <div className="notice" role="status" style={{ margin: '8px 14px' }}>{note}</div>}
+      {rows.slice(0, 5).map((r) => (
+        <AssignRow key={r.id}>
+          <span style={{ minWidth: 0 }}>
+            <b>{r.name}</b><br />
+            <span style={{ fontSize: 12.5 }}>{whenText(r)} · {r.place} · Budget {rupees(r.budget)}</span><br />
+            {r.notes && <><span className="cell-muted" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{r.notes}</span><br /></>}
+            <span className="cell-muted" style={{ fontSize: 11.5 }}>Asked by {r.requestedBy} on {stamp(r.createdAt)}</span>
+          </span>
+          <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setNote(''); setDeciding({ row: r, decision: 'Approved' }); }}>Approve</button>
+            <button type="button" className="btn btn-sm" onClick={() => { setNote(''); setDeciding({ row: r, decision: 'Rejected' }); }}>Reject</button>
+          </span>
+        </AssignRow>
+      ))}
+      {deciding && <DecideForm row={deciding.row} decision={deciding.decision} own={deciding.row.requestedById === user?.id} onClose={() => setDeciding(null)} onSaved={done} onStale={done} />}
     </div>
   );
 }
