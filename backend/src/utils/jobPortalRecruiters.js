@@ -198,6 +198,34 @@ function ensureBdesQuietly(opts = {}) {
     .catch(() => null);
 }
 
+// HR IMPORTS CANDIDATES TOO (founder 2026-12-24). The portal login is for the separate HR login (role HR), not for anybody's own employee
+// login: it gets a portal recruiter login (department HR) with the same email, so it signs in from TeamLink, imports and sees its own.
+// Closed or exited logins are not included. users = one login only (launch).
+async function hrs() {
+  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'HR' }, { atsRole: 'HR' }] }, select: { name: true, email: true, status: true, role: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
+  return rows.filter((u) => !['SUPER_ADMIN', 'ADMIN', 'CLIENT', 'CANDIDATE'].includes(u.role) && String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u))
+    .map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
+}
+async function ensureHrs({ apply = false, users = null } = {}) {
+  const list = users || await hrs();
+  if (!list.length) return { dryRun: !apply, results: [] };
+  const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
+  const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
+    method: 'POST', timeoutMs: 60000,
+    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, department: 'HR', designation: 'HR' })), dryRun: !apply },
+  });
+  return { dryRun: !!(res && res.dryRun), results: (res && res.results) || [] };
+}
+function ensureHrsQuietly(opts = {}) {
+  return ensureHrs({ apply: true, ...opts })
+    .then((out) => {
+      const made = out.results.filter((r) => r.result === 'created').length;
+      if (made) console.log(`[job-portal] ${made} HR login(s) added to the Job Portal`);
+      return out;
+    })
+    .catch(() => null);
+}
+
 // PAST EMPLOYEES HAVE NO JOB PORTAL (founder 2026-12-21). Everyone whose TeamLink login is closed (not Active) or whose employment ended
 // (Exited / Relieved / Terminated) has their portal recruiter login suspended - never deleted; imports and history stay. Super Admin,
 // clients and candidates are never judged here (utils/leftLogin.js). apply=false only lists them.
@@ -220,4 +248,4 @@ function closeLeftQuietly() {
     .catch(() => null);
 }
 
-module.exports = { leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
+module.exports = { hrs, ensureHrs, ensureHrsQuietly, leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };

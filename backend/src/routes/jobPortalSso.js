@@ -48,6 +48,13 @@ router.post('/launch', async (req, res) => {
   if (sso.portalRoleOf(req.user) === 'RECRUITER' && isBdeDesk) {
     await require('../utils/jobPortalRecruiters').ensureBdesQuietly({ users: [{ name: req.user.name, email: String(req.user.email).trim().toLowerCase()}] }); // eslint-disable-line global-require
   }
+  if (sso.portalRoleOf(req.user) === 'RECRUITER') {
+    // somebody in HR: their portal login is made now if it is not there yet
+    const R = require('../utils/jobPortalRecruiters'); // eslint-disable-line global-require
+    const mine = String(req.user.email).trim().toLowerCase();
+    const hr = (await R.hrs().catch(() => [])).find((p) => p.email === mine);
+    if (hr) await R.ensureHrsQuietly({ users: [hr] });
+  }
   await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Opened the Job Portal (signed in from TeamLink)', entity: 'JobPortal' }).catch(() => {});
   const token = sso.launchToken(req.user, claims);
   return res.json({ url: `/jobs/hrms-sso.html#token=${encodeURIComponent(token)}${next ? `&next=${encodeURIComponent(next)}` : ''}` });

@@ -663,6 +663,21 @@ function startInterestSync() {
   if (first.unref) first.unref();
   if (timer.unref) timer.unref();
 }
+/* the rows earlier imports left out, taken in once (reimport-skipped.mjs): a few minutes after start, when the portal is up */
+function startSkippedReimport() {
+  if (/^(1|true)$/i.test(String(process.env.DISABLE_BACKGROUND_WORK || ''))) return;
+  const run = async () => {
+    const at = (p) => import(pathToFileURL(join(ROOT, 'api', 'src', p)).href);
+    const sheet = await at('routes/spreadsheet.js');
+    const route = sheet.default().stack.find((l) => l.route && l.route.path === '/candidates/import' && l.route.methods.post);
+    const { withUser } = await portal();
+    const { reimportSkipped } = await import('./reimport-skipped.mjs');
+    const t = await reimportSkipped({ withUser, system: SYSTEM, handler: route.route.stack.at(-1).handle, helpers: sheet, log });
+    if (t.files || t.failed) log(`skipped rows again: ${t.files} file(s), ${t.rows} row(s): ${t.added} added, ${t.already} already there, ${t.noContact} with no number or email, ${t.failed} failed`);
+  };
+  const first = setTimeout(() => run().catch((err) => log('skipped rows again:', String((err && err.message) || err).slice(0, 160))), 3 * 60 * 1000);
+  if (first.unref) first.unref();
+}
 /* a filter date from the screen: YYYY-MM-DD or nothing */
 const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 /* the India day of a timestamp is between $n and $n+1 ('' = no limit) */
@@ -719,6 +734,7 @@ function registerTeamlinkIntegrations() {
   integrationsRegistered = true;
   startSmsStatusPoll();
   startInterestSync();
+  startSkippedReimport();
   hostApi().then((H) => {
     H.useHostIntegrations({ load: () => pullTeamlinkIntegrations(), sendSms: relaySmsToTeamlink });
     log('integrations: the portal uses TeamLink Administration > Integrations for the channels it has not connected itself');

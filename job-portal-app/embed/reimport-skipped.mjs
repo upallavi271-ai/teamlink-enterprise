@@ -1,0 +1,102 @@
+// ---------------------------------------------------------------------------
+// ROWS AN IMPORT LEFT OUT, TAKEN IN AGAIN (founder 2026-12-24: "evaru import chesinappudu skip ayindho adhi import cheyyi").
+//
+// Most were left out because the wrong column had been taken as the name ("Specialization", "designation"). The rows are kept as they were
+// read (candidate_imports.skipped_rows[].raw), but without their column names, so each row is read on its own: the mobile number, the
+// email, the name beside the number, the status and the comments. The rows then go through the portal's ordinary import, as the person who
+// uploaded the file: somebody already there is not added twice, and nobody is invited or messaged. A row with no mobile and no email is
+// left out (they are the empty template rows). A row with a number but no name is kept as "Name not given".
+// ---------------------------------------------------------------------------
+export const NO_NAME = 'Name not given';
+const SOURCE = /white\s*start|green\s*start|naukri|google|shine|linked\s*in|indeed|apna|job\s*hai|work\s*india|walk.?in|referr?al|posting|^mail$|form$/i;
+const STATUS = /^(not\s+interested|interested|call\s*back|call\s*not|hold|on\s+hold|rejected|busy|switch(ed)?\s*off|follow\s*up|not\s+connected|not\s+answered|completed|login time)/i;
+const clean = (v) => String(v == null ? '' : v).replace(/_x000D_/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function peopleFromSkipped(skippedRows, { cleanPhone, notAName, extractEmail }) {
+  const mobile = (v) => {
+    if (!v || /[A-Za-z]/.test(v) || /^\d*\.\d+$/.test(v)) return '';
+    const p = cleanPhone(v).phone;
+    return /^[6-9]\d{9}$/.test(p) ? p : '';
+  };
+  const isName = (v) => !!v && v.length <= 50 && !/[\d@:;/,]/.test(v) && v.split(' ').length <= 5 && !SOURCE.test(v) && !STATUS.test(v) && !notAName(v);
+  const people = []; let noContact = 0;
+  for (const s of Array.isArray(skippedRows) ? skippedRows : []) {
+    if (!Array.isArray(s.raw) || String(s.reason || '').startsWith('skipped')) continue; // somebody chose to skip that one
+    const cells = s.raw.map(clean);
+    const phoneAt = cells.findIndex((v) => mobile(v));
+    const mailAt = cells.findIndex((v) => extractEmail(v));
+    const phone = phoneAt < 0 ? '' : mobile(cells[phoneAt]);
+    const email = mailAt < 0 ? '' : extractEmail(cells[mailAt]);
+    if (!phone && !email) { noContact += 1; continue; }
+    // the name sits just before the number (or the address); when the number is the first cell, just after it
+    const at = phoneAt >= 0 ? phoneAt : mailAt;
+    let nameAt = -1;
+    for (let i = at - 1; i >= 0; i -= 1) { if (cells[i]) { if (isName(cells[i])) nameAt = i; break; } }
+    if (nameAt < 0 && at === 0 && isName(cells[1])) nameAt = 1;
+    const used = new Set([nameAt, phoneAt, mailAt]);
+    const rest = cells.filter((v, i) => v && !used.has(i) && !/^4\d{4}(\.\d+)?$/.test(v));
+    people.push({
+      name: nameAt < 0 ? NO_NAME : cells[nameAt], phone, email,
+      source: rest.find((v) => v.length <= 40 && SOURCE.test(v)) || '',
+      status: rest.find((v) => v.length <= 40 && STATUS.test(v)) || '',
+      comments: rest.join(' | ').slice(0, 2000),
+    });
+  }
+  return { people, noContact };
+}
+
+const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+export const csvOf = (people) => ['Name,Phone,Email,Source,Status,Comments',
+  ...people.map((p) => [p.name, p.phone, p.email, p.source, p.status, p.comments].map(q).join(','))].join('\n');
+export const AGAIN = (id) => `skipped rows again ${id}.csv`;
+
+/**
+ * Once per file: a file already taken again has its own import record and is passed over.
+ * handler = the last handler of POST /candidates/import; helpers = its cleanPhone / notAName / extractEmail.
+ */
+export async function reimportSkipped({ withUser, system, handler, helpers, log = () => {} }) {
+  const files = await withUser(system, async (c) => (await c.query(
+    `select i.id, i.skipped_rows, i.pool_department, i.recruiter_id, i.imported_by, u.id::text as user_id
+       from candidate_imports i
+       left join recruiters r on r.id = i.recruiter_id
+       left join users u on lower(u.email) = lower(r.email) and u.role = 'recruiter'
+      where coalesce(i.skipped_count, 0) > 0 and coalesce(i.filename, '') not like 'skipped rows again %'
+        and not exists (select 1 from candidate_imports d where d.filename = 'skipped rows again ' || i.id || '.csv')
+      order by i.created_at`)).rows);
+  const total = { files: 0, rows: 0, added: 0, already: 0, noContact: 0, failed: 0 };
+  for (const f of files) {
+    const { people, noContact } = peopleFromSkipped(f.skipped_rows, helpers);
+    total.noContact += noContact;
+    if (!people.length) continue;
+    const req = {
+      session: f.recruiter_id ? { userId: f.user_id || f.imported_by || '', role: 'recruiter', profileId: f.recruiter_id }
+        : { userId: f.imported_by || '', role: 'admin', profileId: null },
+      file: { buffer: Buffer.from(csvOf(people), 'utf8'), originalname: AGAIN(f.id) },
+      body: {
+        poolDepartment: f.pool_department || '',
+        mapping: { Name: 'name', Phone: 'phone', Email: 'email', Source: 'source', Comments: 'notes' },
+      },
+      headers: {}, get: () => '', ip: '127.0.0.1',
+    };
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const out = await new Promise((done, failed) => {
+        const res = { code: 200, status(c) { this.code = c; return this; }, json(body) { done(body); return this; } };
+        handler(req, res, failed);
+      });
+      // the other columns of each new person, kept as the recruiter's note (line 1 is the header)
+      const notes = ((out.detail && out.detail.imported) || []).map((x) => [x.id, (people[x.line - 2] || {}).comments]).filter((x) => x[0] && x[1]);
+      if (notes.length) {
+        // eslint-disable-next-line no-await-in-loop
+        await withUser(system, async (c) => {
+          for (const [id, text] of notes) await c.query('update candidates set candidate_notes = $2 where id = $1 and candidate_notes is null', [id, text]);
+        });
+      }
+      total.files += 1; total.rows += people.length; total.added += out.imported; total.already += out.updated;
+    } catch (err) {
+      total.failed += 1;
+      log(`skipped rows again: ${f.id} failed:`, String((err && err.message) || err).slice(0, 160));
+    }
+  }
+  return total;
+}

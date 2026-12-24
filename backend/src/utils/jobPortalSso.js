@@ -70,6 +70,8 @@ function portalRoleOf(user) {
   // BDEs (2026-12-19: "job portal bde vallaki open avatledhu, access denied"): they work in the portal's recruiter workspace (the portal has no
   // separate BDE screens); their login is made by utils/jobPortalRecruiters.js ensureBdes.
   if (ats === 'BDE' || role === 'BDE') return 'RECRUITER';
+  // HR (2026-12-24: HR imports candidates too); their login is made by utils/jobPortalRecruiters.js ensureHrs.
+  if (ats === 'HR' || role === 'HR') return 'RECRUITER';
   return '';
 }
 

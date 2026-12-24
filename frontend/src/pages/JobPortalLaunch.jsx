@@ -15,7 +15,7 @@ import { BRAND } from '../brand.js';
 export function canOpenJobPortalStaff(user) {
   const role = String((user && user.role) || '').toUpperCase();
   const ats = String((user && user.atsRole) || '').toUpperCase();
-  return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'RECRUITER' || role === 'BDE' || ['RECRUITER', 'TL', 'STL', 'BDE'].includes(ats);
+  return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'RECRUITER' || role === 'BDE' || role === 'HR' || ['RECRUITER', 'TL', 'STL', 'BDE', 'HR'].includes(ats);
 }
 
 export default function JobPortalLaunch() {
