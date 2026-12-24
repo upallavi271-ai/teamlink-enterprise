@@ -1,5 +1,8 @@
 /* The list behind a dashboard number (HomeDrill.jsx) — scoped under .hd */
 .hd { display: flex; flex-direction: column; min-height: 120px; }
+/* a late list takes the whole screen (the window is a little bigger than the dimmed layer's padding, and stays centred on it) */
+.overlay .modal.hd-full { display: flex; flex-direction: column; flex-shrink: 0; width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; border-radius: 0; overflow: hidden; }
+.overlay .modal.hd-full > .modal-head { flex-shrink: 0; }
 .hd-bar { padding: 10px 14px 4px; border-bottom: 1px solid var(--line, #e5e9f2); position: sticky; top: 0; background: var(--card, #fff); z-index: 2; }
 .hd-bar .lph-bar { margin: 0; }
 .hd-export { display: inline-flex; gap: 6px; }
