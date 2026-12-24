@@ -849,8 +849,9 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
     );
   }
   // A LATE LIST OPENS ON THE WHOLE SCREEN (user 2026-12-24: in the small window the list was hard to work through). The number's own
-  // id says it is a late list, so the window is full from the start; the title covers any other "Late ..." list.
-  const whole = /(^|[-_:.])(late|overdue)($|[-_:.])/i.test(String(setIdProp || '')) || /^Late\b/.test((data && data.title) || '');
+  // id says it is a late list, so the window is full from the start; the title covers any other "Late ..." list. A recruiter's and a BDE's
+  // own "tasks" number opens the late-or-due-today list (my-today), so that and their "My tasks" list are full too (user 2026-12-24).
+  const whole = /(^|[-_:.])(late|overdue)($|[-_:.])|^my-(today|action)$/i.test(String(setIdProp || '')) || /\blate\b|^My tasks\b/i.test((data && data.title) || '');
   return (
     <Modal title={data ? data.title : 'Loading…'} note={note} size={whole ? 'xwide hd-full' : 'xwide'} onClose={close} bodyStyle={whole ? { flex: 1, minHeight: 0, overflow: 'auto', padding: 0 } : { maxHeight: '74vh', overflow: 'auto', padding: 0 }}>
       {body}

@@ -25,6 +25,7 @@ import {
 } from './rejections/rejectionUi.jsx';
 import StepPopup from './candidate/StepPopups.jsx';
 import { SelectionMailBox } from './SelectionMailPopup.jsx'; // the Selected confirmation mail the TL sends (2026-11-04)
+import { NO_SHOW_REASONS } from './interviews/ShortFeedbackForm.jsx'; // the reasons of "Interview not done", the Calendar's own
 import DropCandidate, { DROP, dropKind } from './candidate/DropCandidate.jsx'; // "Dropped" in Move step: reason + note
 import AskToBook, { askable, InterviewRequested } from './interviews/AskToBook.jsx'; // only the BDE books: others ask the client manager
 import { ctcAsk, CtcAsk, CtcAskButtons } from './CtcConfirm.jsx';
@@ -572,6 +573,8 @@ export function ReturnDialog({
 const CLOSED = ['REJECTED', 'JOINED', 'HIRED'];
 const JOIN = '__JOIN'; // "Joined" in Move to: opens the Joined window
 const OWN = '__OWN'; // "Write my own reason" in Move to: a typed reason closes this requirement for the person
+const NOTDONE = '__NOTDONE'; // "Interview not done" in Move to (user 2026-12-24): the Calendar's button, here too, for every login
+const NOTDONE_AT = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 const INTERVIEW_WINDOW = ['bde_review', 'client_submission', 'client_decision', 'interview', 'feedback'];
 
 export function CandidateActions({
@@ -583,6 +586,7 @@ export function CandidateActions({
   const [moveOpen, setMoveOpen] = useState(noDelete); // in the one-page record the steps are open at once
   const [moveTo, setMoveTo] = useState('');
   const [own, setOwn] = useState({ by: '', why: '' });
+  const [nd, setNd] = useState({ why: '', more: '', when: '' });
   const [moreOpen, setMoreOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -628,7 +632,18 @@ export function CandidateActions({
   const mayJoinMove = !!stage && !CLOSED.includes(stage) && stage !== 'HOLD' && mayClose
     && !(app && app.joiningStatus === 'Dropped') && !next.some((f) => f.to === 'JOINED') && !otherStages.includes('JOINED');
   const joinNow = mayJoinMove && JOIN_FROM.includes(stage);
-  const moveList = otherStages.length > 0 || mayDrop || mayJoinMove;
+  // INTERVIEW NOT DONE: the same record as the Calendar's button (the server checks who and whose candidate as before). A new day is a
+  // booking, so it is asked only of those who may move an interview (Recruiter, BDE, Admin).
+  const hasInterview = !!app && !!(app.interviewAt || app.interviewStatus);
+  const showNotDone = !!stage && !['HOLD', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', ...CLOSED].includes(stage)
+    && (hasInterview || NOTDONE_AT.includes(stage))
+    && !['CANCELLED', 'NO_SHOW', 'FEEDBACK_SUBMITTED'].includes(app && app.interviewStatus)
+    && (can(user, 'ats', 'interviews', 'Interview Feedback', 'create') || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'));
+  const notDoneNow = showNotDone && hasInterview;
+  // the new day is offered only where the step is "Interview booked": from a client step the booking itself ("Ask the client manager to book") moves it
+  const mayNewDay = stage === 'INTERVIEW_SCHEDULED' && (viewerStageRole(user) === 'recruiter' || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'));
+  const notDoneReason = nd.why === 'Other' ? nd.more.trim() : [nd.why, nd.more.trim()].filter(Boolean).join(' — ');
+  const moveList = otherStages.length > 0 || mayDrop || mayJoinMove || notDoneNow;
   // An interview is scheduled from BDE / Client Review, or for a further round
   // after one completed — not for somebody already at Offer or Joining.
   const step = PIPELINE_STEPS[stepIndexOf(stage)];
@@ -658,6 +673,21 @@ export function CandidateActions({
       if (onChanged) await onChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'Could not move to that step. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function notDone() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/ats/interviews/${app.id}/no-show`, { reason: notDoneReason, ...(mayNewDay && nd.when ? { rescheduleAt: new Date(nd.when).toISOString() } : {}) });
+      if (onFlash) onFlash(mayNewDay && nd.when ? 'Saved. Interview not done. New day booked.' : 'Saved. Interview not done.');
+      setMoveTo('');
+      setNd({ why: '', more: '', when: '' });
+      if (onChanged) await onChanged();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not save. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -768,10 +798,11 @@ export function CandidateActions({
             {mayReject && <option value={OWN}>✍ Write my own reason (close)</option>}
             {otherStages.map((s) => <option key={s} value={s}>{stageLabelFor(s, { internal: isInternalApp(app) })}</option>)}
             {mayJoinMove && <option value={JOIN} disabled={!joinNow}>{joinNow ? 'Joined' : `Joined (after ${isInternalApp(app) ? 'the offer is accepted' : 'Selected'})`}</option>}
+            {showNotDone && <option value={NOTDONE} disabled={!notDoneNow}>{notDoneNow ? 'Interview not done' : 'Interview not done (no interview day yet)'}</option>}
             {mayDrop && <option value={DROP}>Dropped</option>}
           </Combo>
           {moveTo === JOIN && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => { setMoveTo(''); setMoveOpen(false); setStepPop('joined'); }}>Mark joined…</button>}
-          {moveTo !== DROP && moveTo !== JOIN && moveTo !== OWN && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
+          {moveTo !== DROP && moveTo !== JOIN && moveTo !== OWN && moveTo !== NOTDONE && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
         </div>
       )}
       {/* WRITE MY OWN REASON (user 2026-12-23): pick it, type the reason, done. It is the same record as the Reject button (whose decision +
@@ -799,6 +830,31 @@ export function CandidateActions({
             >
               Submit and close
             </button>
+          </div>
+        </div>
+      )}
+      {moveOpen && app && moveTo === NOTDONE && notDoneNow && (
+        <div className="cdw-card cdw-decision" style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+          <label className="rjx-field">
+            <span>Why was the interview not done</span>
+            <select value={nd.why} onChange={(e) => setNd({ ...nd, why: e.target.value })}>
+              <option value="">Select…</option>
+              {NO_SHOW_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>
+          <label className="rjx-field">
+            <span>{nd.why === 'Other' ? 'What happened' : 'Anything to add (optional)'}</span>
+            <textarea rows={2} maxLength={300} value={nd.more} onChange={(e) => setNd({ ...nd, more: e.target.value })} />
+          </label>
+          {mayNewDay && (
+            <label className="rjx-field">
+              <span>New day and time (optional)</span>
+              <input type="datetime-local" value={nd.when} onChange={(e) => setNd({ ...nd, when: e.target.value })} />
+            </label>
+          )}
+          <div className="cdw-row">
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMoveTo('')}>Cancel</button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy || !nd.why || !notDoneReason} onClick={notDone}>Submit</button>
           </div>
         </div>
       )}

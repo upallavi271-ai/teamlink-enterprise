@@ -48,7 +48,9 @@ function stand(x, today) {
     return { g: 'selected', now: a.stage === 'SELECTED' ? 'Selected' : 'Selected, offer given', next: 'Ask when they will join', who: rec };
   }
   const ivDone = a.stage === 'INTERVIEW_COMPLETED' || (a.stage === 'INTERVIEW_SCHEDULED' && (['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED', 'STARTED'].includes(st) || (iv && iv < today)));
-  if (['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'].includes(a.stage) && ['NO_SHOW', 'CANCELLED'].includes(st)) {
+  // "Interview not done" is also recorded while the step is still with the client (user 2026-12-24): the row says so, or the press looks lost
+  if ((['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'].includes(a.stage) && ['NO_SHOW', 'CANCELLED'].includes(st))
+    || (st === 'NO_SHOW' && ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED'].includes(a.stage))) {
     return { g: 'noshow', now: st === 'NO_SHOW' ? 'Did not attend the interview' : 'Interview cancelled', next: 'Fix a new interview day, or close it', who: rec };
   }
   if (ivDone) {

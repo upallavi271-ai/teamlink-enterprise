@@ -31,7 +31,7 @@ const OUTCOMES = [
   ['Hold', 'On hold', 'orange'],
   ['Rejected', 'Rejected', 'red'],
 ];
-const NO_SHOW_REASONS = ['Phone switched off / not reachable', 'Said they will not come', 'Came late — interview missed', 'Emergency', 'Other'];
+export const NO_SHOW_REASONS = ['Phone switched off / not reachable', 'Said they will not come', 'Came late — interview missed', 'Emergency', 'Other'];
 
 export function readShort(overall) {
   const s = String(overall || '');
