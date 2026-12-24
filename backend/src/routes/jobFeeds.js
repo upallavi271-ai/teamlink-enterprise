@@ -42,6 +42,7 @@ router.get('/:board.xml', async (req, res) => {
     ? (await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, orderBy: { createdAt: 'desc' } }))
       .filter((j) => siteTicked(j, req.params.board.toLowerCase()))
     : [];
+  jobs.splice(0, jobs.length, ...await require('../utils/hideClient').hideRows(prisma, jobs)); // eslint-disable-line global-require
   const base = publicBase(req);
   const items = jobs.map((j) => `  <job>
     <title>${cdata(j.title)}</title>

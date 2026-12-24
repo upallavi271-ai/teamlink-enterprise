@@ -336,7 +336,7 @@ function adOf(r) {
   const all = unwrap(r.description);
   const text = own.length >= all.length ? own : (own && all.includes(own) ? all : own || all);
   const client = r.client || null;
-  const f = parse(text, client);
+  const f = parse(require('./hideClient').hideText(text, client), client); // eslint-disable-line global-require
   const scrub = scrubber(client);
   const pubText = publicLines(text, client).map((l) => l.text).join('\n');
   const title = scrub(adTitle(r.title, pubText)).replace(/\s*[-–]\s*\d{1,2}$/, '').replace(/Nurses?\s*[–-]\s*(?=Nurses|Nursing|School Nurse|Staff Nurse|Pharmac|Emergency Tech)/i, '');

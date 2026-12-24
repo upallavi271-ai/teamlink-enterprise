@@ -28,7 +28,7 @@ router.get('/jobs', async (req, res) => {
   });
   // eslint-disable-next-line global-require
   const { isListed } = require('./careersPublic');
-  const jobs = rows.filter(isListed);
+  const jobs = await require('../utils/hideClient').hideRows(prisma, rows.filter(isListed)); // eslint-disable-line global-require
   res.json(
     jobs.map((j) => ({
       id: j.id,
@@ -66,10 +66,11 @@ function publicBase(req) {
 }
 
 async function feedJobs() {
-  return prisma.requirement.findMany({
+  const rows = await prisma.requirement.findMany({
     where: { status: { in: REQUIREMENT_LIVE_STATUSES }, portalPublished: true },
     orderBy: { portalPublishedAt: 'desc' },
   });
+  return require('../utils/hideClient').hideRows(prisma, rows); // eslint-disable-line global-require
 }
 
 const listOf = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -201,7 +202,7 @@ function jobPostingLd(j, base) {
 
 router.get('/jobs/:id', async (req, res) => {
   // Same rule as the list: only a job that is really posted on the portal.
-  const job = await prisma.requirement.findUnique({ where: { id: req.params.id } });
+  const job = await require('../utils/hideClient').hideOne(prisma, await prisma.requirement.findUnique({ where: { id: req.params.id } })); // eslint-disable-line global-require
   // eslint-disable-next-line global-require
   if (!job || !require('./careersPublic').isListed(job)) return res.status(404).json({ error: 'Job not found' });
   res.json({
@@ -226,7 +227,7 @@ router.post('/jobs/:id/apply', async (req, res) => {
   const { name, email, phone } = req.body;
   const cameFrom = TRACKED_SOURCES.includes(String(req.body.src || '')) ? String(req.body.src) : (require('../jobDist/attribution').labelFor(req.body.src) || null); // eslint-disable-line global-require
   if (!name || !email) return res.status(400).json({ error: 'name and email are required' });
-  const job = await prisma.requirement.findUnique({ where: { id: req.params.id } });
+  const job = await require('../utils/hideClient').hideOne(prisma, await prisma.requirement.findUnique({ where: { id: req.params.id } })); // eslint-disable-line global-require
   // Only a job really posted on the portal takes applications here (security review 2026-10-09).
   // eslint-disable-next-line global-require
   if (!job || !require('./careersPublic').isListed(job)) return res.status(404).json({ error: 'Job not found' });

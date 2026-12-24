@@ -90,7 +90,8 @@ const csv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolea
 // eslint-disable-next-line global-require
 const portalTicked = (r) => require('./jobPosting').siteTicked(r, 'jobportal');
 
-function jobPayload(r) {
+function jobPayload(row) {
+  const r = row.client ? require('./hideClient').hideRow(row, row.client) : row; // eslint-disable-line global-require
   const safe = require('./jobPostWriter').stripContacts; // eslint-disable-line global-require
   const open = !!r.portalPublished && requirementIsLive(r.status) && portalTicked(r);
   // a live job is shown as a neat job description (utils/jobPortalAd.js, founder 2026-12-10); anything it cannot read stays as it was

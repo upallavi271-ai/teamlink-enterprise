@@ -93,7 +93,8 @@ async function build(base) {
   const sourcename = String(v['Source name (as agreed with Indeed)'] || '').trim() || 'TeamLink Consultants';
   const siteTicked = (r) => require('../jobPosting').siteTicked(r, 'indeed'); // eslint-disable-line global-require
   const jobs = (await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, portalPublished: true }, orderBy: { createdAt: 'desc' }, include: { client: { select: { name: true, legalName: true } } } }))
-    .filter((j) => !j.internal && siteTicked(j));
+    .filter((j) => !j.internal && siteTicked(j))
+    .map((j) => require('../hideClient').hideRow(j, j.client)); // eslint-disable-line global-require
   const savedTexts = await require('../jobPostWriter').savedIndeedTexts().catch(() => ({})); // eslint-disable-line global-require
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <source>

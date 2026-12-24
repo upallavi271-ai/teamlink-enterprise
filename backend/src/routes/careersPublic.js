@@ -145,7 +145,7 @@ function cardOf(r) {
 const LIST_SELECT = {
   id: true, reqCode: true, title: true, location: true, workMode: true, employmentType: true, experience: true,
   salary: true, department: true, openings: true, skills: true, jobDescription: true, description: true,
-  portalPublished: true, portalPublishedAt: true, createdAt: true, status: true, postingSources: true,
+  portalPublished: true, portalPublishedAt: true, createdAt: true, status: true, postingSources: true, clientId: true, internal: true,
 };
 
 async function listedJobs() {
@@ -154,7 +154,7 @@ async function listedJobs() {
     select: LIST_SELECT,
     orderBy: [{ portalPublishedAt: 'desc' }, { createdAt: 'desc' }],
   });
-  return rows.filter(isListed);
+  return require('../utils/hideClient').hideRows(prisma, rows.filter(isListed)); // eslint-disable-line global-require
 }
 
 // One test per filter, so the options of each filter can be counted on the
@@ -284,7 +284,7 @@ router.resetSitemap = () => { sitemapCache = { at: 0, base: '', xml: '' }; };
 
 router.get('/jobs/:id', readLimit, async (req, res) => {
   // An id (old links) or a slug ending in the Job ID.
-  const r = await findByIdOrSlug(pick(req.params.id, 160));
+  const r = await require('../utils/hideClient').hideOne(prisma, await findByIdOrSlug(pick(req.params.id, 160))); // eslint-disable-line global-require
   if (!isListed(r)) {
     // Once offered here and now off (closed, unpublished): say so plainly
     // instead of "not found", like the portal's "This role is closed".
