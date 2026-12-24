@@ -48,6 +48,7 @@ import api from '../api';
 import { t, useLang } from '../i18n.jsx';
 import AiCallOfferHost from './aicalling/AiCallOfferHost.jsx'; // "Tell them with the AI assistant?" after a Shortlisted move / an interview booking
 import './MobileNav.css';
+import FestiveWelcome from './FestiveWelcome.jsx'; // Christmas balloons and Santa when staff open the app, 24-26 Dec only (2026-12-24)
 
 // The sidebar Omni-Channel opens TeamLink's own /green-start page in a NEW TAB (2026-10-29): Green Start over the whole window, already signed in.
 // That page asks TeamLink for the door pass (POST /api/omni-gs/session) and the sign-in ticket by itself (components/outreach/GreenStart.jsx).
@@ -546,6 +547,7 @@ export default function Shell() {
       {/* morning / afternoon / evening reminders and "complete this course" (staff only; utils/dayNudges.js) */}
       {user && !['CLIENT', 'CANDIDATE'].includes(user.role) && <NudgePopup />}
       {user && !['CLIENT', 'CANDIDATE'].includes(user.role) && <AnnouncementPopup />}
+      {user && !['CLIENT', 'CANDIDATE', 'VENDOR'].includes(user.role) && !user.clientId && <FestiveWelcome key={user.id} user={user} />}
     </div>
   );
 }

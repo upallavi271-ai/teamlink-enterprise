@@ -1,0 +1,32 @@
+/* The Christmas welcome (components/FestiveWelcome.jsx). Only the greeting card takes clicks; everything else lets them through. */
+.fw-lights { position: fixed; top: 0; left: 0; right: 0; z-index: 4000; display: flex; justify-content: space-between; overflow: hidden; pointer-events: none; border-top: 2px solid #2e7d32; }
+.fw-lights span { flex: 0 0 7px; height: 10px; border-radius: 0 0 6px 6px; animation: fw-blink 1.4s ease-in-out infinite; }
+
+.fw-scene { position: fixed; inset: 0; z-index: 4001; overflow: hidden; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+
+.fw-balloon { position: absolute; top: 100%; border-radius: 50% 50% 48% 48%; background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .85), var(--fw-colour) 34%, var(--fw-colour)); animation: fw-rise linear infinite; }
+.fw-balloon::before { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-bottom-color: var(--fw-colour); }
+.fw-balloon::after { content: ''; position: absolute; left: 50%; top: calc(100% + 5px); width: 1px; height: 46px; background: rgba(90, 90, 90, .5); }
+
+.fw-snow { position: absolute; top: -10px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px #90caf9; animation: fw-fall linear infinite; }
+
+.fw-card { position: relative; z-index: 1; pointer-events: auto; width: min(360px, 90vw); max-height: 90vh; overflow: auto; text-align: center; padding: 18px 22px 22px; border-radius: 18px; background: #fff; color: #1f2937; border: 4px solid #c62828; box-shadow: 0 0 0 4px #2e7d32, 0 18px 50px rgba(0, 0, 0, .35); animation: fw-pop .45s ease-out both; }
+.fw-card h2 { margin: 6px 0 4px; font-size: 26px; line-height: 1.2; color: #c62828; }
+.fw-card p { margin: 0 0 14px; font-size: 14px; color: #2e7d32; }
+.fw-x { position: absolute; top: 4px; right: 10px; border: 0; background: none; font-size: 24px; line-height: 1; color: #6b7280; cursor: pointer; }
+.fw-santa { width: 150px; max-width: 46vw; height: auto; display: block; margin: 0 auto; }
+.fw-wave { transform-origin: 150px 165px; animation: fw-wave 1.1s ease-in-out infinite; }
+
+@keyframes fw-rise { from { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(18px, -65vh) rotate(5deg); } to { transform: translate(-6px, -130vh) rotate(-4deg); } }
+@keyframes fw-fall { from { transform: translate(0, 0); } to { transform: translate(30px, 105vh); } }
+@keyframes fw-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes fw-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-9deg); } }
+@keyframes fw-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* people who asked their device for less movement: the same picture, still */
+@media (prefers-reduced-motion: reduce) {
+  .fw-lights span, .fw-wave, .fw-card { animation: none; }
+  .fw-snow { display: none; }
+  .fw-balloon { animation: none; top: auto; bottom: 60px; }
+}
+@media print { .fw-lights, .fw-scene { display: none; } }
