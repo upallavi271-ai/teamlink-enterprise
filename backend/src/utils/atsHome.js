@@ -478,6 +478,8 @@ async function worldOf(appWhere, reqWhere, { fresh = false } = {}) {
     start().catch((err) => console.error('[atsHome] world refresh failed:', err.message)); // eslint-disable-line no-console
     return hit.w;
   }
+  // a read asked for right after a save must not be answered by a copy that started reading before it
+  if (fresh) { const going = (WORLDS.get(key) || {}).building; if (going) await going.catch(() => {}); }
   return start();
 }
 

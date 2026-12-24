@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
+import { onAtsWrite, takeFresh } from '../../utils/atsWrote.js';
 import Modal from '../Modal.jsx';
 import StatusChip from '../ui/StatusChip.jsx';
 import DropCandidate from '../candidate/DropCandidate.jsx'; // the real drop window: day + reason, saved in the Joining & Drop record
@@ -11,6 +12,7 @@ import { useAtsIoAccess } from '../AtsDataTools.jsx';
 import { ReplacementTags, WhoReplacedDialog, LinkReplacedButton } from '../joindrop/ReplacementParts.jsx'; // who replaced whom: chips, the "Who is this a replacement for?" window
 import { GlanceOne } from './DashGlance.jsx'; // the whole history of a row, opened in the row (founder 2026-12-11)
 import { NextCell, NowCell, TrackCell, toneOfNow } from '../ats/Story.jsx'; // what happened, now, next
+const DoNext = lazy(() => import('../ats/DoNext.jsx')); // the Move / Reject buttons, right under a row
 import './homeDrill.css';
 import './onePlace.css';
 
@@ -435,11 +437,12 @@ function StoryRow({ show, span, kind, id, name, onClose }) {
   if (!show) return null;
   return <tr className="hd-story"><td colSpan={span}><GlanceOne kind={kind} id={id} name={name} onClose={onClose} /></td></tr>;
 }
-function Rows({ data, onClose, onOver, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
+function Rows({ data, onClose, onOver, onRoll, rollBusy, wjMay, onWillJoin, wjBusy, mayDo }) {
   const rows = data.rows || [];
   const k = data.kind;
   const [open, setOpen] = useState('');
-  useEffect(() => { setOpen(''); }, [data.id, data.page]);
+  const [doing, setDoing] = useState(''); // the row whose step buttons are open
+  useEffect(() => { setOpen(''); setDoing(''); }, [data.id, data.page]);
   if (k === 'app' && rows.some((r) => r.dropKind)) return <DropRows rows={rows} onClose={onClose} />;
   if (k === 'app' && rows.length && rows.every((r) => r.rejections && r.rejections.length)) return <RejectRows rows={rows} onClose={onClose} />;
   if (k === 'app') {
@@ -469,12 +472,13 @@ function Rows({ data, onClose, onOver, onRoll, rollBusy, wjMay, onWillJoin, wjBu
                 <td><NowCell r={r}>{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></NowCell></td>
                 {joinList && <td><JoinCell r={r} /></td>}
                 {joinList && <td><RollCell r={r} onRoll={onRoll} busy={rollBusy === r.id} /></td>}
-                <td><NextCell r={r}>{r.wj && <WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} />}{r.note && <div className="st-sub">{r.note}</div>}{!inv && r.invoice && <div className="st-sub"><InvoiceCell v={r.invoice} /></div>}</NextCell></td>
+                <td><NextCell r={r}>{r.wj && <WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} />}{r.note && <div className="st-sub">{r.note}</div>}{!inv && r.invoice && <div className="st-sub"><InvoiceCell v={r.invoice} /></div>}{mayDo && r.next && <div><button type="button" className={`btn btn-sm st-do${doing === r.id ? '' : ' btn-primary'}`} aria-expanded={doing === r.id} onClick={() => setDoing(doing === r.id ? '' : r.id)}>{doing === r.id ? 'Close' : 'Do this'}</button></div>}</NextCell></td>
                 {inv && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
                 <td>
                   <button type="button" className="btn btn-sm" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? '' : r.id)}>{open === r.id ? 'Hide' : 'History'}</button>
                 </td>
               </tr>
+              {doing === r.id && <tr className="st-work"><td colSpan={span}><Suspense fallback={<div className="small-muted">Loading…</div>}><DoNext row={r} /></Suspense></td></tr>}
               <StoryRow show={open === r.id} span={span} kind="candidate" id={r.candidateId} name={r.candidate} onClose={() => setOpen('')} />
             </Fragment>
           ))}</tbody>
@@ -621,7 +625,25 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   const [replFor, setReplFor] = useState(null); // the "Who is this a replacement for?" window
   const [wjBusy, setWjBusy] = useState('');
   const [wjSaved, setWjSaved] = useState(false);
-  const close = () => { onClose(); if (wjSaved && onSaved) onSaved(); };
+  // SOMETHING WAS SAVED (in an opened row, or on a screen over this one): the list and its counts are read again, so a person who is done
+  // leaves the late list at once. It waits while another window is open over this one, so nothing being typed is pulled away.
+  const changed = useRef(false);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  useEffect(() => {
+    let t = null;
+    const open = document.querySelectorAll('.overlay').length; // this list's own window
+    const run = () => {
+      if (document.querySelectorAll('.overlay').length > open) { t = setTimeout(run, 700); return; }
+      t = null;
+      setMsg({ ok: true, text: 'Saved. Updating the list and the counts…' });
+      setTick((n) => n + 1);
+      if (inline && onSavedRef.current) onSavedRef.current();
+    };
+    const off = onAtsWrite(() => { changed.current = true; clearTimeout(t); t = setTimeout(run, 800); });
+    return () => { clearTimeout(t); off(); };
+  }, [inline]);
+  const close = () => { onClose(); if ((wjSaved || changed.current) && onSaved) onSaved(); };
   async function saveWillJoin(appId, body) {
     setWjBusy(appId); setMsg(null);
     try {
@@ -672,8 +694,8 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   useEffect(() => {
     let alive = true;
     setError('');
-    api.get(listUrl, { params: query })
-      .then((r) => { if (alive) setData(r.data); })
+    api.get(listUrl, { params: takeFresh('list') ? { ...query, fresh: 1 } : query })
+      .then((r) => { if (alive) { setData(r.data); setMsg((m) => (m && /Updating the list/.test(m.text) ? { ok: true, text: 'Saved. The list and the counts are up to date.' } : m)); } })
       .catch((e) => { if (alive) setError(e.response?.data?.error || 'This list did not load.'); });
     return () => { alive = false; };
   }, [listUrl, key, tick, reload]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -750,6 +772,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
             {msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</div>}
           </div>
         )}
+        {data && data.total === 0 && msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status" style={{ margin: 12 }}>{msg.text}</div>}
         {backTo.length > 0 && <div style={{ padding: '6px 12px' }}><button type="button" className="btn btn-sm" onClick={() => { const s = backTo.slice(0, -1); setOver(backTo[backTo.length - 1]); setBackTo(s); setData(null); }}>← Back</button></div>}
         {data && data.left && (
           <div className="hd-left small-muted" style={{ padding: '6px 12px' }} data-testid="joined-left-note">
@@ -769,7 +792,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
         {data && data.total > 0 && filtered === 0 && (
           <div className="hd-empty">Nothing matches your search or filters. <button type="button" className="link-btn" onClick={clearAll}>Clear all</button></div>
         )}
-        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onOver={(id) => { setBackTo((s) => [...s, over]); setData(null); setOver(id); }} onRoll={setRoll} rollBusy={rollBusy} wjMay={!!data.willJoinMay && !(params && params.asUser)} onWillJoin={saveWillJoin} wjBusy={wjBusy} /></div>}
+        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onOver={(id) => { setBackTo((s) => [...s, over]); setData(null); setOver(id); }} onRoll={setRoll} rollBusy={rollBusy} wjMay={!!data.willJoinMay && !(params && params.asUser)} onWillJoin={saveWillJoin} wjBusy={wjBusy} mayDo={!(params && params.asUser)} /></div>}
         {replFor && (
           <WhoReplacedDialog
             appId={replFor.id}

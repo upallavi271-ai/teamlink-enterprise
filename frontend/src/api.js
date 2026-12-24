@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { noteAtsWrite } from './utils/atsWrote.js';
 
 const api = axios.create({ baseURL: '/api' });
 
@@ -188,6 +189,16 @@ api.interceptors.response.use(undefined, (error) => {
     import('./components/duplicates/openDup.jsx').then((m) => m.openDupPanel({ candidateId: data.candidateId, message: data.error })).catch(() => null);
   }
   throw error;
+});
+
+// A SAVE ON A CANDIDATE OR A REQUIREMENT IS REMEMBERED (utils/atsWrote.js), so the dashboard and its lists count again at once.
+const ATS_SAVE = /^\/(applications|candidates|requirements|clients|ats|ats-plus|ats-io|ats-clients|followups|follow-ups|call-lists|join-drop|interviews)(\/|\?|$)/;
+// posts that only look or prepare something: nothing changed
+const ATS_LOOK = /\/(preview|bulk-preview|agreement-preview|parse|suggest|export|seen|slot-check|check-duplicate|read-file|date-fix\/check|mailbox\/check)(\/|\?|$)/;
+api.interceptors.response.use((res) => {
+  const c = res.config || {};
+  if (!/^get$/i.test(c.method || 'get') && ATS_SAVE.test(c.url || '') && !ATS_LOOK.test(c.url || '')) noteAtsWrite();
+  return res;
 });
 
 api.interceptors.response.use((res) => {

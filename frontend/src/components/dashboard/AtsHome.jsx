@@ -5,6 +5,7 @@ import DashSearchBar from '../search/DashSearchBar.jsx'; // the big search bar: 
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import sharedGet from '../../utils/sharedGet';
 import api from '../../api';
+import { takeFresh } from '../../utils/atsWrote.js'; // after a save the dashboard counts again
 import CandidateDrawer from '../CandidateDrawer.jsx';
 import { TodayStrip, TeamLeads, OpenJobs } from './HomeSections.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -465,7 +466,7 @@ export default function AtsHome() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    const read = fresh.current ? api.get('/dashboard/ats/home', { params: { ...params, fresh: 1 } }) : sharedGet('/dashboard/ats/home', params);
+    const read = (takeFresh('dash') || fresh.current) ? api.get('/dashboard/ats/home', { params: { ...params, fresh: 1 } }) : sharedGet('/dashboard/ats/home', params);
     fresh.current = false;
     read
       .then((r) => { if (alive) { setData(r.data); setError(''); } })

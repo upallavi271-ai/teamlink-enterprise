@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../../api';
+import { noteAtsWrite } from '../../utils/atsWrote.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { CandidateActions } from '../Candidate360.jsx';
 import FollowUpsRowButton from '../reach/FollowUpsRowButton.jsx';
@@ -40,7 +41,7 @@ export function DoNext({ row, onChanged }) {
   useEffect(() => { setC(null); setErr(''); setSaid(''); load(); }, [row.candidateId, row.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [frame, setFrame] = useState(null); // a step that has its own screen opens over this one
   const app = c ? (c.applications || []).find((a) => a.id === row.id) : null;
-  const changed = async () => { await load(); if (onChanged) onChanged(); };
+  const changed = async () => { noteAtsWrite(); await load(); if (onChanged) onChanged(); }; // also after a step saved on a screen opened over this one
   return (
     <div className="do">
       {err && <div className="notice red">{err}</div>}

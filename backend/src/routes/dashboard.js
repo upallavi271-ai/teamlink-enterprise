@@ -1776,7 +1776,8 @@ router.get('/ats/home/list', ...ATS_BOARD_GUARDS, async (req, res, next) => {
     const key = homeKey(req);
     const { list, subject } = await asBoardSubject(req, async (u) => {
       const hit = HOME_CACHE.get(key);
-      let b = hit && Date.now() - hit.at < 60000 ? hit.b : null;
+      // ?fresh=1 = the page has just saved something: the kept board still counts the person as late
+      let b = req.query.fresh !== '1' && hit && Date.now() - hit.at < 60000 ? hit.b : null;
       if (!b) {
         b = await atsHome.buildHomeCached(u, req);
         HOME_CACHE.set(key, { at: Date.now(), b });
