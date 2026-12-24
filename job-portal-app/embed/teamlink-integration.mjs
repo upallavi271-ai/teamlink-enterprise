@@ -987,10 +987,20 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
     const { withUser } = await portal();
+    // the Admin's table is the people HRMS has today (TeamLink answers); without an answer, everyone who has imported
+    let present = null;
+    if (!me && pushSecret()) {
+      try {
+        const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/present-staff`, {
+          headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(6000),
+        });
+        if (out.ok) { const list = (await out.json()).emails; if (Array.isArray(list) && list.length) present = list.map((e) => String(e).toLowerCase()); }
+      } catch { /* the table still shows */ }
+    }
     const rows = await withUser(SYSTEM, async (c) => (await c.query(
       `with who as (
          select r.* from recruiters r
-          where $1 = ''
+          where ($1 = '' and ($4::text[] is null or lower(r.email) = any($4::text[])))
              or r.id = $1
              -- a team lead sees their own department's recruiters only (no department on the lead: those reporting to them)
              or exists (select 1 from recruiters l
@@ -1006,16 +1016,22 @@ export function teamlinkFrontRouter({ root, express }) {
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%naukri%')::int as naukri
            from email_messages m join email_mailboxes b on b.id = m.mailbox_id
           where m.candidate_id is not null and ${inDates('m.received_at', 2)} group by b.recruiter_id),
+       why as (
+         select recruiter_id, jsonb_object_agg(reason, n) as reasons from (
+           select i.recruiter_id, coalesce(x->>'reason', 'no reason kept') as reason, count(*)::int as n
+             from candidate_imports i,
+                  jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
+            where ${inDates('i.created_at', 2)} group by 1, 2) z group by recruiter_id),
        sent as (
          select recruiter_id, count(distinct candidate_id)::int as n from applications
           where ats_pushed_via = 'send_to_ats' and ${inDates('ats_pushed_at', 2)} group by recruiter_id)
        select w.id, w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
               coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
-              coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri
-         from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id
-        where $1 <> '' or f.files > 0 or mm.shine > 0 or mm.naukri > 0
-        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to)])).rows);
+              coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri, y.reasons
+         from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id left join why y on y.recruiter_id = w.id
+        where $1 <> '' or $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0
+        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), present])).rows);
     // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
     let joined = null;
     if (pushSecret()) {
@@ -1042,10 +1058,11 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     return res.json({
       mine,
+      present: !!present,
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
         sent: x.sent, joined: joined ? mineOf(x).length : null,
-        id: x.id, name: x.name, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
+        id: x.id, name: x.name, email: String(x.email || '').toLowerCase(), reasons: x.reasons || {}, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
         created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
       })),
     });

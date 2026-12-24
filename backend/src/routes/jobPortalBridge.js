@@ -86,6 +86,17 @@ router.get('/joined-month', async (req, res, next) => {
   try { return res.json(await require('../utils/portalJoined').joinedThisMonth(String(req.query.month || ''))); } catch (err) { return next(err); } // eslint-disable-line global-require
 });
 
+// WHO WORKS HERE NOW (2026-12-24): the portal's Admin page lists these people only - the current holders of the HRMS Recruiter / TL / STL
+// seats and the BDEs (utils/jobPortalRecruiters.js). Read live, so a change in HRMS shows at once.
+router.get('/present-staff', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try {
+    const R = require('../utils/jobPortalRecruiters'); // eslint-disable-line global-require
+    const [seats, bdes] = await Promise.all([R.people(), R.bdes()]);
+    return res.json({ emails: [...new Set([...seats, ...bdes].map((p) => p.email))] });
+  } catch (err) { return next(err); }
+});
+
 // WHO SAID "INTERESTED" IN THE WHATSAPP CHAT (2026-12-24): the portal marks the same people Interested in its Talent Pool.
 router.get('/interested', async (req, res, next) => {
   if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
