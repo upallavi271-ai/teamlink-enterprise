@@ -64,8 +64,8 @@ export default function ClientPrivacy() {
       <p>Under India’s Digital Personal Data Protection Act, 2023 you can ask to see, correct or delete your data, withdraw your consent, name
         someone to act for you, and raise a complaint with us. If we do not resolve it, you may complain to the Data Protection Board of India.</p>
 
-      <h2 style={S.h2}>Deleting your login and data</h2>
-      <p>Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from your login’s email address, or ask your TeamLink contact. We will tell you when it is done.</p>
+      <h2 style={S.h2} id="delete">Deleting your login and data</h2>
+      <p>In the app: open the menu and tap <b>Delete my account</b>. Or write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from your login’s email address, or ask your TeamLink contact. We will tell you when it is done.</p>
 
       <h2 style={S.h2}>Keeping it safe</h2>
       <p>Everything travels over encrypted connections (HTTPS), passwords are hashed, social media keys are encrypted, and only TeamLink staff can open
