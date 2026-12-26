@@ -1287,13 +1287,17 @@ export function IGave({ tasks, options, dlg, busy, onStart, reload, setNotice, s
     { key: 'status', get: (t) => (t.overdue ? ['Overdue'] : [t.status === 'Completed' && t.reviewState === 'Pending Review' ? 'Waiting to be checked' : t.status]) },
     { key: 'due', get: (t) => dueBucket(t, today) },
   ], [today]);
-  const facets = useLocalFacets(rows, FIELDS, { person, status, due });
-  const shown = rows.filter((t) => (!person || t.assigneeId === person)
+  // A CANCELLED TASK IS PUT AWAY (founder 2026-12-26: "remove the name from this account" - a person was still listed only because of one
+  // cancelled task). It is not counted, listed or named unless the Cancelled chip is pressed; the record itself is kept.
+  const live = (t) => status === 'Cancelled' || t.status !== 'Cancelled';
+  const facets = useLocalFacets(rows, FIELDS, { person, status, due }); // the status chips: Cancelled stays on offer
+  const liveFacets = useLocalFacets(rows.filter(live), FIELDS, { person, status, due }); // the names and dates
+  const shown = rows.filter((t) => live(t) && (!person || t.assigneeId === person)
     && (!status || (status === 'Overdue' ? t.overdue : status === 'Waiting to be checked' ? (t.status === 'Completed' && t.reviewState === 'Pending Review') : (t.status === status && !t.overdue)))
     && (!due || dueBucket(t, today) === due));
 
   // Per-person summary over the people / dates / status chosen (not the person).
-  const summaryBase = rows.filter((t) => (!status || (status === 'Overdue' ? t.overdue : status === 'Waiting to be checked' ? (t.status === 'Completed' && t.reviewState === 'Pending Review') : (t.status === status && !t.overdue))) && (!due || dueBucket(t, today) === due));
+  const summaryBase = rows.filter((t) => live(t) && (!status || (status === 'Overdue' ? t.overdue : status === 'Waiting to be checked' ? (t.status === 'Completed' && t.reviewState === 'Pending Review') : (t.status === status && !t.overdue))) && (!due || dueBucket(t, today) === due));
   const summary = useMemo(() => {
     const m = new Map();
     summaryBase.forEach((t) => {
@@ -1348,7 +1352,7 @@ export function IGave({ tasks, options, dlg, busy, onStart, reload, setNotice, s
   const clear = () => { setPerson(''); setStatus(''); setDue(''); setFrom(''); setTo(''); };
   const STATUS_ORDER = ['Overdue', 'Not Started', 'In Progress', 'On Hold', 'Waiting to be checked', 'Completed', 'Cancelled'];
   const statusFacets = (facets.status || []).slice().sort((a, b) => STATUS_ORDER.indexOf(a.value) - STATUS_ORDER.indexOf(b.value));
-  const dueFacets = DUE_CHIPS.map(([k, label, tone]) => ({ k, label, tone, n: ((facets.due || []).find((x) => x.value === k) || {}).count || 0 })).filter((x) => x.n > 0 || due === x.k);
+  const dueFacets = DUE_CHIPS.map(([k, label, tone]) => ({ k, label, tone, n: ((liveFacets.due || []).find((x) => x.value === k) || {}).count || 0 })).filter((x) => x.n > 0 || due === x.k);
   const tone = (s) => ({ Overdue: 'red', Completed: 'green', 'In Progress': 'blue', Cancelled: 'grey' }[s] || 'orange');
   const wordOf = (s) => ({ 'Not Started': 'Not started', 'In Progress': 'Working on it', 'On Hold': 'On hold', Completed: 'Done' }[s] || s);
 
@@ -1371,9 +1375,9 @@ export function IGave({ tasks, options, dlg, busy, onStart, reload, setNotice, s
       </div>
 
       <div className="tt-bar">
-        <FacetSelect label="Person" allLabel="Everyone" value={person} onChange={setPerson} options={(facets.person || []).slice().sort((a, b) => a.label.localeCompare(b.label))} />
+        <FacetSelect label="Person" allLabel="Everyone" value={person} onChange={setPerson} options={(liveFacets.person || []).slice().sort((a, b) => a.label.localeCompare(b.label))} />
         {any && <button className="btn btn-sm btn-ghost" onClick={clear}>Clear filters</button>}
-        <span className="small-muted">{any ? `${shown.length} of ${mine.length} tasks` : plural(mine.length, 'task')}</span>
+        <span className="small-muted">{any ? `${shown.length} of ${mine.filter(live).length} tasks` : plural(mine.filter(live).length, 'task')}</span>
       </div>
       <div className="tt-chips" role="group" aria-label="Status">
         <button type="button" className={`tt-chip${!status ? ' on' : ''}`} onClick={() => setStatus('')}>Any status</button>
