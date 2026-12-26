@@ -50,6 +50,9 @@ const questions = (t) => (String(t).match(/\?/g) || []).length;
   ({ out } = await chat(['Hi', 'Education', 'College', 'ABC College', 'can you reduce your charges?']));
   assert(/standard charges are 8\.33%/i.test(out[4].text) && /comfortable with\?/i.test(out[4].text) && /ESCALATION/.test(out[4].handoff), 'discount goes to the BDE team');
 
+  ({ out, st } = await chat([...edu, '6% only']));
+  assert(/contact you to discuss/i.test(out[9].text) && st.reqs[0].proposed === '6% only', 'a lower percentage is their proposal');
+
   // the other objections
   ({ out } = await chat(['We already have an internal HR team']));
   assert(/additional recruitment support partner/i.test(out[0].text), 'own HR team');

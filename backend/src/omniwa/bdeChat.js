@@ -323,7 +323,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   if (flowing && s.step === 'terms') {
     const r = R();
     const longer = /\b(replacement|months?)\b/i.test(t);
-    const declined = DECLINE.test(t) || NO.test(t);
+    const declined = DECLINE.test(t) || NO.test(t) || /(?<![\d.])(?!8\.33|18(?![\d.]))\d+(\.\d+)?\s*(%|percent)/i.test(t);
     if (!declined && !asking && (YES.test(t) || ACCEPT.test(t) || longer)) {
       if (YES.test(t) || ACCEPT.test(t)) r.terms = 'ok';
       if (longer) { const n = numberIn(t); if (n > 1) { r.repl = `${n} months`; tell(`ESCALATION - replacement ${n} months`); advance(REPL_NOTED); } else { r.repl = 'ask'; advance('Understood.'); } return finish(); }
