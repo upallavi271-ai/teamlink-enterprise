@@ -49,6 +49,16 @@ const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
 export const csvOf = (people) => ['Name,Phone,Email,Source,Status,Comments',
   ...people.map((p) => [p.name, p.phone, p.email, p.source, p.status, p.comments].map(q).join(','))].join('\n');
 export const AGAIN = (id) => `skipped rows again ${id}.csv`;
+/*
+ * The uploads people made, for every count on a screen (founder 2026-12-26: "counts wrong ga undakudadhu"). The record this file's re-take
+ * leaves behind is NOT an upload: what it added or found is moved, on the original upload, from "skipped" to "new" / "already there",
+ * so files and rows are only what was uploaded and rows = new + already there + skipped.
+ */
+export const UPLOADS = `(select o.id, o.filename, o.recruiter_id, o.imported_by, o.created_at, o.total_rows,
+    o.created_count + coalesce(t.created_count, 0) as created_count, o.merged_count + coalesce(t.merged_count, 0) as merged_count,
+    greatest(o.skipped_count - coalesce(t.created_count + t.merged_count, 0), 0) as skipped_count
+  from candidate_imports o left join candidate_imports t on t.filename = 'skipped rows again ' || o.id || '.csv'
+ where coalesce(o.filename, '') not like 'skipped rows again %')`;
 
 /**
  * Once per file: a file already taken again has its own import record and is passed over.

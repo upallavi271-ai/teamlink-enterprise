@@ -5,16 +5,17 @@
  *   tagImportedBy(...)               adds "by <recruiter>" to the Source detail line of an imported candidate in the Talent Pool / Find Candidates list,
  *                                    so a recruiter sees who brought each person in. The portal's rows and rules are not changed.
  */
+import { UPLOADS } from './reimport-skipped.mjs';
 export async function importSummary(withUser, SYSTEM) {
   const rows = await withUser(SYSTEM, async (c) => (await c.query(
     `select r.id, r.name, r.department,
             (select count(*)::int from candidates x where x.owner_recruiter_id = r.id and candidate_is_imported(x.id)) as candidates,
-            (select count(*)::int from candidate_imports i where i.recruiter_id = r.id) as files,
-            (select coalesce(sum(i.total_rows),0)::int from candidate_imports i where i.recruiter_id = r.id) as rows_read,
-            (select coalesce(sum(i.created_count),0)::int from candidate_imports i where i.recruiter_id = r.id) as created,
-            (select coalesce(sum(i.merged_count),0)::int from candidate_imports i where i.recruiter_id = r.id) as merged,
-            (select coalesce(sum(i.skipped_count),0)::int from candidate_imports i where i.recruiter_id = r.id) as skipped,
-            (select max(i.created_at) from candidate_imports i where i.recruiter_id = r.id) as last_import,
+            (select count(*)::int from ${UPLOADS} i where i.recruiter_id = r.id) as files,
+            (select coalesce(sum(i.total_rows),0)::int from ${UPLOADS} i where i.recruiter_id = r.id) as rows_read,
+            (select coalesce(sum(i.created_count),0)::int from ${UPLOADS} i where i.recruiter_id = r.id) as created,
+            (select coalesce(sum(i.merged_count),0)::int from ${UPLOADS} i where i.recruiter_id = r.id) as merged,
+            (select coalesce(sum(i.skipped_count),0)::int from ${UPLOADS} i where i.recruiter_id = r.id) as skipped,
+            (select max(i.created_at) from ${UPLOADS} i where i.recruiter_id = r.id) as last_import,
             (select coalesce(jsonb_object_agg(s.src, s.n), '{}'::jsonb) from (
                select coalesce(x.source, 'Unknown') as src, count(*)::int as n from candidates x
                 where x.owner_recruiter_id = r.id and candidate_is_imported(x.id) group by 1) s) as by_source
@@ -25,12 +26,12 @@ export async function importSummary(withUser, SYSTEM) {
     `select b.id, b.name,
             (select count(*)::int from candidates x join candidate_imports i on i.id = x.import_id
               where i.imported_by = b.user_id and x.owner_recruiter_id is null and candidate_is_imported(x.id)) as candidates,
-            (select count(*)::int from candidate_imports i where i.imported_by = b.user_id) as files,
-            (select coalesce(sum(i.total_rows),0)::int from candidate_imports i where i.imported_by = b.user_id) as rows_read,
-            (select coalesce(sum(i.created_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as created,
-            (select coalesce(sum(i.merged_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as merged,
-            (select coalesce(sum(i.skipped_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as skipped,
-            (select max(i.created_at) from candidate_imports i where i.imported_by = b.user_id) as last_import,
+            (select count(*)::int from ${UPLOADS} i where i.imported_by = b.user_id) as files,
+            (select coalesce(sum(i.total_rows),0)::int from ${UPLOADS} i where i.imported_by = b.user_id) as rows_read,
+            (select coalesce(sum(i.created_count),0)::int from ${UPLOADS} i where i.imported_by = b.user_id) as created,
+            (select coalesce(sum(i.merged_count),0)::int from ${UPLOADS} i where i.imported_by = b.user_id) as merged,
+            (select coalesce(sum(i.skipped_count),0)::int from ${UPLOADS} i where i.imported_by = b.user_id) as skipped,
+            (select max(i.created_at) from ${UPLOADS} i where i.imported_by = b.user_id) as last_import,
             (select coalesce(jsonb_object_agg(s.src, s.n), '{}'::jsonb) from (
                select coalesce(x.source, 'Unknown') as src, count(*)::int as n from candidates x join candidate_imports i on i.id = x.import_id
                 where i.imported_by = b.user_id and x.owner_recruiter_id is null and candidate_is_imported(x.id) group by 1) s) as by_source

@@ -7,6 +7,7 @@
 //
 // Filters: from, to (India days), recruiter, department (the recruiter's), source, category (the job's department). A lead may
 // pick only a recruiter of their own team: the server checks it, whatever the screen sends.
+import { UPLOADS } from './reimport-skipped.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -138,7 +139,7 @@ export function analyticsRoute({ r, wrap, root, portal, system, teamlinkApi, pus
     const during = [f.from && ` and (created_at at time zone 'Asia/Kolkata')::date >= ${iv(f.from)}::date`,
       f.to && ` and (created_at at time zone 'Asia/Kolkata')::date <= ${iv(f.to)}::date`].filter(Boolean).join('');
     const imported = new Map((await q(
-      `select recruiter_id as id, count(*)::int as files, coalesce(sum(total_rows), 0)::int as rows from candidate_imports
+      `select recruiter_id as id, count(*)::int as files, coalesce(sum(total_rows), 0)::int as rows from ${UPLOADS} u
         where recruiter_id = any($1::text[])${during} group by recruiter_id`, ip)).map((x) => [x.id, x]));
     /* resumes each of them imported (recorded from 2026-12-23) */
     const rp = [shown.map((x) => x.id)];

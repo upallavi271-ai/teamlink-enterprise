@@ -34,6 +34,7 @@
  * (Adapted from the api/src/integrations/teamlink.js that the previous
  * portal copy carried - kept in backups/job-portal-before-v2-*.)
  */
+import { UPLOADS } from './reimport-skipped.mjs';
 import { analyticsRoute } from './teamlink-analytics.mjs';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { join, dirname } from 'node:path';
@@ -700,7 +701,7 @@ export function teamDetailSql(kind) {
   const from = {
     files: `select i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", i.total_rows as "Rows", i.created_count as "New",
               i.merged_count as "Already there", i.skipped_count as "Skipped", count(*) over() as total
-         from candidate_imports i join who w on w.id = i.recruiter_id where ${inDates('i.created_at', 3)} order by i.created_at desc`,
+         from ${UPLOADS} i join who w on w.id = i.recruiter_id where ${inDates('i.created_at', 3)} order by i.created_at desc`,
     new: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
          from candidate_imports i join who w on w.id = i.recruiter_id join candidates c on c.import_id = i.id where ${inDates('i.created_at', 3)} order by i.created_at desc, c.name`,
     already: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
@@ -1055,7 +1056,7 @@ export function teamlinkFrontRouter({ root, express }) {
        files as (
          select recruiter_id, count(*)::int as files, coalesce(sum(total_rows),0)::int as rows_read, coalesce(sum(created_count),0)::int as created,
                 coalesce(sum(merged_count),0)::int as merged, coalesce(sum(skipped_count),0)::int as skipped, max(created_at) as last_import
-           from candidate_imports where ${inDates('created_at', 2)} group by recruiter_id),
+           from ${UPLOADS} u where ${inDates('created_at', 2)} group by recruiter_id),
        mail as (
          select b.recruiter_id,
                 count(distinct m.candidate_id) filter (where m.from_address ilike '%shine%')::int as shine,
@@ -1109,7 +1110,7 @@ export function teamlinkFrontRouter({ root, express }) {
     if (me) {
       mine = await withUser(SYSTEM, async (c) => (await c.query(
         `with f as (select (created_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date as today,
-                           created_count, merged_count from candidate_imports where recruiter_id = $1)
+                           created_count, merged_count from ${UPLOADS} u where recruiter_id = $1)
          select (select count(*)::int from my_imported_ids($1)) as people,
                 coalesce(sum(created_count) filter (where today), 0)::int as "todayNew",
                 coalesce(sum(merged_count) filter (where today), 0)::int as "todayAlready"
