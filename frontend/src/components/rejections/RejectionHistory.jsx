@@ -18,6 +18,7 @@ import api from '../../api';
 import { REJECTED_BY_OPTIONS } from '../../atsVocab';
 import { shortDate } from './rejectionUi.jsx';
 import StillFits, { forgetStillFits } from './StillFits.jsx';
+import OpenAgain from './OpenAgain.jsx'; // a rejected person who will come later is opened again (2026-12-26)
 import './Rejections.css';
 
 export default function RejectionHistory({ candidateId, onChanged }) {
@@ -151,9 +152,13 @@ export default function RejectionHistory({ candidateId, onChanged }) {
           </div>
           {h.detail && <div className="rjx-sub">{h.detail}</div>}
           {h.clientSaid && <div className="rjx-said">{`Client said: "${h.clientSaid}"`}</div>}
-          {h.canEdit && (!edit || edit.applicationId !== h.applicationId) && (
+          {(!edit || edit.applicationId !== h.applicationId) && (
             <div className="rjx-row" style={{ marginTop: 4 }}>
-              <button type="button" className="btn btn-sm" onClick={() => { setSaid(''); setError(''); setEdit({ applicationId: h.applicationId, by: h.side || '', why: h.detail || '' }); }}>✎ Edit reason</button>
+              {h.side !== 'Client' && doNotUse !== 'approved' && (
+                <OpenAgain applicationId={h.applicationId} job={[h.requirementTitle, h.clientName].filter(Boolean).join(' · ')} was={h.detail || ''}
+                  onDone={(words) => { setSaid(words); forgetStillFits(candidateId); load(); if (onChanged) onChanged(); }} />
+              )}
+              {h.canEdit && <button type="button" className="btn btn-sm" onClick={() => { setSaid(''); setError(''); setEdit({ applicationId: h.applicationId, by: h.side || '', why: h.detail || '' }); }}>✎ Edit reason</button>}
             </div>
           )}
           {h.canEdit && edit && edit.applicationId === h.applicationId && (

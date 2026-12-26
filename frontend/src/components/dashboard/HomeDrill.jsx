@@ -13,6 +13,7 @@ import { ReplacementTags, WhoReplacedDialog, LinkReplacedButton } from '../joind
 import { GlanceOne } from './DashGlance.jsx'; // the whole history of a row, opened in the row (founder 2026-12-11)
 import { NextCell, NowCell, TrackCell, toneOfNow } from '../ats/Story.jsx'; // what happened, now, next
 const DoNext = lazy(() => import('../ats/DoNext.jsx')); // the Move / Reject buttons, right under a row
+import OpenAgain from '../rejections/OpenAgain.jsx'; // "after two months": a rejected person is opened again (2026-12-26)
 import './homeDrill.css';
 import './onePlace.css';
 
@@ -408,6 +409,9 @@ function RejectRows({ rows }) {
             {v.detail && <div>{v.detail}</div>}
             {v.clientSaid && <div>Note: {v.clientSaid}</div>}
             {v.at && <div className="hd-sub">Rejected at: {v.at}</div>}
+            {v.side !== 'Client' && !v.opened && (
+              <div style={{ marginTop: 6 }}><OpenAgain applicationId={v.appId} name={r.candidate} job={[v.requirement, v.client].filter(Boolean).join(' · ')} was={v.detail || ''} /></div>
+            )}
           </td>
           <td>{v.interviewAt ? dateTime(v.interviewAt) : <span className="cell-muted">No interview</span>}</td>
           {i === 0 && <td rowSpan={r.rejections.length}><button type="button" className="btn btn-sm" aria-expanded={open === r.candidateId} onClick={() => setOpen(open === r.candidateId ? '' : r.candidateId)}>{open === r.candidateId ? 'Hide' : 'History'}</button></td>}
