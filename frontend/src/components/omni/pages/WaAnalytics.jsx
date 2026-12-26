@@ -47,7 +47,7 @@ function Interested({ days }) {
                 <td>{r.name}<div className="small-muted">{r.phone}{r.interest === 'resume' ? ' · sent resume' : ''}</div></td>
                 <td>{r.campaign || '—'}</td><td>{r.sender || '—'}</td><td>{[r.tl, r.department].filter(Boolean).join(' · ') || '—'}</td>
                 <td>{fmtDateTime(r.at)}</td>
-                <td>{r.applied ? 'Applied' : r.registered ? 'Registered' : 'Not registered'}</td><td>{r.login || '—'}</td><td>{r.recruiterMail === true ? 'Sent' : r.recruiterMail === false ? 'Not sent' : '—'}</td>
+                <td>{r.applied ? 'Applied' : r.registered ? 'Registered' : 'Not registered'}{r.problem ? <div className="small-muted" style={{ color: 'var(--danger, #b42318)', maxWidth: 220 }}>{r.problem}</div> : null}</td><td>{r.login || '—'}</td><td>{r.recruiterMail === true ? 'Sent' : r.recruiterMail === false ? 'Not sent' : '—'}</td>
               </tr>
             ))}</tbody>
           </table>

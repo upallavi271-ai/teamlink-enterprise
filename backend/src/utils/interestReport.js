@@ -42,13 +42,16 @@ async function report(user, { days = 30, now = Date.now() } = {}) {
   const users = new Map((await prisma.user.findMany({ where: { id: { in: userIds } },
     select: { id: true, name: true, atsDepartment: true, employee: { select: { tl: true, reportingManager: { select: { name: true } } } } } })).map((u) => [u.id, u]));
   const done = new Map((await prisma.appSetting.findMany({ where: { key: { startsWith: 'omni.portal.reg.' } } })).map((r) => [r.key.slice('omni.portal.reg.'.length), parse(r.value, null)]));
+  const failed = new Map((await prisma.appSetting.findMany({ where: { key: { startsWith: P.FAIL } } })).map((r) => [r.key.slice(P.FAIL.length), parse(r.value, null)]));
   const rows = mine.map(({ ten, p, interest }) => {
     const u = users.get(p.ownerUserId);
     const d = done.get(ten);
+    const f = d ? null : failed.get(ten);
     return {
       phone: ten, name: p.name || ten, interest, at: Number(p.at), campaign: p.campaignName || null,
       sender: u ? u.name : null, department: u ? u.atsDepartment : null, tl: (u && u.employee && (u.employee.tl || (u.employee.reportingManager || {}).name)) || null,
       registered: !!d, applied: !!(d && (d.jobs || []).length), login: d ? d.login || d.result || null : null, recruiterMail: d ? d.recruiterMail : undefined,
+      problem: f ? f.reason : undefined, tries: f ? f.tries : undefined,
     };
   }).sort((a, b) => b.at - a.at);
   return { on: !!set.on, rows: rows.slice(0, 500), bySender: totals(rows, 'sender'), byCampaign: totals(rows, 'campaign') };

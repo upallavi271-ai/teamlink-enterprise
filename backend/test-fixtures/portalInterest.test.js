@@ -10,6 +10,7 @@ const fakeDb = {
   appSetting: {
     findUnique: async ({ where }) => (where.key === 'omni.wa.portalRegister' ? { value: JSON.stringify({ on: true, since: SINCE }) } : saved[where.key] ? { value: saved[where.key] } : null),
     upsert: async ({ where, create }) => { saved[where.key] = create.value; },
+    deleteMany: async ({ where }) => { delete saved[where.key]; },
   },
   $queryRawUnsafe: async (sql) => (/OmniWaMessage/.test(sql) ? chats : []),
   candidate: { findMany: async () => [] },
@@ -43,6 +44,30 @@ assert.strictEqual(P.jobFor({ campaignName: 'hr_recruiter_promotion_22' }, { id:
   const second = await P.run({ fetchPortal });
   assert.strictEqual(second.done, 0);
   assert.strictEqual(calls.length, 1);
+
+  // a try that makes no profile is remembered with its reason, waits its turn, and does not block the people behind it
+  for (const k of Object.keys(saved)) delete saved[k];
+  chats.length = 0;
+  const say = (n, ago) => chats.push({ e164: `9190000000${n}`, body: 'I am interested', at: Date.now() - ago, name: `Person ${n}`, campaignId: null, campaignName: null, requirementId: null, candidateId: null, personType: null, collected: null });
+  say(11, 3000); say(12, 2000);
+  const asked = [];
+  const refuse = async (path, o) => { asked.push(o.body.people[0].ref); return { results: [{ result: 'not-sent', reason: 'insert failed for a.b@example.com 9876543210' }] }; };
+  const t = Date.now();
+  const a = await P.run({ fetchPortal: refuse, limit: 1, now: t });
+  assert.deepStrictEqual([a.done, a.failed, asked], [0, 1, ['9000000011']]);
+  const note = JSON.parse(saved[`${P.FAIL}9000000011`]);
+  assert.strictEqual(note.tries, 1);
+  assert.strictEqual(note.reason, 'not-sent: insert failed for (email) (number)');
+  await P.run({ fetchPortal: refuse, limit: 1, now: t + 60000 });
+  assert.deepStrictEqual(asked, ['9000000011', '9000000012'], 'the next pass reaches the next person');
+  const quiet = await P.run({ fetchPortal: refuse, limit: 1, now: t + 120000 });
+  assert.deepStrictEqual([quiet.failed, asked.length], [0, 2], 'both are waiting');
+  await P.run({ fetchPortal: async () => { throw new Error('the job portal did not answer in time'); }, limit: 1, now: t + 31 * 60000 });
+  const again = JSON.parse(saved[`${P.FAIL}9000000011`]);
+  assert.deepStrictEqual([again.tries, again.reason], [2, 'the job portal did not answer in time'], 'tried again after the wait, a thrown error is kept too');
+  const ok = await P.run({ fetchPortal: async () => ({ results: [{ candidateId: 'c2', result: 'invited' }] }), now: t + 3 * 3600000 });
+  assert.strictEqual(ok.done, 2);
+  assert.ok(!saved[`${P.FAIL}9000000011`] && !saved[`${P.FAIL}9000000012`], 'the reason is cleared once they are registered');
   console.log('portalInterest: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e.message); process.exit(1); });

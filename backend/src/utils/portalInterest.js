@@ -8,6 +8,11 @@ const prisma = require('../db');
 const KEY = 'omni.wa.portalRegister';
 const DONE = 'omni.portal.reg.';
 const DOC = 'omni.portal.doc.';
+// A TRY THAT MADE NO PROFILE IS REMEMBERED WITH ITS REASON (2026-12-26): it used to be forgotten, so the same oldest people were tried every two minutes,
+// filled the whole pass, and the newer ones were never reached - and nobody could see why. It now waits (longer each time) and the Interested tab shows why.
+const FAIL = 'omni.portal.fail.';
+const WAIT = [30 * 60000, 2 * 3600000, 12 * 3600000]; // after the 1st, 2nd and every further try
+const clean = (v) => String(v || '').replace(/[^\s@"'<>()=]+@[^\s@"'<>()]+/g, '(email)').replace(/\d{6,}/g, '(number)').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 /** A document that arrived in any chat: remembered, so the resume goes to the portal with the registration. Never throws. */
 async function onDocument(conv, media) {
@@ -53,7 +58,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
   const set = parse((await prisma.appSetting.findUnique({ where: { key: KEY } }) || {}).value, {});
   if (!set.on || !Number(set.since) || running) return { on: !!set.on, done: 0 };
   running = true;
-  const out = { on: true, done: 0, failed: 0 };
+  const out = { on: true, done: 0, failed: 0, reasons: [] };
   try {
     const portal = fetchPortal || require('./jobPortalBridge').portalFetch; // eslint-disable-line global-require
     const from = Math.max(Number(set.since), now - 3 * 864e5);
@@ -88,10 +93,19 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
       if (cand && cand.doNotContact) continue;
       const name = String((cand && cand.name) || p.name || '').trim();
       if (name.replace(/[^\p{L}]/gu, '').length < 2 && !newDoc) continue;
+      const failed = parse((await prisma.appSetting.findUnique({ where: { key: FAIL + ten } }) || {}).value, null);
+      // still waiting after a failed try (a resume sent since then is something new to try with); it does not use up the pass
+      if (failed && now - failed.at < WAIT[Math.min(failed.tries, WAIT.length) - 1] && !(doc && doc.id !== failed.docId)) continue;
+      const remember = async (reason) => {
+        const value = JSON.stringify({ at: now, tries: ((failed && failed.tries) || 0) + 1, reason: clean(reason) || 'no reason given', docId: (doc && doc.id) || undefined });
+        await prisma.appSetting.upsert({ where: { key: FAIL + ten }, create: { key: FAIL + ten, value }, update: { value } });
+        out.reasons.push(clean(reason));
+      };
       try {
         let candidateId = before && before.candidateId;
         let result = before && before.result;
         let login = null; // set below when this pass sends the invite
+        let why = null; // what the portal said when it made no profile
         if (newDoc) { // the portal reads the resume into the profile and attaches it (never replacing one already there)
           const get = download || ((id, o) => require('./waChats').downloadMetaMedia(id, o)); // eslint-disable-line global-require
           const got = await get(doc.id, { numberId: doc.numberId, maxBytes: 10 * 1024 * 1024, mime: doc.mime });
@@ -107,6 +121,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
           candidateId = r.candidateId || candidateId || null;
           result = r.result || 'unknown';
           login = result;
+          why = r.reason || null;
         }
         let applied = null;
         login = login || (before && before.login) || result;
@@ -119,16 +134,21 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
           const value = JSON.stringify({ at: now, candidateId, result, jobs, login, recruiterMail: applied && applied.result === 'applied' ? !!applied.mailed : before && before.recruiterMail, docId: (doc && doc.id) || undefined });
           await prisma.appSetting.upsert({ where: { key: DONE + ten }, create: { key: DONE + ten, value }, update: { value } });
           out.done += 1;
-        } else out.failed += 1;
+          if (failed) await prisma.appSetting.deleteMany({ where: { key: FAIL + ten } });
+        } else {
+          out.failed += 1;
+          await remember([result, why].filter(Boolean).join(': '));
+        }
       } catch (err) {
         out.failed += 1;
-        console.error('[portal-interest]', err && err.message); // eslint-disable-line no-console
+        await remember(err && err.message).catch((e) => console.error('[portal-interest]', e && e.message)); // eslint-disable-line no-console
       }
     }
     if (out.done) console.log(`[portal-interest] ${out.done} interested WhatsApp candidate(s) registered / applied on the Job Portal`); // eslint-disable-line no-console
+    if (out.failed) console.error(`[portal-interest] ${out.failed} could not be registered: ${[...new Set(out.reasons)].slice(0, 3).join(' | ')}`); // eslint-disable-line no-console
     return out;
   } finally { running = false; }
 }
 const runQuietly = () => run().catch((e) => { console.error('[portal-interest]', e && e.message); return null; }); // eslint-disable-line no-console
 
-module.exports = { KEY, interest, jobFor, onDocument, run, runQuietly };
+module.exports = { KEY, FAIL, interest, jobFor, onDocument, run, runQuietly };
