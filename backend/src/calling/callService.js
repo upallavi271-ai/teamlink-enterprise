@@ -533,6 +533,8 @@ async function detail(user, id) {
   const out = { ...shape(row, { withDetail: true }), ...names.get(row.id) };
   // The transcript is read only by roles that may place calls (never by the BDE team or other roles) and is never in a list.
   if (acc.ok && row.transcript && !row.deletedAt) out.transcript = safeJson(row.transcript) || [];
+  // the candidate's voice (voice/callAudio.js): a Super Admin only
+  if (user.role === 'SUPER_ADMIN' && !row.deletedAt) out.hasAudio = require('./voice/callAudio').has(row.id); // eslint-disable-line global-require
   const events = await DB.all('SELECT "kind","status","note","receivedAt" FROM "AiCallEvent" WHERE "callId" = ? ORDER BY "receivedAt" ASC LIMIT 50', row.id);
   out.events = events;
   return { ok: true, call: out };

@@ -145,6 +145,7 @@ admin.delete('/calls/:id/transcript', requirePerm(null, 'administration', 'Integ
   const row = await svc.getCall(req.params.id);
   if (!row) return res.status(404).json({ error: 'Call not found.' });
   await svc.setRow(row.id, { transcript: null, recordingUrl: null, purgeAt: null, deletedAt: new Date().toISOString() });
+  require('../calling/voice/callAudio').remove(row.id); // eslint-disable-line global-require
   await logAudit({ userId: req.user.id, action: 'AI call transcript / recording deleted', entity: 'Application', entityId: row.applicationId, toValue: row.id });
   res.json({ ok: true });
 });
@@ -277,6 +278,14 @@ staff.post('/calls', async (req, res) => {
 
 staff.get('/calls', async (req, res) => send(res, await svc.list(req.user, req.query)));
 staff.get('/calls/:id', async (req, res) => send(res, await svc.detail(req.user, req.params.id)));
+// what the candidate said, as sound: a Super Admin only, and only for a call they can open
+staff.get('/calls/:id/audio', async (req, res) => {
+  const r = await svc.detail(req.user, req.params.id);
+  if (!r.ok) return send(res, r);
+  if (!r.call.hasAudio) return res.status(404).json({ error: 'No audio is saved for this call.' });
+  res.set('Cache-Control', 'private, no-store').type('audio/wav');
+  return res.send(require('fs').readFileSync(require('../calling/voice/callAudio').fileOf(r.call.id))); // eslint-disable-line global-require
+});
 staff.post('/calls/:id/cancel', async (req, res) => send(res, await svc.cancel(req.user, req.params.id)));
 staff.post('/calls/:id/retry', async (req, res) => send(res, await svc.retry(req.user, req.params.id)));
 staff.get('/history', async (req, res) => send(res, await svc.history(req.user, { candidateId: clip(req.query.candidateId, 60) || undefined, applicationId: clip(req.query.applicationId, 60) || undefined })));

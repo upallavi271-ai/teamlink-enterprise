@@ -9,6 +9,12 @@ import {
 export default function AiCallDetail({ id, onClose, onChanged }) {
   const [call, setCall] = useState(null);
   const [err, setErr] = useState('');
+  const [audioUrl, setAudioUrl] = useState('');
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  async function listen() {
+    setErr('');
+    try { const r = await api.get(`/ai-calling/calls/${id}/audio`, { responseType: 'blob' }); setAudioUrl(URL.createObjectURL(r.data)); } catch (e) { setErr(errorOf(e, 'Could not open the audio.')); }
+  }
   const load = () => api.get(`/ai-calling/calls/${id}`).then((r) => setCall(r.data.call)).catch((e) => setErr(errorOf(e, 'Could not open this call.')));
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
   async function act(path) {
@@ -52,6 +58,13 @@ export default function AiCallDetail({ id, onClose, onChanged }) {
               {call.nextAction && <tr><td className="small-muted">What to do next</td><td>{call.nextAction}{call.followUpDate ? ` (by ${call.followUpDate})` : ''}</td></tr>}
             </tbody>
           </table>
+          {call.hasAudio && (
+            <div style={{ marginTop: 12 }}>
+              {audioUrl
+                ? <audio controls autoPlay src={audioUrl} style={{ width: '100%' }} />
+                : <button type="button" className="btn btn-sm" onClick={listen}>▶ Listen to what the candidate said</button>}
+            </div>
+          )}
           {call.transcript && call.transcript.length > 0 && (
             <>
               <div className="section-label" style={{ margin: '12px 0 4px' }}>What was said</div>

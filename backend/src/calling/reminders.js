@@ -77,6 +77,7 @@ async function stuckCalls(s, t, summary) {
 
 // Retention: the Admin's days. Only the words and the recording link are removed; the outcome and summary stay.
 async function purge(t, summary) {
+  require('./voice/callAudio').sweep(); // eslint-disable-line global-require -- saved call audio older than 14 days
   const rows = await DB.all('SELECT "id","applicationId" FROM "AiCall" WHERE "purgeAt" IS NOT NULL AND "purgeAt" <= ? AND ("transcript" IS NOT NULL OR "recordingUrl" IS NOT NULL) LIMIT 200', t.toISOString());
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
     // eslint-disable-next-line no-await-in-loop

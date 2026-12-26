@@ -407,6 +407,8 @@ function handle(sock, engines, opts = {}) {
     }
   }
 
+  let audio = null; // what the candidate said, as sound (callAudio.js)
+
   async function heard(pcmIn) {
     if (ended || !d) return;
     const pcm = louder(pcmIn);
@@ -645,7 +647,8 @@ function handle(sock, engines, opts = {}) {
       // what was not said yet (the sentence cut and the ones after it): said again if this turns out to be only "ఆ" / "ok"
       if (current) { const played = speaker.sent; const i = current.ends.findIndex((e) => e > played); interrupted = i >= 0 ? { rest: current.parts.slice(i), at: Date.now() } : null; }
       gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
-    onEnd: (pcm) => { heard(pcm); },
+    // every sentence is kept as it came off the line, also one that is dropped later as noise or replaced by a newer one
+    onEnd: (pcm) => { if (audio && !ended) audio.add(pcm); heard(pcm); },
   });
 
   async function begin(uuid) {
@@ -656,6 +659,7 @@ function handle(sock, engines, opts = {}) {
     // ENGLISH ONLY (founder 2026-12-26: "switched to hindi in middle of the call, only english lang u keep"): a phone call never
     // changes language. AI_VOICE_ENGLISH_ONLY=0 goes back to following the person. A team's own agent script keeps its languages.
     if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); }
+    audio = require('./callAudio').recorder(row, log); // eslint-disable-line global-require
     // the short "okay" of this call's language, ready before the first answer (also when nothing was prepared while ringing)
     if (FILLER_MS && FILLERS[d.language]) voiceOf(engines, FILLERS[d.language], d.language, false).catch(() => {});
     const at = new Date().toISOString();
