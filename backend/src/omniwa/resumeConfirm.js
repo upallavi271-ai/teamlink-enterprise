@@ -9,12 +9,13 @@ const tail4 = (x) => String(x || '').slice(-4);
 const OPEN_MS = 24 * 3600000;
 const json = (s) => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
 
-async function save(conv, check, deps) {
-  if (deps.save) return deps.save(conv, check);
+async function save(conv, check, deps, hr = null) {
+  if (deps.save) return deps.save(conv, check, hr);
   const S = require('../outreach/store'); // eslint-disable-line global-require
   const row = (await S.q('SELECT collected FROM "OmniWaConv" WHERE id = ?', conv.id))[0];
   const all = json(row && row.collected);
   if (check) all.resumeCheck = check; else delete all.resumeCheck;
+  if (hr) all.hr = { ...(all.hr || {}), ...hr };
   conv.collected = JSON.stringify(all);
   return S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
 }
@@ -136,8 +137,12 @@ async function reply(conv, input, deps = {}) {
   let said;
   if (YES.test(t)) {
     await note(conv, `Resume details confirmed by the candidate on WhatsApp. ${held}`, deps);
-    await save(conv, null, deps);
-    said = check.te ? 'Thanks andi. Mee details confirm ayyayi; maa team mimmalni contact chestundi.' : 'Thank you. Your details are confirmed; our team will contact you.';
+    // on the HR number the next question is the interview (omniwa/hrChat.js), unless they already said when they come
+    const isHr = deps.isHr || ((id) => require('./hrChat').isHrNumber(id)); // eslint-disable-line global-require
+    const attend = !(json(conv.collected).hr || {}).availability && await isHr(conv.numberId).catch(() => false);
+    await save(conv, null, deps, attend ? { askedAttend: true, askedDay: true, declined: false } : null);
+    if (attend) said = `Thank you. Your details are confirmed.\n\n${require('./hrChat').ASK_ATTEND}`; // eslint-disable-line global-require
+    else said = check.te ? 'Thanks andi. Mee details confirm ayyayi; maa team mimmalni contact chestundi.' : 'Thank you. Your details are confirmed; our team will contact you.';
   } else if (NO.test(t)) {
     said = check.te ? 'Sare andi. Edi tappu, sari ayina vivaram enti cheppandi.' : 'Sure. Please tell us which detail is wrong and the correct value.';
   } else if (FIX.test(t)) {
