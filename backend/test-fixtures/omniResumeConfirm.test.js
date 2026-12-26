@@ -3,6 +3,7 @@
 const assert = require('assert');
 const R = require('../src/omniwa/resumeConfirm');
 
+const alive = setInterval(() => {}, 1000); // the module's own timers do not keep node running
 (async () => {
   const conv = { id: 'c1', e164: '919999999999', numberId: 'n1', candidateId: 'k1', collected: '{}' };
   const notes = []; const sent = [];
@@ -23,6 +24,10 @@ const R = require('../src/omniwa/resumeConfirm');
   assert(/confirmed/.test((await R.reply(conv, 'Yes', deps)).reply));
   assert(/Please also tell us your skills, salary/.test(R.messageOf(R.detailsOf({ totalExperienceYears: 0, location: 'Vizag' }), false)));
   assert.strictEqual((await R.onFile(conv, {}, { ...deps, allowed: async () => null })).sent, false);
+  // Claude's reading; a place that is not in the resume is not taken, and no answer keeps the app reader's details
+  const c = await R.byClaude('Lives in Guntur. CTC 3,20,000', { location: 'Guntur', skills: ['x'] }, async () => ({ skills: ['Tally'], experienceYears: 2, location: 'Mumbai', currentSalary: '320000' }));
+  assert.deepStrictEqual([c.skills, c.totalExperienceYears, c.location, c.currentCtc], [['Tally'], 2, 'Guntur', '320000']);
+  assert.deepStrictEqual(await R.byClaude('x', { location: 'Vizag' }, async () => { throw new Error('down'); }), { location: 'Vizag' });
   console.log('omniResumeConfirm: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
