@@ -43,11 +43,14 @@ async function read(media, numberId) {
   return (out && out.parsed) || null;
 }
 
+// words the reader takes for skills from a resume's headings and job titles
+const NOT_SKILL = /^(education|executive|experience|summary|profile|professional|employment|objective|declaration|skills?|manager|assistant)$/i;
+
 /** -> the four details, '' where the resume does not say. */
 function detailsOf(p) {
   const years = p.totalExperienceYears;
   return {
-    skills: [...new Set((p.skills || []).map((s) => String(s).trim()).filter(Boolean))].slice(0, 10).join(', '),
+    skills: [...new Set((p.skills || []).map((s) => String(s).trim()).filter((s) => s && !NOT_SKILL.test(s)))].slice(0, 10).join(', '),
     experience: years != null && years !== '' && !Number.isNaN(Number(years)) ? `${Number(years)} year${Number(years) === 1 ? '' : 's'}` : '',
     location: String(p.location || '').trim().slice(0, 80),
     salary: [p.currentCtc ? `current ${p.currentCtc}` : '', p.expectedCtc ? `expected ${p.expectedCtc}` : ''].filter(Boolean).join(', '),
