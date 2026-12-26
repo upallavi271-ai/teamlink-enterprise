@@ -77,6 +77,7 @@ function fullBreakdown(m) {
   if (m.aiCounted) parts.push(`AI ${m.aiPct}`);
   parts.push(`Location ${m.locPct != null ? m.locPct : m.locationPct}`);
   parts.push(m.salKnown ? `Salary ${m.salPct}` : 'Salary: not known');
+  if (m.designationFit === 'different') parts.push('Different designation'); // why the total is lower than the parts
   return {
     restricted: false,
     total: m.overall,

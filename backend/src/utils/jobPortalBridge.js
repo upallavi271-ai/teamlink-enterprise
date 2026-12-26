@@ -346,6 +346,7 @@ async function ingestOne(payload) {
         // "Salary missing" - the portal form is the user's own code, so the ATS asks for it before the person goes to the client.
         currentSalary: require('./salaryFit').normaliseLoose(c.currentCtc != null ? c.currentCtc : c.currentSalary), // eslint-disable-line global-require
         expectedSalary: require('./salaryFit').normaliseLoose(c.expectedCtc != null ? c.expectedCtc : c.expectedSalary), // eslint-disable-line global-require
+        preferredLocation: c.preferredLocation || undefined,
         resumeName: c.resumeFile || null,
       },
     });
@@ -359,6 +360,17 @@ async function ingestOne(payload) {
   // duplicate screen can show "Already in ATS (matched by phone)". A look-alike NEW profile (e.g. a gmail variant) is flagged by the
   // entry hook instead (utils/candidateDupHook.js). Never fatal.
   if (!createdCandidate) {
+    // somebody already on file: take the salary / preferred location the portal knows ONLY where the ATS has nothing (never overwrite)
+    const sf = require('./salaryFit'); // eslint-disable-line global-require
+    const have = {
+      currentSalary: sf.normaliseLoose(c.currentCtc != null ? c.currentCtc : c.currentSalary),
+      expectedSalary: sf.normaliseLoose(c.expectedCtc != null ? c.expectedCtc : c.expectedSalary),
+      preferredLocation: c.preferredLocation || null,
+    };
+    const fill = Object.fromEntries(Object.entries(have).filter(([k, v]) => v && !candidate[k]));
+    if (Object.keys(fill).length) {
+      try { candidate = await prisma.candidate.update({ where: { id: candidate.id }, data: fill }); } catch (err) { console.error('[job-portal] blank fields not filled', err.message); } // eslint-disable-line no-console
+    }
     try { await require('./candidateDupes').noteAlreadyInAts({ candidate, email, phone, portalApplicationId: app.id }); } catch { /* optional */ } // eslint-disable-line global-require
     // ATS wave 2 Y (03.13): a person on file who applies again with another employer / title -> a job change for the recruiter to apply
     if (c.currentCompany || c.title) {

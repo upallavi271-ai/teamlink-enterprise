@@ -55,15 +55,16 @@ async function recipientsOf(app) {
 
 function candidateMail(app, decision, recruiter) {
   const cName = (app.candidate && app.candidate.name) || 'there';
-  const college = (app.requirement && app.requirement.client && app.requirement.client.name) || 'the college';
+  // the employer may be a hospital, a factory or a college: its own name, never a kind of place
+  const employer = (app.requirement && app.requirement.client && app.requirement.client.name) || 'the employer';
   const job = (app.requirement && app.requirement.title) || 'the position';
   const who = recruiter ? `${recruiter.name}, your recruiter at TeamLink,` : 'Your recruiter at TeamLink';
   const lines = {
-    Selected: [`Good news: ${college} has selected you after your interview for ${job}.`, `${who} will call you shortly with the next steps.`],
-    Rejected: [`Thank you for attending the interview with ${college} for ${job}.`, 'This time the college has decided not to go ahead.', `${who} will stay in touch about other openings that suit you.`],
-    Hold: [`${college} has shared its feedback on your interview for ${job}.`, `${who} will call you with the details.`],
-  }[decision] || [`${college} has shared its feedback on your interview for ${job}.`, `${who} will call you with the details.`];
-  const subject = decision === 'Selected' ? `You are selected - ${college}` : `Your interview with ${college}`;
+    Selected: [`Good news: ${employer} has selected you after your interview for ${job}.`, `${who} will call you shortly with the next steps.`],
+    Rejected: [`Thank you for attending the interview with ${employer} for ${job}.`, 'This time they have decided not to go ahead.', `${who} will stay in touch about other openings that suit you.`],
+    Hold: [`${employer} has shared its feedback on your interview for ${job}.`, `${who} will call you with the details.`],
+  }[decision] || [`${employer} has shared its feedback on your interview for ${job}.`, `${who} will call you with the details.`];
+  const subject = decision === 'Selected' ? `You are selected - ${employer}` : `Your interview with ${employer}`;
   return { subject, body: [`Hi ${cName},`, '', ...lines, '', '— TeamLink'].join('\n') };
 }
 

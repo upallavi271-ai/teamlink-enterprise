@@ -516,7 +516,9 @@ async function shapeApplication(c, row) {
       skills: k.skills || [],
       education: k.education || null,
       noticePeriod: k.noticePeriod || null,
+      currentSalary: k.ctc || null,
       expectedCtc: k.expectedCtc == null ? null : k.expectedCtc,
+      preferredLocation: k.preferredLocation || null,
       resumeFile: k.resumeFile || null,
     },
   };

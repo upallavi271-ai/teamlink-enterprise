@@ -25,7 +25,7 @@ export function sendToAtsForStubs(deps) {
       for (const step of deps.guard) await run(step, req, res); // eslint-disable-line no-await-in-loop
       const session = req.session;
       const { rows, email } = await deps.withUser(session, async (c) => ({
-        rows: (await c.query('select id, name, email, phone, location, title, current_company, exp_years, skills, education, notice_period, resume_file from candidates where id = any($1)', [ids])).rows,
+        rows: (await c.query('select id, name, email, phone, location, title, current_company, exp_years, skills, education, notice_period, resume_file, ctc, expected_ctc, preferred_location from candidates where id = any($1)', [ids])).rows,
         email: null,
       })).then(async (out) => ({
         rows: out.rows,
@@ -40,7 +40,7 @@ export function sendToAtsForStubs(deps) {
           headers: { 'content-type': 'application/json', 'x-job-portal-secret': deps.secret, 'x-portal-user-email': email },
           body: JSON.stringify({
             requirementId: jobId.slice(3),
-            candidates: rows.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, location: c.location, title: c.title, currentCompany: c.current_company, expYears: c.exp_years, skills: c.skills, education: c.education, noticePeriod: c.notice_period, resumeFile: c.resume_file })),
+            candidates: rows.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, location: c.location, title: c.title, currentCompany: c.current_company, expYears: c.exp_years, skills: c.skills, education: c.education, noticePeriod: c.notice_period, resumeFile: c.resume_file, currentSalary: c.ctc, expectedCtc: c.expected_ctc, preferredLocation: c.preferred_location })),
           }),
           signal: AbortSignal.timeout(60000),
         });

@@ -171,10 +171,34 @@ function joiningDays(value) {
   return m ? Number(m[1]) : 30;
 }
 
+// as people type it: "2-5", "2 to 5", "upto 2", "5+", "minimum 3", "above 1 year", "3 years", "freshers". 40 = no upper limit.
 function parseExperienceRange(value) {
-  const range = String(value || '').match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/);
+  const s = String(value || '').toLowerCase();
+  const range = s.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/);
   if (range) return { lo: Number(range[1]), hi: Number(range[2]) };
-  return null;
+  const upto = s.match(/\bup\s*to\s*(\d+(?:\.\d+)?)/);
+  if (upto) return { lo: 0, hi: Number(upto[1]) };
+  if (s.includes('month') || (s.includes('fresher') && s.includes('experienced'))) return null;
+  const least = s.match(/(\d+(?:\.\d+)?)\s*\+/)
+    || s.match(/(?:\bmin(?:imum)?\b\.?|\bat\s*least|\babove|\bmore than)\s*(\d+(?:\.\d+)?)/)
+    || s.match(/(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b/);
+  if (least) return { lo: Number(least[1]), hi: 40 };
+  return s.includes('fresher') ? { lo: 0, hi: 1 } : null;
+}
+
+// DESIGNATION (26 Dec 2026, "matched to the requirement: salary, experience or designation"): the job title against the current designation.
+// Level words and filler are dropped and the first four letters kept (nurse = nursing); no word in common = a different kind of work.
+const DESIGNATION_PENALTY = 15;
+const LEVEL_WORDS = new Set(['senior', 'sr', 'junior', 'jr', 'assistant', 'asst', 'associate', 'assoc', 'trainee', 'executive', 'officer', 'staff', 'head', 'lead', 'chief', 'deputy', 'manager',
+  'the', 'of', 'in', 'for', 'and', 'dr', 'mr', 'ms', 'na', 'nil', 'none', 'not', 'applicable', 'student', 'fresher']);
+const SAME_WORK = { lecturer: 'professor', faculty: 'professor', developer: 'engineer', programmer: 'engineer', recruiter: 'hr', recruitment: 'hr', accounts: 'accountant' };
+const workWords = (text) => new Set(String(text || '').toLowerCase().split(/[^a-z]+/)
+  .filter((w) => w.length > 1 && !LEVEL_WORDS.has(w)).map((w) => (SAME_WORK[w] || w).slice(0, 4)));
+function designationFit(jobTitle, current) {
+  const job = workWords(jobTitle);
+  const has = workWords(current);
+  if (!job.size || !has.size) return null; // either side says nothing: not judged
+  return [...has].some((w) => job.has(w)) ? 'same' : 'different';
 }
 
 // resume_: does the resume text name this skill? Whole-word, copes with
@@ -324,7 +348,8 @@ function computeMatch(candidate, requirementIn, opts = {}) {
   const resumeYears = resume && Number(rParsed.totalExperienceYears) > 0 ? Number(rParsed.totalExperienceYears) : null;
   const totalExp = resumeYears != null ? resumeYears : (Number(candidate.experienceYears) || 0);
   const range = parseExperienceRange(requirement.experience);
-  if (range) {
+  // experience not on file is not "0 years": a freshers / "upto" job would otherwise count it as a fit
+  if (range && (range.lo > 0 || resumeYears != null || candidate.experienceYears != null)) {
     const { lo, hi } = range;
     if (totalExp >= lo && totalExp <= hi) {
       expPct = 1;
@@ -342,7 +367,8 @@ function computeMatch(candidate, requirementIn, opts = {}) {
   }
 
   /* 4. Relevant experience */
-  const relev = Number(candidate.relevantExperienceYears);
+  const relRaw = candidate.relevantExperienceYears;
+  const relev = relRaw === null || relRaw === undefined || relRaw === '' ? NaN : Number(relRaw); // empty is unknown, not 0
   let relevPct = 0.6;
   let relevReason = 'Relevant experience not on file';
   if (Number.isFinite(relev) && range) {
@@ -610,6 +636,13 @@ function computeMatch(candidate, requirementIn, opts = {}) {
     }
   }
 
+  /* 16. Designation: only when both say something */
+  const desig = designationFit(requirement.title, candidate.currentDesignation);
+  if (desig === 'different') {
+    overall = Math.max(0, overall - DESIGNATION_PENALTY);
+    gaps.push(`Different designation: ${candidate.currentDesignation} (the job is ${requirement.title})`);
+  } else if (desig === 'same') reasons.push(`Designation fits (${candidate.currentDesignation})`);
+
   // resume_: the RESUME number — skills, experience and education only,
   // on the same weights, renormalised to 100.
   const rW = W.mand + W.good + W.exp + W.relev + W.edu;
@@ -628,6 +661,7 @@ function computeMatch(candidate, requirementIn, opts = {}) {
     semanticPct,
     sameMeaningSkills: sameMeaning,
     specMatch,
+    designationFit: desig,
     resumePct,
     resumeSource: resume ? 'resume' : 'profile',
     // what the job's own text asked for and what was found (utils/jobTextFacts.js, 2026-11-30)

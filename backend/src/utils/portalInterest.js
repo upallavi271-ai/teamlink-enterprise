@@ -91,6 +91,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
       try {
         let candidateId = before && before.candidateId;
         let result = before && before.result;
+        let login = null; // set below when this pass sends the invite
         if (newDoc) { // the portal reads the resume into the profile and attaches it (never replacing one already there)
           const get = download || ((id, o) => require('./waChats').downloadMetaMedia(id, o)); // eslint-disable-line global-require
           const got = await get(doc.id, { numberId: doc.numberId, maxBytes: 10 * 1024 * 1024, mime: doc.mime });
@@ -108,7 +109,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
           login = result;
         }
         let applied = null;
-        let login = (before && before.login) || result;
+        login = login || (before && before.login) || result;
         if (job && candidateId && result !== 'do-not-contact') {
           applied = await portal('/integrations/teamlink/candidates/apply', { method: 'POST', timeoutMs: 60000, body: { candidateId, requirementId: job } });
         }
