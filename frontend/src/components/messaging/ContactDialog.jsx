@@ -252,6 +252,12 @@ export default function ContactDialog({
     window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(text || '')}`;
     logDevice();
   }
+  // SEND FROM MY PHONE (user 2026-12-26): this phone's own messages app opens with the number and the words; nothing goes through the SMS
+  // company, so no DLT template is needed. One candidate at a time. Never offered to someone who said STOP or must not be contacted.
+  function openSms() {
+    window.location.href = `sms:+${intl(phone)}?body=${encodeURIComponent(text || '')}`;
+    logDevice();
+  }
   async function copy() {
     const ok = await copyText(ch === 'Email' && subject ? `${subject}\n\n${text}` : text);
     setCopied(ok);
@@ -448,6 +454,8 @@ export default function ContactDialog({
   const channelReady = !!(status && status[ch] && status[ch].configured);
   const sendWord = { Email: 'Send mail', SMS: 'Send SMS', WhatsApp: 'Send WhatsApp' }[ch];
   const sms = ch === 'SMS' ? smsInfo(text) : null;
+  const ownPhoneSms = ch === 'SMS' && audience === 'candidates' && !masked && !result && !!phone && !!first && !(first.status === 'blocked' && !first.notSetUp);
+  const dltBlank = /\{#[^{}#\n]{0,30}#\}/.test(text); // a {#var#} still to be filled: never leaves like that
   const setupLine = {
     Email: 'Company mail is not connected yet (Administration → Integrations → Email). Until then, open the message in your own mail app or copy it.',
     WhatsApp: 'WhatsApp Business is not connected yet (Administration → Integrations → WhatsApp). Until then, open it in your own WhatsApp: the message is filled in for you.',
@@ -461,6 +469,7 @@ export default function ContactDialog({
       footer={(
         <>
           <button type="button" className="btn" onClick={onClose}>{result && !result.error ? 'Close' : 'Cancel'}</button>
+          {ownPhoneSms && <button type="button" className="btn" disabled={!text.trim() || needsHand || dltBlank} title="Opens the messages app on this phone" onClick={openSms}>Send from my phone</button>}
           {r && r.status === 'failed' && <button type="button" className="btn btn-primary" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</button>}
           {!result && (sendable || !!(first && first.missing && first.missing.length > 0 && !first.reason.startsWith('No ') && first.status === 'skipped' && channelReady)) && (
             <button type="button" className="btn btn-primary" title={needsHand ? 'Replace the {{details}} in the message first' : ''} disabled={busy || !text.trim() || needsHand || (!sendable && !touched) || (ch === 'WhatsApp' && !wa.canSend)} onClick={send}>{busy ? 'Sending…' : sendWord}</button>
@@ -517,6 +526,7 @@ export default function ContactDialog({
               placeholder={purpose === '' ? 'Type your message here.' : ''} onChange={(e) => { setText(e.target.value); setTouched(true); }} />
             {sms && <div className={`msg-count${sms.segments > 2 ? ' warn' : ''}`}>{sms.chars} letters = {sms.segments} SMS part(s){sms.unicode ? ' (Telugu / Hindi use more space)' : ''}</div>}
             {locked && <div className="small-muted">{ch === 'WhatsApp' ? 'WhatsApp sends the wording Meta approved, so it cannot be changed here.' : 'This SMS is a registered template, so its words cannot be changed here.'}</div>}
+            {ownPhoneSms && dltBlank && <div className="small-muted">To send from your phone, pick “Write my own message”.</div>}
             {touched && tpl && !locked && <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setTouched(false)}>Back to the template words</button>}
           </div>
           {ch === 'WhatsApp' && audience === 'candidates' && !masked && sendable && (
