@@ -29,6 +29,8 @@
       + '<button type="button" id="tlOmniX" aria-label="Close" style="border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer">✕</button></div>'
       + '<iframe title="Templates and campaigns" src="' + src + '" style="flex:1;border:0;width:100%"></iframe>'
       + '<div style="padding:6px 14px;font-size:11px;color:#6b7280;border-top:1px solid #e5e7eb">Asked to sign in? Open TeamLink in this browser once and sign in, then open this again.</div></div>';
+    /* WhatsApp takes the whole screen, so the inbox has room for the chat list and the conversation side by side */
+    if (src === INBOX) { m.style.padding = '0'; m.firstChild.style.width = '100%'; m.firstChild.style.height = '100%'; m.firstChild.style.borderRadius = '0'; }
     document.body.appendChild(m);
     document.getElementById('tlOmniX').onclick = close;
     document.getElementById('tlOmniOwn').onclick = function () { close(); if (ownFn) ownFn(); };
