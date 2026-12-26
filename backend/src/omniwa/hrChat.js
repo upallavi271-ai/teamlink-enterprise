@@ -264,6 +264,23 @@ const DM_TIMES = /\btimings?\b|\b(what|which) time\b|\btime (enti|entha|cheppand
 const DM_YES = /^\W*((yes+|ya+|yeah|yep|sure|ok(ay)?|avunu|ha+n?)\b[\s,.]*)?((i am|i'?m|im)\s+)?(very\s+)?(interested)?([\s,.]*(sir|madam|mam|please|pls))*\W*$/i;
 const DM_INVITE = `Please come for the interview. Interview timings: Monday to Saturday, 9 AM to 3 PM. Please bring your updated resume.${WHERE}`;
 
+// salary, timings and place are what the promotion they got says; no cab, no work from home (founder 2026-12-26)
+const asksCab = (t) => /\bcabs?\b|pick.?up|drop facilit|transport facilit/i.test(t);
+const asksWfh = (t) => /work(ing)?.?from.?home|\bwfh\b|\bremote\b|\bhybrid\b/i.test(t);
+const NO_CAB = 'No, we do not have a cab facility.';
+const NO_WFH = 'No, there is no work from home. This is an office-based role, work from office only.';
+function promoDetails(bodies) {
+  const text = (bodies || []).map(String).find((b) => /interview details|shortlisted|\bvenue\b|\b(salary|package|ctc)\s*[:\-–]/i.test(b)) || '';
+  const line = (re) => { const m = text.match(re); return m ? m[1].replace(/[*_]/g, '').trim() : ''; };
+  return {
+    text,
+    days: line(/\bdays?\s*\*?\s*:\s*([^\n]+)/i),
+    time: line(/\btim(?:e|ings?)\s*\*?\s*:\s*([^\n]+)/i),
+    salary: line(/\b(?:salary|package|ctc)\b[^\n:]{0,25}:\s*([^\n]+)/i),
+  };
+}
+const inviteFrom = (p) => (p && p.time ? DM_INVITE.replace('Monday to Saturday, 9 AM to 3 PM', `${p.days || 'Monday to Saturday'}, ${p.time}`) : DM_INVITE);
+
 async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now(), holidays, sent = [] } = {}) {
   let cur = state || {}; // the newest state, so a late save never writes an older one over it
   const save = async (x) => { cur = x; return save0(x); };
@@ -310,14 +327,30 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...cur, atOffice: STILL_HERE });
     return done(STILL_HERE);
   }
-  if (state.dm || (conv && conv.campaignId && DM_RE.test(String(sent[0] || '')))) {
+  const promo = promoDetails(sent);
+  const isDm = !!(state.dm || (conv && conv.campaignId && DM_RE.test(String(sent[0] || ''))));
+  if (!notInterested(input) && !cannotCome(input)) {
+    const told = [];
+    if (asksSalary(input) && promo.salary) told.push(`Salary: ${promo.salary}`);
+    const timing = !!promo.time && DM_TIMES.test(input) && !looksLikeAvailability(input);
+    if (timing) told.push(inviteFrom(promo));
+    if (asksCab(input)) told.push(NO_CAB);
+    if (asksWfh(input)) told.push(NO_WFH);
+    if (told.length) {
+      if (asksSalary(input) && !promo.salary) told.unshift(isDm ? `Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.` : CTC_ANSWER);
+      if (isDm) await save({ ...state, dm: true, ...(timing ? { dmInvited: true, askedDay: true } : {}), declined: false });
+      ctx.handoff = `Candidate asked, answered: ${about}`;
+      return done(told.join('\n\n'));
+    }
+  }
+  if (isDm) {
     jdGiven = null; // the HR Recruiter's own job is not this talk
     if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input)) {
       const later = looksLikeAvailability(input); // "tomorrow", "sunday": the calendar answers below
       const invite = async () => {
         await save({ ...state, dm: true, dmInvited: true, askedDay: true, declined: false });
         ctx.handoff = `Digital Marketing: interview timings sent: ${about}`;
-        return done(DM_INVITE);
+        return done(inviteFrom(promo));
       };
       if (asksSalary(input)) return done(`Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.`);
       if (DM_TIMES.test(input) && !later) return invite();
@@ -532,4 +565,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { promoDetails, NO_CAB, NO_WFH, HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };

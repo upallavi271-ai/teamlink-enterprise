@@ -23,6 +23,12 @@ async function chat(msgs, campaignId = 'c1', bodies = sent) {
     o = await chat([m]);
     assert(o[0] === H.DM_INVITE, `${m}: ${o[0]}`);
   }
+  o = await chat(['Is there cab facility?', 'work from home?', 'cab and wfh?']);
+  assert(o[0] === H.NO_CAB, o[0]);
+  assert(o[1] === H.NO_WFH, o[1]);
+  assert(o[2] === `${H.NO_CAB}\n\n${H.NO_WFH}`, o[2]);
+  const p = H.promoDetails(['Your profile has been shortlisted.\n📅 Days: Monday to Saturday\n🕘 Time: 9:30 AM – 3:00 PM\nSalary: 15,000 per month']);
+  assert(p.time === '9:30 AM – 3:00 PM' && p.days === 'Monday to Saturday' && p.salary === '15,000 per month', JSON.stringify(p));
   o = await chat(['Not interested']);
   assert(!/Job Description/.test(o[0]), o[0]);
   o = await chat(['Hi'], 'c2', ['Position: HR Recruiter']);

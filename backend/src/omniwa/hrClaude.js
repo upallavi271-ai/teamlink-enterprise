@@ -11,7 +11,7 @@ const TIMEOUT_MS = 8000;
 const URLS = /https?:\/\/\S+/g;
 const nums = (s) => (String(s || '').replace(URLS, ' ').replace(/(\d),(?=\d)/g, '$1').match(/\d+(\.\d+)?/g) || []);
 
-function facts({ state = {}, now = Date.now(), holidays = [] } = {}) {
+function facts({ state = {}, now = Date.now(), holidays = [], promo = '' } = {}) {
   const today = new Date(now + 19800000);
   const coming = holidays.filter((h) => !/optional/i.test(h.type || '') && String(h.date).slice(0, 10) >= today.toISOString().slice(0, 10))
     .sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 5).map((h) => `${H.dayText(new Date(`${String(h.date).slice(0, 10)}T12:00:00Z`))}: ${h.name}`);
@@ -20,9 +20,11 @@ function facts({ state = {}, now = Date.now(), holidays = [] } = {}) {
     'Our office is open and interviews are scheduled only Monday to Saturday, 9 AM to 3 PM. Never on a Sunday or an office holiday. No virtual, online or phone interviews.',
     coming.length ? `Coming office holidays: ${coming.join('; ')}.` : '',
     'Candidates bring an updated resume.',
+    'No cab facility. No work from home: work from office only.',
     `HR phone: ${H.HR_PHONE}.`,
     `Office address:${H.WHERE}`,
     state.dm ? `The job (the salary is NOT given here: the HR team confirms it):\n${H.DM_JD}` : `The job:\n${H.JD_FULL}\nSalary: ${H.CTC_ANSWER}`,
+    promo ? `THE PROMOTION WE SENT THEM (its salary, timings and location come first, above the other facts):\n${String(promo).slice(0, 1500)}` : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -38,11 +40,11 @@ RULES:
 Answer with JSON only: {"reply": "..."}`;
 
 /** -> the reply to send: Claude's, or the standard one. model(system, history) -> {reply}. */
-async function write(input, standard, { model, history = [], state = {}, now = Date.now(), holidays = [], timeoutMs = TIMEOUT_MS } = {}) {
+async function write(input, standard, { model, history = [], state = {}, promo = '', now = Date.now(), holidays = [], timeoutMs = TIMEOUT_MS } = {}) {
   // the job description goes word for word, and "thank you" is one fixed line
   if (!model || !standard || standard === H.THANKS_ONCE || standard.includes(H.DM_JD) || standard.includes(H.JD_FULL)) return standard;
   try {
-    const f = facts({ state, now, holidays });
+    const f = facts({ state, now, holidays, promo });
     const last = history.filter((m) => m && m.content);
     while (last.length && last[last.length - 1].role === 'user') last.pop();
     const ask = { role: 'user', content: `THEIR MESSAGE: ${String(input).slice(0, 600)}\n\nSTANDARD ANSWER:\n${standard}` };

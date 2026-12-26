@@ -526,11 +526,12 @@ async function askModelOrdinary(conv, cfg, input) {
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
     const hr = JSON.parse(conv.collected || '{}').hr || {};
-    const got = await Hr.reply(conv, input, { state: hr, save, sent: hr.dm || !conv.campaignId ? [] : await T.sentBodies(conv).catch(() => []), model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
+    const got = await Hr.reply(conv, input, { state: hr, save, sent: !conv.campaignId ? [] : await T.sentBodies(conv).catch(() => []), model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
     // the words are Claude's, from that answer and the facts (omniwa/hrClaude.js, founder 2026-12-26); a candidate waiting at the office gets the fixed line at once
     if (got && got.reply && !got.silent && !/^URGENT/.test((got.ctx && got.ctx.handoff) || '')) {
       const state = JSON.parse(conv.collected || '{}').hr || {};
-      got.reply = await require('./hrClaude').write(input, got.reply, { state, holidays: await Hr.holidayRows(), history: await memory(conv, cfg.memoryCount).catch(() => []), model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: 8000, effort: 'low' }) }); // eslint-disable-line global-require
+      const promo = !conv.campaignId ? '' : Hr.promoDetails(await T.sentBodies(conv).catch(() => [])).text;
+      got.reply = await require('./hrClaude').write(input, got.reply, { state, promo, holidays: await Hr.holidayRows(), history: await memory(conv, cfg.memoryCount).catch(() => []), model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: 8000, effort: 'low' }) }); // eslint-disable-line global-require
     }
     return got;
   }
