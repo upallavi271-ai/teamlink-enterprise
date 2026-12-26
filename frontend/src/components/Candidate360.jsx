@@ -9,6 +9,7 @@ import WaButton from './wa/WaButton.jsx'; // free WhatsApp quick chat
 import { WaOptInToggle } from './wa/WaOptIn.jsx';
 import CandidateBulkActions from './CandidateBulkActions.jsx';
 import ScheduleInterview from './ScheduleInterview.jsx';
+import TellCandidate from './ats/TellCandidate.jsx'; // "Send message to candidate" (2026-12-26)
 import InterviewEditModal from './interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the profile (2026-12-02)
 import StatusChip from './ui/StatusChip.jsx';
 import {
@@ -751,6 +752,7 @@ export function CandidateActions({
   return (
     <section className={`c360-actions${compact ? ' is-compact' : ''}`}>
       <div className="cdw-label">Actions</div>
+      {app && !inPortal && <TellCandidate />}
       <div className="cdw-actions">
         {app && next.map((a, i) => (
           <button

@@ -14,6 +14,7 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import api from '../../api';
+import TellCandidate from '../../components/ats/TellCandidate.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { can } from '../../permissions';
 import AtsDataTools from '../../components/AtsDataTools.jsx';
@@ -259,6 +260,7 @@ function DecisionForm({ row, onClose, onSubmit }) {
           </div>
         </div>
         {decision === 'Rejected' && <RejectFields value={rej} onChange={setRej} />}
+        <TellCandidate />
         {decision === 'Hold' && (
           <div className="ivx-sec">
             <b>Why on hold?</b>

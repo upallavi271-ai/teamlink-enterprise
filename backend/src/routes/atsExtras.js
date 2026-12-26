@@ -931,7 +931,7 @@ router.post('/interviews/:id/no-show', async (req, res) => {
     await IN.announceInterview(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason: 'The candidate did not attend — a new time is booked', candidateEmail: false });
     await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason: 'The candidate did not attend - a new time is booked' }); // eslint-disable-line global-require
   } else {
-    await IN.announceInterview(app.id, 'no_show', { actor: req.user, reason, candidateEmail: true, staffOnly: isOldInterview(app) });
+    await IN.announceInterview(app.id, 'no_show', { actor: req.user, reason, candidateEmail: true, staffOnly: require('../utils/tellChoice').quiet(app) });
   }
   await respondWith(res, app.id);
 });

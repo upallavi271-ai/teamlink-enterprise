@@ -1443,6 +1443,9 @@ async function onStageMove({ application, toStage, fromStage, user }) {
     const { triggers } = await loadTriggers();
     const keys = TRIGGERS.filter((t) => t.stage === toStage && triggers[t.key].enabled).map((t) => t.key);
     if (!keys.length) return;
+    // not asked for, or an old interview being tidied: no follow-up to the candidate either (utils/tellChoice.js)
+    const tell = require('./tellChoice'); // eslint-disable-line global-require
+    if ((tell.choice() === 'no' && toStage !== 'INTERVIEW_SCHEDULED') || (toStage === 'INTERVIEW_COMPLETED' && tell.quiet(application))) return;
     const app = await loadAppFull(application.id);
     for (const k of keys) await fire(k, app, { actor: user, triggers }); // eslint-disable-line no-await-in-loop
   } catch (e) { console.error('[messageSchedules] stage:', e.message); } // eslint-disable-line no-console
@@ -1473,7 +1476,7 @@ async function onAtsEvent(applicationId, event, actor) {
     if (event === 'client_feedback') { if (app.stage !== 'INTERVIEW_COMPLETED') await stopWhere({ applicationId: app.id, triggers: ['client_feedback'] }, 'completed', 'The client\'s feedback is in.', actor); return; }
     if (event === 'documents') {
       if (['Submitted', 'Verified'].includes(app.documentsStatus)) await stopWhere({ applicationId: app.id, triggers: ['document_request'] }, 'completed', `The documents were received (${app.documentsStatus}).`, actor);
-      else if (app.documentsStatus === 'Pending' || !app.documentsStatus) await fire('document_request', app, { actor, triggers });
+      else if ((app.documentsStatus === 'Pending' || !app.documentsStatus) && require('./tellChoice').choice() !== 'no') await fire('document_request', app, { actor, triggers }); // eslint-disable-line global-require
       return;
     }
     if (event === 'joining_scheduled') {

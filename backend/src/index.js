@@ -190,6 +190,7 @@ app.use('/api/public/mkt/boards', express.raw({ type: () => true, limit: '2mb' }
 app.use('/api/crm-public/razorpay', express.raw({ type: () => true, limit: '1mb' })); // the Razorpay webhook is checked against its raw bytes (crm/payLink.js)
 app.use('/api/public/vendorsz', express.raw({ type: () => true, limit: '1mb' })); // ATS wave 2 Z: a BGV / assessment vendor's result call is checked against its raw bytes (utils/atsPlus/vendorsZ.js)
 app.use(express.json());
+app.use('/api', require('./utils/tellChoice').middleware); // the recruiter's "Send message to candidate" tick (2026-12-26)
 // BANK AND ID NUMBERS (utils/employeeRedact.js numbersGuard): another person's account / PAN / UAN / PF / ESI / Aadhaar numbers leave the
 // server in full only to Super Admin, Admin, HR and the payroll desk, whichever list or screen asked. Before every router, on purpose.
 app.use('/api', require('./utils/employeeRedact').numbersGuard);

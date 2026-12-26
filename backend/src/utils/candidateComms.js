@@ -252,7 +252,12 @@ async function recordStageCommunications({
   // AN OLD INTERVIEW BEING CLEANED UP MAILS NOBODY (owner 2026-12-26: "they were interviewed long ago, why would we mail them now"):
   // a person whose interview was more than 2 days ago and who is moved to Interview done / Hold / Rejected gets no automatic message.
   // The stop rules and the portal update above have already run; a recruiter can still message the person by hand.
-  if (['INTERVIEW_COMPLETED', 'HOLD', 'REJECTED'].includes(toStage) && require('./oldInterview').isOldInterview(application)) return []; // eslint-disable-line global-require
+  // The recruiter's own tick decides first (utils/tellChoice.js): "no" sends nothing for any step, "yes" sends also for an old interview.
+  const tell = require('./tellChoice'); // eslint-disable-line global-require
+  const said = tell.choice();
+  if (said !== 'no' && ['INTERVIEW_COMPLETED', 'HOLD', 'REJECTED'].includes(toStage) && tell.quiet(application)) return [];
+  // the day of an interview always reaches the candidate; SELECTED below only writes a mail that waits for the TL's Send
+  if (said === 'no' && !['SELECTED', 'INTERVIEW_SCHEDULED'].includes(toStage)) return [];
   // SELECTED: the confirmation mail is written by itself and waits for the TL's Send (utils/selectionMail.js,
   // founder 2026-11-04). It takes the place of the automatic "Selected" message, so nothing goes by itself.
   if (toStage === 'SELECTED' && candidate) {
@@ -265,6 +270,7 @@ async function recordStageCommunications({
       console.error('[selection-mail] could not write the mail, using the old path:', err && err.message);
     }
   }
+  if (said === 'no' && toStage === 'SELECTED') return []; // the old "Selected" message would have gone by itself
   // AUTOMATIC STAGE MESSAGES (utils/autoMessages.js): once an Admin / HR has saved the rules the
   // scheduling engine owns this move (one scheduled row per move, rules, caps, quiet hours ...).
   // Before that - and on any error - the code below runs exactly as it always did.

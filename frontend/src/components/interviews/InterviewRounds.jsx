@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
+import TellCandidate from '../ats/TellCandidate.jsx';
 
 // ---------------------------------------------------------------------------
 // INTERVIEW ROUNDS (audit 232 / 242 / 244 / 247 / 248 / 250). One panel for one interview, inside the calendar's detail window:
@@ -101,6 +102,7 @@ function FeedbackForm({ applicationId, round, type, existing, current, onSaved, 
         </div>
       )}
       <textarea rows={3} style={{ width: '100%' }} placeholder="Overall feedback" aria-label="Overall feedback" value={f.overall} onChange={(e) => set({ overall: e.target.value })} />
+      <TellCandidate />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
         <select value={f.recommendation} aria-label="Recommendation" onChange={(e) => set({ recommendation: e.target.value })}><option>Selected</option><option>Hold</option><option>Rejected</option></select>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save feedback'}</button>
@@ -202,6 +204,7 @@ export default function InterviewRounds({ applicationId, user, canDecide, onDeci
         <div className="notice" style={{ margin: '6px 0' }}>
           <b>Suggested decision: {data.suggested.decision}</b>{data.suggested.average != null && <> · average {data.suggested.average}/5</>}
           <div className="small-muted">{data.suggested.why}</div>
+          {canDecide && !edit && ['Selected', 'Hold', 'Rejected'].includes(data.suggested.decision) && <TellCandidate />}
           {canDecide && ['Selected', 'Hold', 'Rejected'].includes(data.suggested.decision) && (
             <button type="button" className="btn btn-sm btn-primary" style={{ marginTop: 4 }} onClick={() => onDecide(data.suggested.decision, `Accepted the suggestion: ${data.suggested.why}`)}>
               {data.suggested.decision === 'Rejected' ? 'Reject… (asks the reason)' : `Accept: ${data.suggested.decision}`}

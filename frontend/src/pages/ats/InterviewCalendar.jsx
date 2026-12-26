@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { ListFilterStrip, useListXf } from '../../components/ats/ListFilters.jsx';
 import api from '../../api';
+import TellCandidate from '../../components/ats/TellCandidate.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
   INTERVIEW_NEXT, INTERVIEW_TYPES,
@@ -1780,10 +1781,10 @@ function SendFeedback({ row, onClose, onSent }) {
             <b>The candidate</b>
             <div className="small-muted">
               {!info.candidateEmail ? 'No e-mail on file: the recruiter tells them by call or WhatsApp.'
-                : info.candidateOld ? 'This interview was more than 2 days ago, so the candidate is not mailed. The recruiter tells them.'
                 : info.candidateEmailsOn ? `A short mail to ${info.candidateEmail} with the decision only (no remarks, no salary).`
                   : 'Candidate mails are switched off: the mail is recorded, not sent. The recruiter tells them.'}
             </div>
+            {info.candidateEmail && info.candidateEmailsOn && <TellCandidate />}
           </div>
           <div className="small-muted">The recruiter gets a task due today: tell the candidate.</div>
           {info.sent && <div className="small-muted">{`Sent before: ${new Date(info.sent.createdAt).toLocaleString('en-IN')} by ${info.sent.by || '—'}.`}</div>}

@@ -5,6 +5,7 @@ import { RejectFields, EMPTY_REJECT, rejectReady } from '../rejections/rejection
 import MissingHint from '../ui/MissingHint.jsx';
 import './Interviews.css';
 import Combo from '../Combo.jsx';
+import TellCandidate from '../ats/TellCandidate.jsx';
 
 // ---------------------------------------------------------------------------
 // THE SHORT INTERVIEW FEEDBACK FORM (change list §11, 2026-10-03)
@@ -169,6 +170,7 @@ export default function ShortFeedbackForm({
           </>
         )}
         {result && <MissingHint items={noShow ? [['why they did not attend', !fullReason]] : [['a rating', !(rating > 0)], ['a comment', !comment.trim()]]} />}
+        <TellCandidate />
       </div>
     </Modal>
   );
