@@ -80,7 +80,7 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   fresh();
   let err = null;
   try { await AI.chatJson('You answer a lead.', hist, { provider: 'claude', model: 'claude-opus-5-5', effort: 'low', fallbacks: true, timeoutMs: 20000 }); } catch (e) { err = e; }
-  check('5 a feature asking for Claude by name is refused, Claude not called', err instanceof AI.AiError && err.code === 'not_configured' && /reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot/.test(err.message) && !claudeCalls.length, { code: err && err.code, msg: err && err.message, c: claudeCalls.length });
+  check('5 a feature asking for Claude by name is refused, Claude not called', err instanceof AI.AiError && err.code === 'not_configured' && /reserved for the AI Assistant, the AI Agent, the Omni-Channel AI bot and the AI phone-call brain/.test(err.message) && !claudeCalls.length, { code: err && err.code, msg: err && err.message, c: claudeCalls.length });
   fresh();
   err = null;
   try { await AI.chat('You answer a lead.', hist, { provider: 'claude' }); } catch (e) { err = e; }
@@ -118,7 +118,7 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const none = await agentLib.agentConfig();
   const calling = await agentLib.agentConfig('ai-calling');
   const idea = await agentLib.agentConfig('idea');
-  check('14 no purpose / AI calling / idea screener: no key, "not configured", reserved', [none, calling, idea].every((c) => c.configured === false && c.apiKey === '' && c.reserved === true && /reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot/.test(c.reason)), [none, calling, idea]);
+  check('14 no purpose / AI calling / idea screener: no key, "not configured", reserved', [none, calling, idea].every((c) => c.configured === false && c.apiKey === '' && c.reserved === true && /reserved for the AI Assistant, the AI Agent, the Omni-Channel AI bot and the AI phone-call brain/.test(c.reason)), [none, calling, idea]);
   const asst = await agentLib.agentConfig('assistant');
   const ag = await agentLib.agentConfig('agent');
   const tst = await agentLib.agentConfig('test');

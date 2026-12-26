@@ -20,12 +20,17 @@ const { AsyncLocalStorage } = require('async_hooks');
 const S = require('./store');
 
 const reqStore = new AsyncLocalStorage(); // { req } for the request being served
+const ownerStore = new AsyncLocalStorage(); // { id, name, role } the recruiter whose WhatsApp chat the Omni-Channel bot is answering (omniwa/agent.js runTurn)
 const callStore = new AsyncLocalStorage(); // set inside a wrapped call, so a nested call (fastAi -> ai) is not logged twice
 
 // Express middleware: remembers the request, so a model call deep inside a feature knows who asked and from where.
 function requestContext(req, res, next) { reqStore.run({ req }, next); }
 // a background job / test acting for one login (the MCP server, the tests)
 function runAs(user, fn) { return reqStore.run({ req: { user, originalUrl: '/internal' } }, fn); }
+// The Omni-Channel bot answers candidates, not recruiters, but a chat belongs to the recruiter who owns it or whose campaign started it. Inside withOwner the bot's
+// answers are logged under that recruiter's name, so "who used Claude" can be answered (founder 2026-12-26). No owner = the bot itself. It is only a label: the
+// per-login AI credit limit never applies to the bot (see wrap) and the bot's rows are not counted as that login's own questions (usedThisMonth).
+function withOwner(owner, fn) { return owner && (owner.id || owner.name) ? ownerStore.run(owner, fn) : fn(); }
 
 class AiLimitError extends Error {
   constructor(msg) { super(msg); this.status = 429; this.code = 'AI_LIMIT'; }
@@ -80,21 +85,28 @@ const PURPOSES = [
 ];
 // The panel's two modes are told apart in the log (founder 2026-12-21: "where it is used, who uses it"): Ask = the Assistant, Do = the Agent.
 // omni = the Omni-Channel WhatsApp AI bot (omniwa/agent.js; no logged-in person asks, so "who" is the bot itself)
-const SURFACE_PURPOSE = { assistant: 'AI Assistant (Ask)', agent: 'AI Agent (Do)', omni: 'Omni-Channel AI bot' };
+// calling = the brain of AI phone calls (calling/brain.js): logged under the recruiter who started the call (path 'ai-call:<call id>')
+const SURFACE_PURPOSE = { assistant: 'AI Assistant (Ask)', agent: 'AI Agent (Do)', omni: 'Omni-Channel AI bot', calling: 'AI Calling (phone brain)' };
 const OMNI_PURPOSE = SURFACE_PURPOSE.omni;
+const CALLING_PURPOSE = SURFACE_PURPOSE.calling;
+const BOT_PURPOSES = [OMNI_PURPOSE, CALLING_PURPOSE]; // answers a bot / a call gave, not questions a person typed
 function context(opts = {}) {
   const st = reqStore.getStore();
   const req = st && st.req;
   const u = req && req.user;
   const path = req ? String(req.originalUrl || req.url || '').split('?')[0].slice(0, 160) : null;
   const purpose = opts.purpose || SURFACE_PURPOSE[opts.surface] || (path ? (PURPOSES.find(([re]) => re.test(path)) || [null, 'Other'])[1] : 'Background job');
-  return { userId: u ? u.id : null, userName: u ? u.name : (opts.surface === 'omni' ? 'Omni-Channel bot' : 'system'), role: u ? (u.atsRole || u.role || null) : null, path, purpose };
+  const own = !u && opts.surface === 'omni' ? ownerStore.getStore() : null;
+  return {
+    userId: u ? u.id : (own ? own.id || null : null), userName: u ? u.name : (own && own.name ? own.name : (opts.surface === 'omni' ? 'Omni-Channel bot' : 'system')),
+    role: u ? (u.atsRole || u.role || null) : (own ? own.role || null : null), path, purpose,
+  };
 }
 
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 async function usedThisMonth(userId) {
   if (!userId) return 0;
-  const [r] = await S.q('SELECT COUNT(*) AS n FROM "AiCallLog" WHERE "userId" = ? AND "at" >= ? AND "outcome" = \'ok\'', userId, monthStart());
+  const [r] = await S.q('SELECT COUNT(*) AS n FROM "AiCallLog" WHERE "userId" = ? AND "at" >= ? AND "outcome" = \'ok\' AND "purpose" NOT IN (?, ?)', userId, monthStart(), ...BOT_PURPOSES);
   return S.num(r && r.n);
 }
 async function checkLimit(userId) {
@@ -111,8 +123,8 @@ let tokenCache = null;
 async function claudeTokens() {
   if (tokenCache && Date.now() - tokenCache.at < 15000) return tokenCache.value;
   const rows = await S.q('SELECT "purpose", SUM(COALESCE("inTokens",0) + COALESCE("outTokens",0)) AS t FROM "AiCallLog" WHERE "at" >= ? AND "provider" = \'claude\' GROUP BY "purpose"', monthStart());
-  const value = { total: 0, omni: 0 };
-  rows.forEach((r) => { const t = S.num(r.t); value.total += t; if (r.purpose === OMNI_PURPOSE) value.omni += t; });
+  const value = { total: 0, omni: 0, calling: 0 };
+  rows.forEach((r) => { const t = S.num(r.t); value.total += t; if (r.purpose === OMNI_PURPOSE) value.omni += t; if (r.purpose === CALLING_PURPOSE) value.calling += t; });
   tokenCache = { at: Date.now(), value };
   return value;
 }
@@ -161,7 +173,7 @@ async function wrap(channel, fn, system, history, opts = {}) {
   const inChars = sys.length + hist.reduce((n, h) => n + (h && typeof h.content === 'string' ? h.content.length : 0), 0);
   const base = { ...ctx, channel, inChars, masked: m.size(), maskedKinds: Object.keys(m.counts).join(',') || null };
   let limitMsg = null;
-  try { limitMsg = await checkLimit(ctx.userId); } catch { limitMsg = null; }
+  try { limitMsg = await checkLimit(opts.surface === 'omni' ? null : ctx.userId); } catch { limitMsg = null; } // the Omni bot only borrows a recruiter's name: it never uses up that login's own AI credits
   if (limitMsg) { await log({ ...base, outcome: 'limit' }); throw new AiLimitError(limitMsg); }
   const t0 = Date.now();
   const meta = opts.meta || {};
@@ -243,10 +255,118 @@ async function claudeUsage(since) {
     models, byFeature, byPerson, byDay, localInstead: S.num(fb && fb.n), lastLocalInstead: lastFb ? { at: lastFb.at, why: lastFb.error } : null,
   };
 }
+// ---- Claude use report for Administration > Integrations > AI Calling (founder 2026-12-26) -----------------------------------------------------------
+// "How much does Claude use for AI calling and for the Omni-Channel agent, who used how much, which recruiter used it most, and is it too much - tell me and
+// I will raise the limit a little above what it uses." Read from the call log only (never the text), one month at a time. The month runs from the 1st 00:00 UTC,
+// exactly like the monthly token limits that are checked against it (utils/ai.js claudeBlocker).
+const FEATURES = [
+  { key: 'calling', purpose: CALLING_PURPOSE, label: 'AI phone calls (the call brain)' },
+  { key: 'omni', purpose: OMNI_PURPOSE, label: 'Omni-Channel WhatsApp AI bot' },
+  { key: 'ask', purpose: SURFACE_PURPOSE.assistant, label: 'AI Assistant (Ask)' },
+  { key: 'do', purpose: SURFACE_PURPOSE.agent, label: 'AI Agent (Do)' },
+  { key: 'other', purpose: null, label: 'Other Claude use' },
+];
+const ASK_PURPOSES = [SURFACE_PURPOSE.assistant, 'AI Assistant']; // the panel's Ask mode, before 21 Dec 2026 logged as "AI Assistant"
+const featureOf = (purpose) => { const p = String(purpose || ''); if (ASK_PURPOSES.includes(p)) return 'ask'; const f = FEATURES.find((x) => x.purpose === p); return f ? f.key : 'other'; };
+const HEADROOM = 1.2; // the suggested limit is the month's expected use plus 20%
+const niceUp = (n) => { const step = n >= 10e6 ? 1e6 : n >= 1e6 ? 5e5 : 1e5; return Math.ceil(n / step) * step; };
+function periodOf(month, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+  let y = now.getUTCFullYear(); let mo = now.getUTCMonth();
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) >= 2020 && Number(m[1]) <= y) { y = Number(m[1]); mo = Number(m[2]) - 1; }
+  const from = new Date(Date.UTC(y, mo, 1)); const to = new Date(Date.UTC(y, mo + 1, 1));
+  const current = now >= from && now < to;
+  const daysInMonth = Math.round((to - from) / 864e5);
+  const daysElapsed = current ? Math.max(1, (now - from) / 864e5) : daysInMonth;
+  return { month: `${y}-${String(mo + 1).padStart(2, '0')}`, label: from.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }), from: from.toISOString(), to: to.toISOString(), current, daysInMonth, daysElapsed: Math.round(daysElapsed * 10) / 10 };
+}
+async function claudeReport({ month = null } = {}) {
+  const { costUsd } = require('../claudePrices'); // eslint-disable-line global-require
+  const P = periodOf(month);
+  const rows = await S.q(`SELECT "userId","userName","role","purpose","model", substr(datetime("at",'+330 minutes'),1,10) AS day, COUNT(*) AS n,
+    SUM("inTokens") AS i, SUM("outTokens") AS o, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "provider" = 'claude'
+    GROUP BY "userId","userName","role","purpose","model",day`, P.from, P.to);
+  const grow = () => ({ calls: 0, inTokens: 0, outTokens: 0, usd: 0, unpriced: false, lastAt: null, models: new Set() });
+  const add = (g, r) => {
+    const cost = costUsd(r.model, S.num(r.i), S.num(r.o));
+    g.calls += S.num(r.n); g.inTokens += S.num(r.i); g.outTokens += S.num(r.o);
+    if (cost == null) g.unpriced = true; else g.usd += cost;
+    if (!g.lastAt || r.lastAt > g.lastAt) g.lastAt = r.lastAt;
+    if (r.model) g.models.add(r.model);
+  };
+  const feat = {}; const people = {}; const days = {}; const all = grow();
+  rows.forEach((r) => {
+    const k = featureOf(r.purpose);
+    add(feat[k] = feat[k] || grow(), r);
+    add(all, r);
+    const pk = r.userId || r.userName || 'system';
+    const p = people[pk] = people[pk] || { ...grow(), userId: r.userId || null, userName: r.userName || 'system', role: null, features: {}, phoneCalls: 0 };
+    add(p, r);
+    if (r.role && !p.role) p.role = r.role;
+    const pf = p.features[k] = p.features[k] || { calls: 0, tokens: 0 };
+    pf.calls += S.num(r.n); pf.tokens += S.num(r.i) + S.num(r.o);
+    const d = days[r.day] = days[r.day] || { ...grow(), byFeature: {} };
+    add(d, r);
+    d.byFeature[k] = (d.byFeature[k] || 0) + S.num(r.i) + S.num(r.o);
+  });
+  // answers that were not Claude's, and calls where the brain gave nothing: the honest side of "is it working"
+  const range = [P.from, P.to];
+  const fails = await S.q('SELECT "purpose", COUNT(*) AS n, SUM(CASE WHEN "error" LIKE \'%too slow%\' THEN 1 ELSE 0 END) AS slow, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "outcome" <> \'ok\' AND "purpose" IN (?, ?) GROUP BY "purpose"', ...range, ...BOT_PURPOSES);
+  const [lastFail] = await S.q('SELECT "at","error" FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "purpose" = ? AND "outcome" <> \'ok\' ORDER BY "at" DESC LIMIT 1', ...range, CALLING_PURPOSE);
+  const backups = await S.q('SELECT "purpose", COUNT(*) AS n FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "outcome" = \'ok\' AND COALESCE("provider",\'\') <> \'claude\' AND "purpose" IN (?, ?, ?, ?) GROUP BY "purpose"', ...range, OMNI_PURPOSE, ...ASK_PURPOSES, SURFACE_PURPOSE.agent);
+  const [phone] = await S.q('SELECT COUNT(DISTINCT "path") AS n FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "purpose" = ? AND "path" LIKE \'ai-call:%\'', ...range, CALLING_PURPOSE);
+  const phoneBy = await S.q('SELECT "userId","userName", COUNT(DISTINCT "path") AS n FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "purpose" = ? AND "path" LIKE \'ai-call:%\' GROUP BY "userId","userName"', ...range, CALLING_PURPOSE);
+  phoneBy.forEach((r) => { const pk = r.userId || r.userName || 'system'; if (people[pk]) people[pk].phoneCalls += S.num(r.n); });
+  // how fast Claude answered (median and the slowest 10%), from the answers that worked
+  const speed = async (purposes) => {
+    const ph = purposes.map(() => '?').join(',');
+    const base = `FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "provider" = 'claude' AND "outcome" = 'ok' AND "purpose" IN (${ph})`;
+    const [c] = await S.q(`SELECT COUNT(*) AS n, AVG("ms") AS a ${base}`, ...range, ...purposes);
+    const n = S.num(c && c.n);
+    if (!n) return { avgMs: null, p50Ms: null, p90Ms: null };
+    const at = async (q) => { const [r] = await S.q(`SELECT "ms" ${base} ORDER BY "ms" LIMIT 1 OFFSET ?`, ...range, ...purposes, Math.min(n - 1, Math.floor(n * q))); return r ? S.num(r.ms) : null; };
+    return { avgMs: Math.round(S.num(c.a)), p50Ms: await at(0.5), p90Ms: await at(0.9) };
+  };
+  const failBy = Object.fromEntries(fails.map((r) => [featureOf(r.purpose), { failed: S.num(r.n), tooSlow: S.num(r.slow), lastAt: r.lastAt }]));
+  const backupBy = {};
+  backups.forEach((r) => { const k = featureOf(r.purpose); backupBy[k] = (backupBy[k] || 0) + S.num(r.n); });
+  const fin = (g) => ({ calls: g.calls, inTokens: g.inTokens, outTokens: g.outTokens, tokens: g.inTokens + g.outTokens, avgTokens: g.calls ? Math.round((g.inTokens + g.outTokens) / g.calls) : 0, estUsd: Math.round(g.usd * 100) / 100, unpriced: g.unpriced, lastAt: g.lastAt });
+  const project = (tokens) => (P.current ? Math.round((tokens / P.daysElapsed) * P.daysInMonth) : tokens);
+  const features = [];
+  for (const f of FEATURES) {
+    const g = feat[f.key] || grow();
+    const base = fin(g);
+    const sp = f.key === 'other' ? { avgMs: null, p50Ms: null, p90Ms: null } : await speed(f.key === 'ask' ? ASK_PURPOSES : [f.purpose]); // eslint-disable-line no-await-in-loop
+    const projected = project(base.tokens);
+    features.push({
+      key: f.key, label: f.label, purpose: f.purpose, ...base, ...sp, models: [...g.models], projectedTokens: projected, suggestedLimit: base.tokens ? niceUp(projected * HEADROOM) : null,
+      failed: (failBy[f.key] || {}).failed || 0, tooSlow: (failBy[f.key] || {}).tooSlow || 0, backup: backupBy[f.key] || 0,
+      ...(f.key === 'calling' ? { phoneCalls: S.num(phone && phone.n), lastFailure: lastFail ? { at: lastFail.at, why: String(lastFail.error || '').slice(0, 200) } : null } : {}),
+    });
+  }
+  const totalBase = fin(all);
+  const totalProjected = features.reduce((n, f) => n + f.projectedTokens, 0);
+  let limits = null;
+  if (P.current) {
+    let cfg = {};
+    try { cfg = await require('../aiAgent').agentConfig('status'); } catch { cfg = {}; } // eslint-disable-line global-require
+    const one = (limit, used) => ({ limit: limit || 0, used, pct: limit ? Math.round((used / limit) * 1000) / 10 : null });
+    const by = (k) => (features.find((f) => f.key === k) || {}).tokens || 0;
+    limits = { total: one(cfg.tokenLimit, totalBase.tokens), omni: one(cfg.omniTokenLimit, by('omni')), calling: one(cfg.callingTokenLimit, by('calling')) };
+  }
+  const peopleOut = Object.values(people).map((p) => ({ userId: p.userId, userName: p.userName, role: p.role, ...fin(p), sharePct: totalBase.tokens ? Math.round(((p.inTokens + p.outTokens) / totalBase.tokens) * 1000) / 10 : 0, features: p.features, phoneCalls: p.phoneCalls }))
+    .sort((a, b) => b.tokens - a.tokens).slice(0, 100);
+  const daysOut = Object.entries(days).map(([day, d]) => ({ day, ...fin(d), byFeature: d.byFeature })).sort((a, b) => (a.day < b.day ? 1 : -1));
+  return {
+    period: P, features, total: { ...totalBase, projectedTokens: totalProjected, suggestedLimit: totalBase.tokens ? niceUp(totalProjected * HEADROOM) : null }, limits, people: peopleOut, days: daysOut,
+    headroomPercent: Math.round((HEADROOM - 1) * 100),
+    projectionNote: P.current && P.daysElapsed < 5 ? `Only ${P.daysElapsed} day(s) of this month have passed, so the month-end figures are a rough guess.` : null,
+  };
+}
 async function summary() {
   const since = monthStart();
   const rows = await S.q('SELECT "purpose","outcome",COUNT(*) AS n, SUM("masked") AS m, SUM("inChars") AS c FROM "AiCallLog" WHERE "at" >= ? GROUP BY "purpose","outcome"', since);
-  const byUser = await S.q('SELECT "userId","userName",COUNT(*) AS n FROM "AiCallLog" WHERE "at" >= ? AND "outcome" = \'ok\' GROUP BY "userId","userName" ORDER BY n DESC LIMIT 50', since);
+  const byUser = await S.q('SELECT "userId","userName",COUNT(*) AS n FROM "AiCallLog" WHERE "at" >= ? AND "outcome" = \'ok\' AND "purpose" NOT IN (?, ?) GROUP BY "userId","userName" ORDER BY n DESC LIMIT 50', since, ...BOT_PURPOSES);
   const limit = Number(await S.setting('ai.monthlyLimit')) || 0;
   const purposes = {};
   let total = 0; let masked = 0; let ok = 0;
@@ -383,6 +503,7 @@ const PLEDGE = [
 ];
 
 module.exports = {
-  requestContext, runAs, wrap, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache, claudeRecentOmni,
+  requestContext, runAs, withOwner, wrap, log, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache, claudeRecentOmni,
+  claudeReport, periodOf, CALLING_PURPOSE, OMNI_PURPOSE,
   addFlag, flags, closeFlag, FLAG_KINDS, addReview, reviews, decideReview, pairedFairness, audit, audits, PLEDGE,
 };

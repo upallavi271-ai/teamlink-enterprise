@@ -146,11 +146,11 @@ async function dialogueFor(row) {
     if (snap0 && snap0.step) d0.restore(snap0);
     return d0;
   }
-  // the AI brain (brain.js, the existing Claude channel) when it is set up and has credits; otherwise the script alone
+  // the AI brain (brain.js: Claude first, else the OpenAI key, when set up and with credits); otherwise the script alone
   const Brain = require('./brain'); // eslint-disable-line global-require
   const brain = (await Brain.available()) ? Brain.think : null;
   const knowledge = await require('./knowledge').forRequirement(row.requirementId).catch(() => []); // eslint-disable-line global-require
-  const d = new D.Dialogue({ purpose: row.purpose, language: row.language || 'English', data: sc.data, fields: sc.fields, recordingNotice: s.recording || s.keepTranscripts, brain, knowledge, seed: row.id, requirement: ctx.requirement }); // own line / link calls keep the talk history WITHOUT saying it (founder 2026-10-29: 'ilaa cheppakudadhu')
+  const d = new D.Dialogue({ purpose: row.purpose, language: row.language || 'English', data: sc.data, fields: sc.fields, recordingNotice: s.recording || s.keepTranscripts, brain, who: brain ? await Brain.whoFromCall(row).catch(() => null) : null, knowledge, seed: row.id, requirement: ctx.requirement }); // own line / link calls keep the talk history WITHOUT saying it (founder 2026-10-29: 'ilaa cheppakudadhu')
   const snap = svc.safeJson(row.botStateJson);
   if (snap && snap.step) d.restore(snap);
   else {

@@ -134,7 +134,7 @@ const front = (rel) => fs.readFileSync(path.resolve(__dirname, '..', '..', 'fron
   agentLib.resetClient();
   asked.length = 0;
   const t1 = await agentLib.testConnection();
-  check('10 Test with a wrong "Omni bot model": the Assistant model answered, the bot\'s model did not (404), both were asked', t1.ok === true && t1.model === 'claude-opus-5' && t1.omni && t1.omni.ok === false && t1.omni.model === 'claude-sonnet-9-9' && /does not recognise that model id/.test(t1.omni.error) && asked.join() === 'claude-opus-5,claude-sonnet-9-9', { t1, asked });
+  check('10 Test with a wrong "Omni bot model": the Assistant model answered, the bot\'s model did not (404), both were asked', t1.ok === true && t1.model === 'claude-opus-5' && t1.omni && t1.omni.ok === false && t1.omni.model === 'claude-sonnet-9-9' && /does not recognise that model id/.test(t1.omni.error) && asked.join() === 'claude-opus-5,claude-sonnet-9-9,claude-haiku-5-5', { t1, asked });
   const sum1 = agentLib.testSummary(t1);
   check('11 the sentence starts "Model claude-opus-5 answered", then says Failed and names the bot\'s model and the box to fix', /^Model claude-opus-5 answered\. Failed — the Omni bot model claude-sonnet-9-9 did not answer: /.test(sum1) && /"Omni bot model" box/.test(sum1) && /Fail/.test(sum1), sum1);
 
@@ -143,17 +143,17 @@ const front = (rel) => fs.readFileSync(path.resolve(__dirname, '..', '..', 'fron
   agentLib.resetClient(); asked.length = 0;
   const t2 = await agentLib.testConnection();
   const sum2 = agentLib.testSummary(t2);
-  check('12 Test with a real bot model: both answered, the sentence says so, no "Failed"', t2.ok && t2.omni && t2.omni.ok && /^Model claude-opus-5 answered; the Omni bot model claude-haiku-5-5 answered too$/.test(sum2) && !/Fail/.test(sum2) && asked.join() === 'claude-opus-5,claude-haiku-5-5', { t2, sum2, asked });
+  check('12 Test with a real bot model: both answered, the sentence says so, no "Failed"', t2.ok && t2.omni && t2.omni.ok && /^Model claude-opus-5 answered; the Omni bot model claude-haiku-5-5 answered too; the AI Calling model claude-haiku-5-5 answered too$/.test(sum2) && !/Fail/.test(sum2) && asked.join() === 'claude-opus-5,claude-haiku-5-5', { t2, sum2, asked });
 
   // 13 the box empty = the bot's default model (Sonnet 5.5), asked too; the same model as the Assistant's is asked once
   await S.x('UPDATE "Integration" SET "values" = ? WHERE "id" = ?', JSON.stringify({ 'Anthropic API key': 'sk-ant-test-not-real', Model: 'claude-opus-5' }), 'ai-claude');
   agentLib.resetClient(); asked.length = 0;
   const t3 = await agentLib.testConnection();
-  check('13 the Omni box empty: the bot\'s default model (claude-sonnet-5-5) is asked', t3.ok && t3.omni && t3.omni.model === 'claude-sonnet-5-5' && t3.omni.ok && asked.join() === 'claude-opus-5,claude-sonnet-5-5', { t3, asked });
+  check('13 the Omni box empty: the bot\'s default model (claude-sonnet-5-5) is asked', t3.ok && t3.omni && t3.omni.model === 'claude-sonnet-5-5' && t3.omni.ok && asked.join() === 'claude-opus-5,claude-sonnet-5-5,claude-haiku-5-5', { t3, asked });
   await S.x('UPDATE "Integration" SET "values" = ? WHERE "id" = ?', JSON.stringify({ 'Anthropic API key': 'sk-ant-test-not-real', Model: 'claude-sonnet-5-5' }), 'ai-claude');
   agentLib.resetClient(); asked.length = 0;
   const t4 = await agentLib.testConnection();
-  check('14 the bot\'s model the same as the Assistant\'s: asked once, no omni part', t4.ok && !t4.omni && asked.length === 1 && agentLib.testSummary(t4) === 'Model claude-sonnet-5-5 answered', { t4, asked });
+  check('14 the bot\'s model the same as the Assistant\'s: asked once, no omni part (the AI Calling model, Haiku by default, is the only other one asked)', t4.ok && !t4.omni && asked.join() === 'claude-sonnet-5-5,claude-haiku-5-5' && agentLib.testSummary(t4) === 'Model claude-sonnet-5-5 answered; the AI Calling model claude-haiku-5-5 answered too', { t4, asked });
 
   // 15 the Assistant's own model refused: Failed as before, the bot's model is not asked
   await S.x('UPDATE "Integration" SET "values" = ? WHERE "id" = ?', JSON.stringify({ 'Anthropic API key': 'sk-ant-test-not-real', Model: 'claude-opus-9' }), 'ai-claude');

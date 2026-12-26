@@ -12,14 +12,20 @@
 // word, no question, short). Anything wrong - or slow, or the channel not set up - and the call goes on exactly as
 // before with the fixed script: the brain can only make a call better, never stop one.
 //
-// Uses the existing Claude channel (Administration > Integrations > AI Assistant, utils/aiAgent.js): no new provider,
-// the key never leaves the server. SINCE 2026-11-24 an OpenAI key saved in Integrations > "AI Calling brain (OpenAI)" (utils/openaiCalling.js)
-// is used INSTEAD, with the same question, JSON shape and checks; with no OpenAI key nothing is different. AI_CALL_BRAIN=off switches it off; AI_CALL_BRAIN_MODEL picks the model (default
-// Claude Haiku 5.5: fast enough for a phone call); AI_CALL_BRAIN_MS is the time it may take (default 2500 ms).
+// WHO THINKS (founder 2026-12-26: "AI calling should use Claude as its brain too, in Telugu, Hindi and Indian English the way Indians really talk"):
+//   1. CLAUDE first - the Claude channel (Administration > Integrations > AI Assistant, utils/aiAgent.js, purpose 'calling'): its own model ("AI Calling model",
+//      default Haiku 5.5, the fastest) and its own monthly token limit. Only while Claude is ready for calls (key, credits, limits: utils/ai.js claudeBlocker('calling')).
+//   2. the OpenAI key saved in Integrations > AI Calling (utils/openaiCalling.js), when Claude is not ready - the same question, JSON shape and checks.
+//   3. nobody: the fixed script goes on. The brain only makes a call better, never stops one.
+// Every Claude answer is written to the AI call log under the recruiter who started the call (path 'ai-call:<call id>'), so Administration > Integrations > AI Calling
+// can report how many tokens each recruiter's calls used (utils/mktb/gov.js claudeReport). The candidate's words go out masked (phone numbers, e-mail, ID numbers),
+// like every other AI call. The key never leaves the server. AI_CALL_BRAIN=off switches the brain off; AI_CALL_BRAIN_MODEL forces one Claude model whatever the card says;
+// AI_CALL_BRAIN_MS is the time it may take (default 2500 ms).
 // ---------------------------------------------------------------------------
 const S = require('./scripts');
 
-const MODEL = process.env.AI_CALL_BRAIN_MODEL || 'claude-haiku-5-5';
+const envModel = () => String(process.env.AI_CALL_BRAIN_MODEL || '').trim(); // read at each answer, so a change of the server setting needs no code reload
+const MODEL = envModel() || 'claude-haiku-5-5';
 const LIMIT_MS = Math.min(6000, Math.max(800, Number(process.env.AI_CALL_BRAIN_MS) || 2500));
 const INTENTS = ['yes', 'no', 'mixed', 'maybe', 'later', 'reschedule', 'stop', 'human', 'repeat', 'cant_hear', 'question',
   'already_employed', 'wrong_person', 'greeting', 'answer', 'unclear'];
@@ -62,6 +68,9 @@ information; never argue, never pressure someone who says no; no small talk.)
   * Telugu: everyday spoken Telugu with common English job words (Teluglish) in Telugu script, like a friendly Hyderabad recruiter. Never bookish / official Telugu (say ఏళ్ళు not సంవత్సరాలు, ఇప్పుడు not ప్రస్తుతం, సాలరీ not జీతం, ఓకే / సరే). Never the word "అండి".
   * Hindi: everyday spoken Hinglish as people talk in offices (सैलरी, सिटी, ओके, जॉब, एक्सपीरियंस), Devanagari script. Never shuddh / official Hindi.
   * English: simple Indian English.
+  * Polite, never stiff: Telugu "మీరు" (never "నువ్వు"), Hindi "आप" (never "तू" or "तुम"), and in English no "sir / madam" in every line. Short everyday words and short sentences, like a polite young recruiter in Hyderabad - not a newsreader and not a textbook.
+  * It is SPOKEN by a voice: no emojis, brackets, bullet points or symbols, and no abbreviation a voice would spell out. Keep a Telugu or Hindi sentence in its own script, with the common English job words (experience, notice period, interview, salary) as people really say them.
+  * The feel to aim for (never copy these, vary the words every time): Telugu - they say "నాకు మూడు ఏళ్ళ ఎక్స్పీరియన్స్ ఉంది", you say "ఓకే, మూడు ఏళ్ళు, బాగుంది." / they say "వరంగల్", you say "ఓహ్, వరంగల్, ఓకే." Hindi - they say "मेरा तीन साल का एक्सपीरियंस है", you say "ओके, तीन साल, अच्छा।" / they say "मैं पुणे में रहता हूँ", you say "अच्छा, पुणे, ठीक है।" English - they say "I have three years", you say "Okay, three years, got it." / they say "I stay in Pune", you say "Oh nice, Pune."
   * At most two short sentences, max 25 words. NEVER ask a question in leadIn. Vary the words; do not start every time with "Okay". Do NOT apologise (no "sorry" / "సారీ" / "सॉरी") - the script already says sorry when needed.
   * Sound like a real person on a phone call, not a machine: warm, relaxed, everyday words, short; react to what they said ("Oh, Warangal, nice."). Do not call them by a part of their name: in Telugu names the family name often comes first. No formal phrases like "Thank you for the information" or "I have noted your response".
   * For a plain answer: a short natural acknowledgement that repeats the key fact ("Okay, three years, noted.").
@@ -101,29 +110,68 @@ function safeLeadIn(text, { facts, heard }) {
   return t;
 }
 
-let cfgCache = { at: 0, cfg: null };
 // after Integrations > "AI Calling brain (OpenAI)" or the Claude channel is saved / disconnected (routes/admin.js)
-function resetChannel() { cfgCache = { at: 0, cfg: null }; }
+let restUntil = 0; // a refused key / unknown model / empty account: Claude rests this long instead of making every answer wait for the same refusal
+const REST_MS = 60000;
+function resetChannel() { restUntil = 0; }
+const gov = () => require('../utils/mktb/gov'); // eslint-disable-line global-require
+
+// Claude, when it is ready for AI calls (key saved, channel on, key not refused, credits left, the call and all-Claude monthly limits not used up)
+async function claudeChannel() {
+  if (Date.now() < restUntil) return null;
+  try {
+    const A = require('../utils/aiAgent'); // eslint-disable-line global-require
+    if (await require('../utils/ai').claudeBlocker('calling')) return null; // eslint-disable-line global-require
+    const c = await A.agentConfig('calling');
+    if (!c.configured) return null;
+    return { kind: 'claude', client: A.clientFor(c.apiKey), model: envModel() || c.model || MODEL };
+  } catch { return null; }
+}
 async function channel() {
   if (process.env.AI_CALL_BRAIN === 'off') return null;
-  // 2026-11-24 (founder): when an OpenAI key is saved in Integrations > "AI Calling brain (OpenAI)" the brain asks OpenAI (utils/openaiCalling.js).
-  // No key saved (or OpenAI just refused it): the Claude channel below, exactly as before.
+  const claude = await claudeChannel();
+  if (claude) return claude;
+  // Claude is not ready: the OpenAI key saved in Integrations > "AI Calling brain (OpenAI)" (utils/openaiCalling.js) when there is one, else the fixed script alone
   try {
     const O = require('../utils/openaiCalling'); // eslint-disable-line global-require
     if (await O.configured()) return { kind: 'openai', O };
-  } catch { /* the Claude channel below */ }
-  if (Date.now() - cfgCache.at < 60000) return cfgCache.cfg;
-  let cfg = null;
-  try {
-    const A = require('../utils/aiAgent'); // eslint-disable-line global-require
-    const c = await A.agentConfig();
-    // set up AND with credits (an empty account answers every call with an error: the script alone is faster then)
-    cfg = c.configured && !(A.creditHeld && A.creditHeld(c.apiKey)) ? { client: A.clientFor(c.apiKey) } : null;
-  } catch { cfg = null; }
-  cfgCache = { at: Date.now(), cfg };
-  return cfg;
+  } catch { /* the script alone */ }
+  return null;
 }
 async function available() { return !!(await channel()); }
+
+// who the call belongs to: the recruiter who started it (the AI call row), so the log can say whose call used the tokens (dialogue.who)
+async function whoFromCall(row) {
+  if (!row) return null;
+  let role = null;
+  if (row.initiatedById) {
+    try { const u = await require('../db').user.findUnique({ where: { id: row.initiatedById }, select: { role: true, atsRole: true } }); role = u ? (u.atsRole || u.role || null) : null; } catch { role = null; } // eslint-disable-line global-require
+  }
+  return { callId: row.id, userId: row.initiatedById || null, userName: row.initiatedByName || null, role, via: row.initiatedVia || null };
+}
+
+const usageOf = (res) => {
+  const u = (res && res.usage) || {};
+  return { inTokens: (Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0), outTokens: Number(u.output_tokens) || 0, model: (res && res.model) || null };
+};
+// the plain reason an answer did not come (never the key, never the words of the call)
+function failureOf(err) {
+  const msg = String((err && err.message) || err || '');
+  if (/too slow/i.test(msg) || (err && err.name === 'APIConnectionTimeoutError')) return `the brain was too slow (over ${LIMIT_MS} ms)`;
+  try { return String(require('../utils/aiAgent').apiError(err)).slice(0, 200); } catch { return msg.slice(0, 200); } // eslint-disable-line global-require
+}
+// one row in the AI call log for one Claude answer: under the recruiter's name, the tokens Claude reported, how long it took, and what went wrong if it did
+function logAnswer(ch, d, { user, mk, usage, ms, outcome, error }) {
+  try {
+    const who = d.who || {};
+    const g = gov();
+    g.log({
+      userId: who.userId || null, userName: who.userName || 'Automatic call', role: who.role || null, purpose: g.CALLING_PURPOSE, path: who.callId ? `ai-call:${who.callId}` : 'ai-call', channel: 'call-brain',
+      provider: usage ? 'claude' : null, model: (usage && usage.model) || ch.model, inChars: SYSTEM.length + user.length, outChars: 0, masked: mk.size(), maskedKinds: Object.keys(mk.counts).join(',') || null,
+      ms, outcome, error: error || null, inTokens: usage ? usage.inTokens : null, outTokens: usage ? usage.outTokens : null,
+    });
+  } catch { /* the log never stops a call */ }
+}
 
 const istNow = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
@@ -132,17 +180,21 @@ async function think(d, text) {
   const ch = await channel();
   if (!ch) return null;
   const facts = factsOf(d);
-  const recent = (d.st.transcript || []).slice(-8).map((x) => `${x.who === 'assistant' ? 'Assistant' : 'Candidate'}: ${x.text}`).join('\n');
+  // what the candidate said leaves this server masked (phone numbers, e-mail, ID numbers become [PHONE_1] ...) like every other AI call, and is put back in the answer
+  const mk = gov().newMasker();
+  const recent = mk.mask((d.st.transcript || []).slice(-8).map((x) => `${x.who === 'assistant' ? 'Assistant' : 'Candidate'}: ${x.text}`).join('\n'));
   const user = [
     `Now (India time): ${istNow()} (${new Date(Date.now() + 330 * 60000).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' })})`,
     `Call purpose: ${d.purpose}. Language the call is in now: ${d.language}.`,
     `Verified job facts (the ONLY facts you may use):\n${facts}`,
     `Conversation so far:\n${recent || '(start)'}`,
     `The assistant's last question: ${d.st.lastAsk || '(none)'}`,
-    `The candidate's latest words: <said>${String(text).slice(0, 400)}</said>`,
+    `The candidate's latest words: <said>${mk.mask(String(text).slice(0, 400))}</said>`,
   ].join('\n\n');
   const started = Date.now();
   let timer;
+  let usage = null; // what Claude reported for this answer (tokens are used even when the answer is then not usable)
+  const record = (outcome, error) => { if (ch.kind === 'claude') logAnswer(ch, d, { user, mk, usage, ms: Date.now() - started, outcome, error }); };
   try {
     let j;
     if (ch.kind === 'openai') {
@@ -152,21 +204,25 @@ async function think(d, text) {
         new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('brain too slow')), LIMIT_MS + 300); }),
       ]);
     } else {
+      // no retry and a hard stop a moment after the time limit: a phone call cannot wait, and an answer nobody will use should not keep running
       const call = ch.client.messages.create({
-        model: MODEL,
+        model: ch.model,
         max_tokens: 600,
         thinking: { type: 'disabled' },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
         system: SYSTEM,
         messages: [{ role: 'user', content: user }],
-      });
+      }, { timeout: LIMIT_MS + 200, maxRetries: 0 });
       const res = await Promise.race([call, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('brain too slow')), LIMIT_MS); })]);
-      if (!res || res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') return null;
+      usage = usageOf(res);
+      if (!res || res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') { record('failed', res && res.stop_reason === 'refusal' ? 'Claude declined to answer' : 'the answer was cut off before it was complete'); return null; }
       const block = (res.content || []).find((b) => b.type === 'text');
-      if (!block) return null;
+      if (!block) { record('failed', 'the answer had no text'); return null; }
       j = JSON.parse(block.text);
     }
-    if (!j || !INTENTS.includes(j.intent)) return null;
+    j = mk.unmask(j);
+    if (!j || !INTENTS.includes(j.intent)) { record('failed', 'the answer was not in the expected shape'); return null; }
+    record('ok');
     return {
       intent: j.intent,
       language: S.LANGS.includes(j.language) ? j.language : null,
@@ -182,9 +238,11 @@ async function think(d, text) {
       leadIn: safeLeadIn(j.leadIn, { facts, heard: text }),
       ms: Date.now() - started,
     };
-  } catch {
+  } catch (err) {
+    record('failed', failureOf(err));
+    if (ch.kind === 'claude' && err && [400, 401, 403, 404].includes(err.status)) restUntil = Date.now() + REST_MS; // the key, the model or the account is wrong: rest instead of waiting for the same refusal on every answer
     return null; // the script carries on
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { think, available, safeLeadIn, factsOf, resetChannel, SCHEMA, MODEL };
+module.exports = { think, available, channel, safeLeadIn, factsOf, whoFromCall, resetChannel, SCHEMA, MODEL, SYSTEM };

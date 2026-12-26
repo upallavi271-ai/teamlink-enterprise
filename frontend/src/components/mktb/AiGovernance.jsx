@@ -126,7 +126,7 @@ function ClaudeUsage({ c, person, onPerson }) {
 
 function ClaudeTotals({ c }) {
   return (
-    <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant, the AI Agent and the Omni-Channel AI bot use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
+    <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant, the AI Agent, the Omni-Channel AI bot and the AI phone calls use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
       <Chips items={[
         { key: 'usd', label: 'Estimated cost', value: `US$${c.estUsd.toFixed(2)}${c.unpriced ? ' (a model without a price is not counted)' : ''}` },
         ...(c.credits ? [{ key: 'cr', label: 'Of the monthly credits', value: `US$${c.credits} · about ${c.usedPercent}% used` }] : []),

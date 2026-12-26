@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import Combo from '../Combo.jsx';
 import AiBrainOpenAI from './AiBrainOpenAI.jsx';
+import AiClaudeUse from './AiClaudeUse.jsx';
 import { errorOf, when } from './aiCallingShared.js';
 
 // Administration > Integrations > AI Calling : the Exotel AI Calling settings.
@@ -236,6 +237,7 @@ export default function AiCallingAdmin() {
       </Section>
 
       {/* 2026-11-24 (founder): the OpenAI key for the AI brain of calls. Its own Integrations channel, saved and tested separately from the Exotel / Synway form above. */}
+      <AiClaudeUse />
       <AiBrainOpenAI />
 
       <Section title="6. Who can place AI calls" hint="Tick the roles. Roles that cannot see candidate phone numbers (the client managers) can never place calls, whatever is ticked.">

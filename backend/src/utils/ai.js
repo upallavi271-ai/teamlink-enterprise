@@ -376,13 +376,14 @@ function refuseWhileViewingAs() {
 // fallback go to Claude only; the local model ignores them.
 const useClaude = (opts = {}) => (opts.provider === 'claude' ? true : (opts.provider === 'ollama' ? false : provider() === 'claude'));
 
-// ONLY THE AI ASSISTANT (Ask), THE AI AGENT (Do) AND THE OMNI-CHANNEL AI BOT USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else";
-// 2026-12-21: "connect the Omni-Channel AI bot too"). Their calls say opts.surface = 'assistant' | 'agent' | 'omni'. While Claude is ready (key saved, channel
+// ONLY THE AI ASSISTANT (Ask), THE AI AGENT (Do), THE OMNI-CHANNEL AI BOT AND THE BRAIN OF AI PHONE CALLS USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else";
+// 2026-12-21: "connect the Omni-Channel AI bot too"; 2026-12-26: "AI calling should use Claude as its brain too"). Their calls say opts.surface = 'assistant' | 'agent' | 'omni';
+// the phone-call brain (calling/brain.js) asks claudeBlocker('calling') and sends its own structured request. While Claude is ready (key saved, channel
 // on, key not refused, credits left, monthly token limit not used up) they go to Claude; when it is not, they use the backup instead of an error: the server's
 // own provider (the local model), or for the Omni bot opts.localFallback (the free fast AI first, then the local model - the way it answered before).
 // Every other call keeps the server's own provider, and an explicit opts.provider = 'claude' from a feature that is not one of these is refused
 // (utils/aiAgent.js CLAUDE_PURPOSES). AI_ASSISTANT_CLAUDE=off in backend/.env puts them back on the server's own provider.
-const CLAUDE_SURFACES = ['assistant', 'agent', 'omni'];
+const CLAUDE_SURFACES = ['assistant', 'agent', 'omni', 'calling'];
 const isSurface = (s) => CLAUDE_SURFACES.includes(s);
 const purposeOf = (opts) => (isSurface(opts.surface) ? opts.surface : (opts.provider === 'claude' ? 'other' : 'app'));
 const assistantClaudeOff = () => /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''));
@@ -397,14 +398,15 @@ async function claudeBlocker(surface) {
     if (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey)) return { why: 'Anthropic refused the key', quiet: false };
     if (require('./aiAgent').creditHeld(cfg.apiKey)) return { why: 'no credits left', quiet: false }; // eslint-disable-line global-require
   }
-  // Monthly token limits (Integrations > AI Assistant card, 0 = none): one for all Claude use, one for the Omni-Channel bot alone, so a busy bot cannot
-  // use up what the Assistant and the Agent need. Counted from the AI call log (utils/mktb/gov.js claudeTokens). A limit that cannot be read is no limit.
+  // Monthly token limits (Integrations > AI Assistant card, 0 = none): one for all Claude use, one for the Omni-Channel bot alone and one for AI phone calls alone, so a
+  // busy bot or a calling day cannot use up what the Assistant and the Agent need. Counted from the AI call log (utils/mktb/gov.js claudeTokens). A limit that cannot be read is no limit.
   const lim = TEST && TEST.limits ? TEST.limits : cfg;
-  if (lim && (lim.tokenLimit || (surface === 'omni' && lim.omniTokenLimit))) {
+  if (lim && (lim.tokenLimit || (surface === 'omni' && lim.omniTokenLimit) || (surface === 'calling' && lim.callingTokenLimit))) {
     let used = null;
     try { used = await require('./mktb/gov').claudeTokens(); } catch { used = null; } // eslint-disable-line global-require
     if (used && lim.tokenLimit && used.total >= lim.tokenLimit) return { why: `the monthly token limit for Claude, ${inr(lim.tokenLimit)}, is used up`, quiet: false };
     if (used && surface === 'omni' && lim.omniTokenLimit && used.omni >= lim.omniTokenLimit) return { why: `the Omni-Channel bot's monthly token limit, ${inr(lim.omniTokenLimit)}, is used up`, quiet: false };
+    if (used && surface === 'calling' && lim.callingTokenLimit && used.calling >= lim.callingTokenLimit) return { why: `the AI Calling monthly token limit, ${inr(lim.callingTokenLimit)}, is used up`, quiet: false };
   }
   return null;
 }
@@ -513,7 +515,7 @@ async function claudeInfo(surface) {
   const blocker = off ? { why: 'switched off on this server (AI_ASSISTANT_CLAUDE=off)', quiet: false } : await claudeBlocker(surface);
   let cfg = {};
   try { cfg = await agentConfig(surface); } catch { cfg = {}; }
-  let used = { total: 0, omni: 0 };
+  let used = { total: 0, omni: 0, calling: 0 };
   try { used = await require('./mktb/gov').claudeTokens(); } catch { /* shown as 0 */ } // eslint-disable-line global-require
   // what really answered the bot's latest messages (a wrong model name leaves Claude "ready" while the backup answers everything)
   let recent = null;
@@ -529,10 +531,11 @@ async function claudeInfo(surface) {
   }
   return {
     surface, ready: !blocker, why: blocker ? blocker.why : null, quiet: !!(blocker && blocker.quiet), model: cfg.model || null,
-    tokensUsed: used.total, tokenLimit: cfg.tokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimit: cfg.omniTokenLimit || 0, recent,
+    tokensUsed: used.total, tokenLimit: cfg.tokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimit: cfg.omniTokenLimit || 0,
+    callingTokensUsed: used.calling || 0, callingTokenLimit: cfg.callingTokenLimit || 0, recent,
   };
 }
 
 module.exports = {
-  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, providerFor, claudeInfo, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
+  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, providerFor, claudeInfo, claudeBlocker, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
 };

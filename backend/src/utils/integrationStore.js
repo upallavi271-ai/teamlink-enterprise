@@ -34,7 +34,7 @@ const SECRET_LABEL = /password|secret|token|api key|access key|private key|signi
 // contains "token".
 const NOT_SECRET = {
   // the two monthly limits are cost caps, not credentials (utils/aiAgent.js reads them; the numbers must come back to the screen)
-  'ai-claude': ['Max answer tokens', 'Monthly token limit (all Claude use)', 'Monthly token limit (Omni bot)'],
+  'ai-claude': ['Max answer tokens', 'Monthly token limit (all Claude use)', 'Monthly token limit (Omni bot)', 'Monthly token limit (AI Calling)'],
 };
 
 // Labels that do NOT match the regex but must still be treated as secrets.

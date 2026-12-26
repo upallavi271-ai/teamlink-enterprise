@@ -6,7 +6,8 @@ import { errorOf } from './aiCallingShared.js';
 //
 // It talks to the ordinary Integrations channel "ai-calling-openai" (GET /admin/integrations, PUT .../configure, POST .../test, POST .../disconnect),
 // so the key is stored ENCRYPTED on the server and is never sent back: this box only ever learns "a key is saved" and a masked hint.
-// A saved, switched-on key makes AI calls think with OpenAI; with none, they use the Claude channel exactly as before (backend/src/utils/openaiCalling.js).
+// Since 2026-12-26 AI calls think with Claude first (Administration > Integrations > AI Assistant card; the "Claude use" box above); this key is the BACKUP that answers
+// when Claude cannot (no credits, a monthly limit used up, an error). With none, the fixed script goes on (backend/src/calling/brain.js, utils/openaiCalling.js).
 const ID = 'ai-calling-openai';
 const KEY = 'OpenAI API key';
 const DEFAULT_MODEL = 'gpt-4.1-mini';
@@ -53,11 +54,11 @@ export default function AiBrainOpenAI() {
   });
   const turnOff = () => run('off', async () => {
     await api.post(`/admin/integrations/${ID}/disconnect`);
-    setTest(null); setMsg('Turned off. AI calls use the Claude channel again. The key stays saved; press Save to turn it back on.');
+    setTest(null); setMsg('Turned off. AI calls use Claude only (and the fixed script when Claude cannot answer). The key stays saved; press Save to turn it back on.');
     await load();
   });
   const removeKey = () => run('remove', async () => {
-    if (!window.confirm('Erase the saved OpenAI key? AI calls will use the Claude channel again.')) return;
+    if (!window.confirm('Erase the saved OpenAI key? AI calls will use Claude only.')) return;
     await api.put(`/admin/integrations/${ID}/configure`, { values: { [KEY]: '-', Model: model.trim() || DEFAULT_MODEL } });
     await api.post(`/admin/integrations/${ID}/disconnect`);
     setKey(''); setTest(null); setMsg('The key was erased.');
@@ -67,13 +68,13 @@ export default function AiBrainOpenAI() {
   return (
     <div className="panel panel-pad">
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <h3 style={{ fontSize: 14, margin: 0 }}>AI brain: OpenAI key (optional)</h3>
+        <h3 style={{ fontSize: 14, margin: 0 }}>Backup AI brain: OpenAI key (optional)</h3>
         <span className={`status ${saved && on ? 'active' : saved ? 'pending' : 'new'}`}>{saved ? (on ? 'In use' : 'Saved, turned off') : 'No key saved'}</span>
       </div>
       <div className="small-muted" style={{ margin: '4px 0 10px' }}>
-        With an OpenAI key saved, the AI on each phone call understands the candidate&apos;s answer and replies in a natural way using OpenAI. The call flow, the honesty rules and the
-        fixed script do not change, and if OpenAI is slow or fails the call just carries on with the script. With no key, AI calls keep using the Claude channel (Integrations &gt; AI Assistant)
-        exactly as before. Get a key at platform.openai.com &gt; API keys (the account needs credit).
+        AI phone calls understand the candidate&apos;s answer and reply in a natural way with Claude first (the &quot;Claude use&quot; box above; the model and the monthly limit are on the Claude card).
+        An OpenAI key saved here is the backup: it answers only when Claude cannot (no credits, a monthly limit used up, an error). The call flow, the honesty rules and the fixed script do not
+        change, and if nobody answers in time the call just carries on with the script. Get a key at platform.openai.com &gt; API keys (the account needs credit).
       </div>
       {!ch && !err && <div className="small-muted">Loading…</div>}
       {ch && (

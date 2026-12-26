@@ -48,11 +48,16 @@ function num(value, fallback) {
 //   omni               the Omni-Channel WhatsApp AI bot (omniwa/agent.js; founder 2026-12-21: "connect the agent to the Omni-Channel AI bot too,
 //                      token based, and Ollama as the backup when the tokens run out"). It has its own model and its own monthly token limit.
 //   app                the server's own provider when AI_PROVIDER=claude is set in backend/.env
+//   calling            the brain of AI phone calls (calling/brain.js; founder 2026-12-26: "AI calling should use Claude as its brain too, speaking Telugu, Hindi and
+//                      Indian English the way Indians really talk"). It has its own model ("AI Calling model", default Haiku 5.5: a person waits on the line)
+//                      and its own monthly token limit; calling/brain.js logs every answer so Administration > Integrations > AI Calling can report who used how much.
 //   status / test      the status dot and the Integrations "Test" button (no conversation, no user data)
-const CLAUDE_PURPOSES = new Set(['assistant', 'agent', 'omni', 'app', 'status', 'test']);
-const RESERVED = 'Claude is reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot.';
+const CLAUDE_PURPOSES = new Set(['assistant', 'agent', 'omni', 'calling', 'app', 'status', 'test']);
+const RESERVED = 'Claude is reserved for the AI Assistant, the AI Agent, the Omni-Channel AI bot and the AI phone-call brain.';
 // The Omni-Channel bot answers many short WhatsApp messages a day, so unless the card says otherwise it uses the cheaper Sonnet model, not the Assistant's.
 const DEFAULT_OMNI_MODEL = 'claude-sonnet-5-5';
+// A phone call cannot wait for a slow model: unless the card says otherwise the call brain uses the fastest one (live 26 Dec 2026: Haiku answered in 1.2 s on the median, Sonnet in 1.9 s).
+const DEFAULT_CALLING_MODEL = 'claude-haiku-5-5';
 const claudeAllowedFor = (purpose) => CLAUDE_PURPOSES.has(purpose);
 
 // --- Configuration ---------------------------------------------------------
@@ -89,10 +94,12 @@ async function agentConfig(purpose) {
   const model = String(values.Model || '').trim() || DEFAULT_MODEL;
   return {
     apiKey,
-    model: purpose === 'omni' ? (String(values['Omni bot model'] || '').trim() || DEFAULT_OMNI_MODEL) : model,
-    // monthly limits in tokens (in + out), 0 = no limit: one for all Claude use, one for the Omni-Channel bot alone (utils/ai.js claudeBlocker)
+    model: purpose === 'omni' ? (String(values['Omni bot model'] || '').trim() || DEFAULT_OMNI_MODEL)
+      : purpose === 'calling' ? (String(values['AI Calling model'] || '').trim() || DEFAULT_CALLING_MODEL) : model,
+    // monthly limits in tokens (in + out), 0 = no limit: one for all Claude use, one for the Omni-Channel bot alone, one for AI phone calls alone (utils/ai.js claudeBlocker)
     tokenLimit: Math.floor(num(values['Monthly token limit (all Claude use)'], 0)),
     omniTokenLimit: Math.floor(num(values['Monthly token limit (Omni bot)'], 0)),
+    callingTokenLimit: Math.floor(num(values['Monthly token limit (AI Calling)'], 0)),
     maxTokens: Math.min(num(values['Max answer tokens'], DEFAULT_MAX_TOKENS), 4000),
     perHour: Math.min(num(values['Questions per user per hour'], DEFAULT_PER_HOUR), 200),
     configured: problems.length === 0,
@@ -231,14 +238,22 @@ async function testConnection() {
   const main = await probeModel(client, cfg.model);
   if (!main.ok) return { ok: false, error: main.error };
   const out = { ok: true, model: cfg.model, reply: main.reply };
-  // The Omni-Channel bot asks Claude for its OWN model (the "Omni bot model" box). 22-26 Dec 2026: a model name Anthropic did not know sat in that box
-  // for four days, every WhatsApp answer came from the backup AI, and this Test still said "answered". So Test asks that model too (one more tiny call).
-  let omniModel = null;
-  try { omniModel = (await agentConfig('omni')).model; } catch { omniModel = null; }
-  if (omniModel && omniModel !== cfg.model) {
-    const o = await probeModel(client, omniModel);
-    out.omni = o.ok ? { ok: true, model: omniModel } : { ok: false, model: omniModel, error: o.error };
-  }
+  // The Omni-Channel bot and the AI phone calls each ask Claude for their OWN model (the "Omni bot model" and "AI Calling model" boxes). 22-26 Dec 2026: a model
+  // name Anthropic did not know sat in the Omni box for four days, every WhatsApp answer came from the backup AI, and this Test still said "answered". So Test asks
+  // those models too (one more tiny call each, and a model shared by two boxes is asked once).
+  const probed = new Map([[cfg.model, main]]);
+  const side = async (purpose) => {
+    let m = null;
+    try { m = (await agentConfig(purpose)).model; } catch { m = null; }
+    if (!m || m === cfg.model) return undefined;
+    if (!probed.has(m)) probed.set(m, await probeModel(client, m));
+    const r = probed.get(m);
+    return r.ok ? { ok: true, model: m } : { ok: false, model: m, error: r.error };
+  };
+  const omni = await side('omni');
+  if (omni) out.omni = omni;
+  const calling = await side('calling');
+  if (calling) out.calling = calling;
   return out;
 }
 
@@ -252,11 +267,16 @@ function testSummary(r) {
       ? `; the Omni bot model ${r.omni.model} answered too`
       : `. Failed — the Omni bot model ${r.omni.model} did not answer: ${r.omni.error} The Omni bot uses the backup AI until the "Omni bot model" box is fixed.`;
   }
+  if (r.calling) {
+    t += r.calling.ok
+      ? `; the AI Calling model ${r.calling.model} answered too`
+      : `. Failed — the AI Calling model ${r.calling.model} did not answer: ${r.calling.error} AI phone calls go on with the fixed script (and OpenAI, if a key is saved) until the "AI Calling model" box is fixed.`;
+  }
   return t;
 }
 
 module.exports = {
-  CHANNEL, agentConfig, testConnection, testSummary, probeModel, resetClient, claudeAllowedFor, RESERVED,
+  CHANNEL, agentConfig, testConnection, testSummary, probeModel, resetClient, claudeAllowedFor, RESERVED, DEFAULT_CALLING_MODEL,
   // clientFor / rateCheck / apiError are shared with utils/ai.js and
   // utils/ideaAi.js, so every AI feature uses the same key handling, the same
   // cached client and the SAME per-user hourly budget.

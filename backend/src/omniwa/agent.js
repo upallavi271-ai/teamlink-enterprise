@@ -758,7 +758,21 @@ async function askModelOrdinary(conv, cfg, input) {
   return { ctx, calls, reply: '' };
 }
 
+// Whose chat this is, for the AI call log only (founder 2026-12-26: "which recruiter's agent used Claude the most"): the recruiter who owns the chat, else the one whose
+// campaign started it. Most chats have neither (people who write in on their own): the bot's own name is then in the log, as before. Nothing about the answer changes.
+async function ownerOf(conv) {
+  if (conv.ownerUserId || conv.ownerName) return { id: conv.ownerUserId || null, name: conv.ownerName || null };
+  if (conv.campaignId) {
+    const c = (await S.q('SELECT "senderUserId", "senderName" FROM "OmniWaCampaign" WHERE id = ?', conv.campaignId))[0];
+    if (c && (c.senderUserId || c.senderName)) return { id: c.senderUserId || null, name: c.senderName || null };
+  }
+  return null;
+}
 async function runTurn(row, defaults, now = Date.now()) {
+  const owner = await ownerOf(row).catch(() => null);
+  return require('../utils/mktb/gov').withOwner(owner, () => runTurnInner(row, defaults, now)); // eslint-disable-line global-require
+}
+async function runTurnInner(row, defaults, now = Date.now()) {
   const conv = row;
   const cfg = await Cfg.forNumber(defaults, conv.numberId);
   const waitingAll = await S.q('SELECT id, body, at, providerMessageId FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND consumedAt IS NULL ORDER BY at ASC', conv.id);
@@ -1001,4 +1015,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { modelJson, blockState, unblock, onInbound, tick, start, recoverInterrupted, runTurn, sendText, pause, resume, noteHumanSend, ownsChat, optOut, convOf, isBlocked, windowOpen, handoff, AI_NAME, parseMeta };
+module.exports = { modelJson, blockState, unblock, onInbound, tick, start, recoverInterrupted, runTurn, ownerOf, sendText, pause, resume, noteHumanSend, ownsChat, optOut, convOf, isBlocked, windowOpen, handoff, AI_NAME, parseMeta };

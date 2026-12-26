@@ -429,6 +429,8 @@ class Dialogue {
     this.classifier = typeof opts.classifier === 'function' ? opts.classifier : null;
     // the AI brain (brain.js think(d, text)): understanding + a natural lead-in; null = the word lists only
     this.brain = typeof opts.brain === 'function' ? opts.brain : null;
+    // whose call this is ({ callId, userId, userName, role }): the brain writes it in the AI call log, so the Claude report can say which recruiter's calls used the tokens
+    this.who = opts.who || null;
     // verified answers for this requirement ([{ q, a }]) the brain may use (pending clarifications answered by recruiters)
     this.knowledge = Array.isArray(opts.knowledge) ? opts.knowledge : [];
     // the requirement row from the ATS (its description holds timings, pay per role, accommodation ...): answers.js reads it
