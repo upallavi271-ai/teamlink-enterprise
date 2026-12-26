@@ -1015,13 +1015,16 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const rows = await withUser(SYSTEM, async (c) => (await c.query(
       `with who as (
-         select r.* from recruiters r
-          where ($1 = '' and ($4::text[] is null or lower(r.email) = any($4::text[])))
-             or r.id = $1
-             -- a team lead sees their own department's recruiters only (no department on the lead: those reporting to them)
+         /* every recruiter sees every recruiter's counts (founder 2026-12-26); BDE and the rest stay apart. "open" = whose lists of names may be opened:
+            their own, a team lead their team's, the Admin everyone's */
+         select r.*, ($1 = '' or r.id = $1
              or exists (select 1 from recruiters l
                          where l.id = $1 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
-                           and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end)),
+                           and case when coalesce(l.department,'') <> '' then r.department = l.department else lower(r.tl_email) = lower(l.email) end)) as open
+           from recruiters r
+          where ($1 = '' and ($4::text[] is null or lower(r.email) = any($4::text[])))
+             or ($1 <> '' and (coalesce(r.department,'') = 'BDE')
+                  = exists (select 1 from recruiters m where m.id = $1 and coalesce(m.department,'') = 'BDE'))),
        files as (
          select recruiter_id, count(*)::int as files, coalesce(sum(total_rows),0)::int as rows_read, coalesce(sum(created_count),0)::int as created,
                 coalesce(sum(merged_count),0)::int as merged, coalesce(sum(skipped_count),0)::int as skipped, max(created_at) as last_import
@@ -1044,9 +1047,9 @@ export function teamlinkFrontRouter({ root, express }) {
        select w.id, w.name, w.email, w.position_code, w.department, w.employee_id, coalesce(st.n,0) as sent,
               coalesce(f.files,0) as files, coalesce(f.rows_read,0) as rows_read, coalesce(f.created,0) as created,
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
-              coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri, y.reasons
+              coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri, y.reasons, w.open
          from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id left join why y on y.recruiter_id = w.id
-        where $1 <> '' or $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0
+        where ($1 <> '' and w.open) or $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0
         order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), present])).rows);
     // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
     let joined = null;
@@ -1060,7 +1063,8 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const mineOf = (x) => ((joined && joined.people) || []).filter((p) => (p.emails || []).includes(String(x.email || '').toLowerCase())
       || (!(p.emails || []).length && String(p.recruiter || '').trim().toLowerCase() === String(x.name || '').trim().toLowerCase()));
-    const theirs = rows.flatMap((x) => mineOf(x));
+    // names of people (who joined, and what a skipped row had) only for the rows this login may open
+    const theirs = rows.filter((x) => x.open).flatMap((x) => mineOf(x));
     // the recruiter's own imports, as people: how many in their files, and what today's files brought
     let mine = null;
     if (me) {
@@ -1077,8 +1081,8 @@ export function teamlinkFrontRouter({ root, express }) {
       present: !!present,
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
-        sent: x.sent, joined: joined ? mineOf(x).length : null,
-        id: x.id, name: x.name, email: String(x.email || '').toLowerCase(), reasons: x.reasons || {}, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
+        sent: x.sent, joined: joined ? mineOf(x).length : null, open: x.open,
+        id: x.id, name: x.name, email: String(x.email || '').toLowerCase(), reasons: (x.open && x.reasons) || {}, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
         created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
       })),
     });
