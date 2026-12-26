@@ -126,6 +126,9 @@ const TIME_WORDS = ['today', 'tomorrow', 'morning', 'afternoon', 'evening', 'nig
   'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'fifteenth', 'twentieth', 'thirtieth',
   'జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'జూన్', 'జూలై', 'ఆగస్టు', 'ఆగస్ట్', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్', 'ఫస్ట్', 'సెకండ్', 'తేదీ',
   'जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर', 'फर्स्ट', 'तारीख'];
+// "no", "wrong number", "she is not here", "I am not ..." - and the same in Telugu / Hindi
+const DENIAL = /^\W*(no+|nope|nah)\b|\bwrong\b|\bnot\s+(me|her|him|here|she|he|that|this)\b|\b(am|is|i\s*m|i'm|he's|she's|it's|this is)\s+not\b|\bisn.?t\b|\bno\W+(wrong|this|i am|she|he)\b|కాదు|లేదు|లేరు|नहीं|नही|\bkaadu\b|\bledu\b|\bleru\b|\bnahi|నో|नो/i;
+const deniesIdentity = (text) => DENIAL.test(String(text || '').trim());
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -1020,7 +1023,9 @@ class Dialogue {
       st.step = 'avail';
       return { say: this.speak(this.B.ivLine, this.B.ivMode, this.B.ivInstr, this.B.note, this.P.ivAvail), done: false };
     }
-    if (k.intent === 'no') { st.wrong = true; return this.finish(this.speak(this.P.wrong), 'wrong person'); }
+    // A CALL IS ENDED AS "WRONG PERSON" ONLY ON A CLEAR DENIAL (founder 2026-12-26: "the call was cutted automatically" - a reply
+    // written "I can't believe it." held a no word). Anything else with a no in it is asked again.
+    if (k.intent === 'no' && deniesIdentity(((st.transcript[st.transcript.length - 1] || {}).text) || '')) { st.wrong = true; return this.finish(this.speak(this.P.wrong), 'wrong person'); }
     if (k.intent === 'later') {
       st.callback = true; st.step = 'later_when';
       return { say: this.speak(this.P.laterAsk), done: false };
