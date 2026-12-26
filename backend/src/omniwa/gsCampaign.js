@@ -144,7 +144,10 @@ async function sentText(e164, numberId) {
 // supporting" -> "you can reschedule", founder 2026-12-22). A staff message = outbound in the thread that no campaign sent and TeamLink did not put there.
 // -> { at, text } of the latest one since `sinceMs`, else null. Never throws: no answer = nobody wrote.
 // (Green Start's wire shape names the sender only for a message a person typed there; a template is a campaign or follow-up, never "chatting".)
-const staffIn = (items, sinceMs) => (items || []).filter((m) => String(m.direction).toLowerCase() === 'outbound' && m.sentBy && m.sentBy.id && !m.templateName && String(m.status).toLowerCase() !== 'failed' && new Date(m.createdAt).getTime() >= sinceMs).pop() || null;
+// The bot's own replies, copied into the thread by mirror(), can carry a sender too ("HR"): they are not a person chatting (2026-12-26: the bot went quiet for 30 minutes
+// after its own answer). `ours` = the words the bot sent this number lately.
+const said = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+const staffIn = (items, sinceMs, ours = []) => (items || []).filter((m) => !ours.includes(said(m.text)) && String(m.direction).toLowerCase() === 'outbound' && m.sentBy && m.sentBy.id && !m.templateName && String(m.status).toLowerCase() !== 'failed' && new Date(m.createdAt).getTime() >= sinceMs).pop() || null;
 async function staffWrote(e164, numberId, sinceMs) {
   try {
     const { token, wss } = await inTime(session());
@@ -159,7 +162,8 @@ async function staffWrote(e164, numberId, sinceMs) {
         // oldest first: the newest are on the last page
         // eslint-disable-next-line no-await-in-loop
         if (r && r.total > 100) { const last = Math.ceil(r.total / 100); const tail = await page(last); r = { items: [...((await page(last - 1)).items || []), ...(tail.items || [])] }; }
-        const m = staffIn(r && r.items, sinceMs);
+        const ours = await require('../outreach/store').q('SELECT body FROM "OmniWaMessage" WHERE e164 = ? AND direction = \'OUT\' AND aiGenerated = 1 AND at >= ?', String(e164), sinceMs - 3600000).then((rows) => rows.map((x) => said(x.body))).catch(() => []); // eslint-disable-line global-require, no-await-in-loop
+        const m = staffIn(r && r.items, sinceMs, ours);
         if (m) return { at: new Date(m.createdAt).getTime(), text: String(m.text || '').slice(0, 200) };
       }
     }
