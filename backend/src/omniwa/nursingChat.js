@@ -324,6 +324,16 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
     s.questions.push(t.slice(0, 80)); tell(`Candidate question to confirm: "${t.slice(0, 100)}"`);
     return answer(L('Our recruitment team will confirm that detail for you.', 'Aa detail maa recruitment team confirm chestundi.'));
   }
+  // "how much you offer", "after knowing the package I will tell you": the pay is told, and their expectation is not asked again (founder's test, 2026-12-26)
+  const offerAsk = /how much.{0,25}(offer|pay|giv|salary|package)|(after|based on|depends? (up)?on|depending on|once i know|knowing).{0,25}(package|salary|offer)|what.{0,20}(you|hospital) (will |can )?(offer|pay|give)|(tell|say).{0,15}(your |the )?(package|offer)/i.test(t);
+  if (offerAsk) {
+    const pick = (promo ? [s.job] : matchesOf(s)).filter((k) => live.includes(k));
+    const pay = pick.length ? `${pick.slice(0, 2).map((k) => `${JOBS[k].role}, ${JOBS[k].place}: ${JOBS[k].pay}`).join('; ')} (${L('final salary subject to hospital confirmation', 'final salary hospital confirm chestundi')}).` : L('Our recruitment team will share the package with you.', 'Package maa recruitment team cheptundi.');
+    if (s.payTold && !isQ) return answer(L('Okay, noted.', 'Sare andi.')); // said once, not read out again
+    s.payTold = true;
+    if (wasStep === 'salary' || wasStep === 'expected') { a.salary = a.salary || 'Will say after knowing the package'; return ask(nextStep(s), pay); }
+    return answer(pay);
+  }
   if (/salary|package|\bpay\b|jeetham|జీతం/i.test(t) && (isQ || /\b(salary|package) (details|cheppandi)\b/i.test(t))) {
     const named = PLACES.filter(([, re]) => re.test(t)).flatMap(([, , k]) => k);
     const unit = matchesOf({ answers: { units: unitsIn(t) } });

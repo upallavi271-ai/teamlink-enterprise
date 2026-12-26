@@ -103,6 +103,10 @@ const show = process.argv.includes('--show');
   assert2.equal(await N.handles(conv, 'Yes', deps), true);
   assert2.equal(await N.handles(conv, 'I am a doctor', deps), false);
   assert2.equal(await N.handles(conv, 'Yes', { ...deps, sent: async () => ['Position: Senior Resident / Assistant Professor'] }), false);
+  // the pay asked without the word salary, or their figure held back until they know it: told once, then the next question
+  const held = await chat(['how much you offer pls let me know', 'based on your package i will let you know the expected salary'], at('expected', { experience: '3 years', units: ['ICU'], current: 'Vijayawada', preferred: 'Hyderabad', registration: 'Yes' }));
+  assert(/₹/.test(held.out[0].text), held.out[0].text);
+  assert(!/salary do you expect/i.test(held.last.text) && held.st.answers.salary, held.last.text);
 })().catch((e) => { console.error(e); process.exit(1); });
 
 // guide version 6: nursing only; an outside location; a wanted unit is confirmed; ICU wanting Chennai
