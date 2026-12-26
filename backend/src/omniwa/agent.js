@@ -157,6 +157,8 @@ async function onInbound(info, result) {
     if (!info.flow) require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
     // a resume file in the Education chat goes into the app at once: candidate + Resume tab + Job Portal application (omniwa/educationResume.js; not waited for)
     if (info.media && info.media.type === 'document') require('./educationResume').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media).catch(() => null); // eslint-disable-line global-require
+    // every chatbot: the details in the resume are sent back with "Is this correct?" (omniwa/resumeConfirm.js; not waited for)
+    if (info.media && info.media.type === 'document') require('./resumeConfirm').onFile({ ...conv, numberId: info.numberId || conv.numberId }, info.media); // eslint-disable-line global-require
     // ...and on a Manufacturing number (omniwa/manufacturingChat.js; it does nothing on other numbers)
     if (info.media && info.media.type === 'document') require('./manufacturingChat').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media); // eslint-disable-line global-require -- not waited for
     if (info.media && info.media.type === 'document') require('../utils/portalInterest').onDocument({ ...conv, numberId: info.numberId || conv.numberId }, info.media); // eslint-disable-line global-require
@@ -437,6 +439,9 @@ async function askMarketing(conv, cfg, input) {
 // Manufacturing campaign YES (founder 2026-12-21): the name / fresher-or-experienced / salary / resume questions (omniwa/mfgFlow.js), the way the Education chat asks them.
 // A question from the candidate in between is answered by the ordinary path and the owed question is added to that answer.
 async function askModel(conv, cfg, input) {
+  // their answer to the details read from their resume (omniwa/resumeConfirm.js, founder 2026-12-26)
+  const checked = await require('./resumeConfirm').reply(conv, input); // eslint-disable-line global-require
+  if (checked) return checked;
   const mem = JSON.parse(conv.collected || '{}');
   let owed = '';
   if (!(await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) && !(await require('./education').isEducationNumber(conv.numberId).catch(() => false))) { // eslint-disable-line global-require
