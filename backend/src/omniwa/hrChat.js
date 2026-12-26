@@ -345,7 +345,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   }
   if (isDm) {
     jdGiven = null; // the HR Recruiter's own job is not this talk
-    if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input)) {
+    if (!notInterested(input) && !cannotCome(input) && !asksVirtual(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input)) {
       const later = looksLikeAvailability(input); // "tomorrow", "sunday": the calendar answers below
       const invite = async () => {
         await save({ ...state, dm: true, dmInvited: true, askedDay: true, declined: false });
