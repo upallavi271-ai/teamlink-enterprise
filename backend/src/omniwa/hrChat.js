@@ -257,7 +257,9 @@ const DM_JD = [
     '• Good communication and analytical skills.', '• Knowledge of Canva and AI marketing tools is an added advantage.'].join('\n'),
 ].join('\n\n');
 const DM_RE = /digital[\s*_-]*marketing/i;
-const DM_ASKS = /\bjd\b|job description|\b(job|role|position|post|profile|designation)\b|responsibilit|\bduties\b|skills?\b|what (work|is the work|will i do|i have to do)|work (details?|enti)|^\W*details?\W*$|full details/i;
+// the job description only when it is asked for; timings, place and everything else get the interview invite (founder 2026-12-26)
+const DM_ASKS = /\bjd\b|job description|responsibilit|\bduties\b|skills?\b|what (work|is the (work|job|role)|will i do|i have to do)|(work|job|role) (details?|enti)|about (the |this )?(job|role|position|work)|^\W*details?\W*$|full details/i;
+const DM_TIMES = /\btimings?\b|\b(what|which) time\b|\btime (enti|entha|cheppandi)|work(ing)? hours|\bvenue\b|\baddress\b|\blocation\b|\bwhere\b/i;
 // yes to the promotion: come for the interview, with the timings (founder 2026-12-26)
 const DM_YES = /^\W*((yes+|ya+|yeah|yep|sure|ok(ay)?|avunu|ha+n?)\b[\s,.]*)?((i am|i'?m|im)\s+)?(very\s+)?(interested)?([\s,.]*(sir|madam|mam|please|pls))*\W*$/i;
 const DM_INVITE = `Please come for the interview. Interview timings: Monday to Saturday, 9 AM to 3 PM. Please bring your updated resume.${WHERE}`;
@@ -311,19 +313,17 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   if (state.dm || (conv && conv.campaignId && DM_RE.test(String(sent[0] || '')))) {
     jdGiven = null; // the HR Recruiter's own job is not this talk
     if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input)) {
-      const yes = /[a-z]/i.test(input) && DM_YES.test(input);
-      if (yes && !state.dmInvited) {
+      const later = looksLikeAvailability(input); // "tomorrow", "sunday": the calendar answers below
+      const invite = async () => {
         await save({ ...state, dm: true, dmInvited: true, askedDay: true, declined: false });
-        ctx.handoff = `Digital Marketing: interested, asked to come for the interview: ${about}`;
+        ctx.handoff = `Digital Marketing: interview timings sent: ${about}`;
         return done(DM_INVITE);
-      }
-      if (!state.dm) {
-        await save({ ...state, dm: true, declined: false });
-        ctx.handoff = `Digital Marketing promotion, job description sent: ${about}`;
-        return done(`${DM_JD}\n\nAre you interested in this position?`);
-      }
+      };
       if (asksSalary(input)) return done(`Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.`);
-      if (DM_ASKS.test(input) && !looksLikeAvailability(input)) return done(DM_JD);
+      if (DM_TIMES.test(input) && !later) return invite();
+      if (DM_ASKS.test(input) && !later) return done(DM_JD);
+      // a yes, or a first message that asks nothing else: come for the interview
+      if (!state.dmInvited && !later && !/\?\s*$/.test(input) && (/[a-z]/i.test(input) && DM_YES.test(input) || !state.dm)) return invite();
     }
   }
   if (state && state.reason && !/\?\s*$/.test(input)) {
