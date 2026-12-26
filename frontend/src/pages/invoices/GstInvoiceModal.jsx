@@ -189,7 +189,8 @@ export default function GstInvoiceModal({ invoiceId, onClose }) {
         </div>
         <div className="inv-sh-sign">
           <div>For {co.legalName}</div>
-          <div className="inv-sh-signline" />
+          {d.stamp && <img src={d.stamp} alt="Stamp and signature" style={{ display: 'block', margin: '4px auto 0', height: 76, maxWidth: '100%', objectFit: 'contain' }} />}
+          <div className="inv-sh-signline" style={d.stamp ? { height: 0 } : undefined} />
           <div><b>Authorised Signatory</b></div>
         </div>
       </div>

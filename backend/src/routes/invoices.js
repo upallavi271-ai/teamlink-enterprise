@@ -1440,7 +1440,11 @@ async function documentPayload(invoice, co) {
   const coAddr = [co.address, [co.city, co.state].filter(Boolean).join(', '), co.pin, 'India']
     .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i);
 
+  // The company stamp and signature saved in Company Setup (else the built-in one), printed above "Authorised Signature" (founder 2026-12-26).
+  const signed = await require('../utils/letterSignatory').load().catch(() => null); // eslint-disable-line global-require
+
   return {
+    stamp: signed && signed.png ? `data:image/png;base64,${signed.png.toString('base64')}` : null,
     title: gst > 0 ? 'TAX INVOICE' : 'INVOICE',
     company: {
       legalName: co.legalName || co.name || 'Teamlink Consultants',

@@ -94,6 +94,7 @@ export function invoiceDocumentHtml(d, mode, opts = {}) {
   .tot tr.g td{font-weight:bold;border-top:1px solid #000}
   .tot tr.b td{font-weight:bold;font-size:12.5px;border-top:1px solid #000;border-bottom:1px solid #000}
   .sign{min-height:120px;border-top:1px solid #000;text-align:center;padding:6px 4px 10px}
+  .sign img.stamp{display:block;margin:0 auto;height:76px;max-width:85%;object-fit:contain}
   .sign span{display:block;font-size:10.5px;padding-top:3px;border-top:1px solid #000;width:70%;margin:46px auto 0}
   .tdsnote{padding:6px 10px;border-top:1px solid #000;font-size:9.5px;color:#333}
   `;
@@ -182,7 +183,7 @@ export function invoiceDocumentHtml(d, mode, opts = {}) {
           ${d.totals.debited > 0 ? `<tr><td>Add: Debit Notes</td><td class="n">${n(d.totals.debited)}</td></tr>` : ''}
           <tr class="b"><td>Balance Due</td><td class="n">${money2(balanceDue)}</td></tr>
         </table>
-        <div class="sign"><span>Authorized Signature</span></div>
+        <div class="sign">${d.stamp ? `<img class="stamp" src="${d.stamp}" alt="Stamp and signature"><span style="margin-top:4px">` : '<span>'}Authorized Signature</span></div>
       </div>
     </div>
     <div class="blank"></div>
