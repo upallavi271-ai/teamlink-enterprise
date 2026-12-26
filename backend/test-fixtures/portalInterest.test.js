@@ -8,7 +8,8 @@ const SINCE = Date.now() - 60000;
 const chats = [{ e164: '919000000001', body: 'I am interested', at: Date.now() - 1000, name: 'Test Person', campaignId: null, campaignName: null, requirementId: null, candidateId: null, personType: null, collected: null }];
 const fakeDb = {
   appSetting: {
-    findUnique: async ({ where }) => (where.key === 'omni.wa.portalRegister' ? { value: JSON.stringify({ on: true, since: SINCE }) } : saved[where.key] ? { value: saved[where.key] } : null),
+    findUnique: async ({ where }) => (saved[where.key] ? { value: saved[where.key] } : where.key === 'omni.wa.portalRegister' ? { value: JSON.stringify({ on: true, since: SINCE }) } : null),
+    update: async ({ where, data }) => { saved[where.key] = data.value; },
     upsert: async ({ where, create }) => { saved[where.key] = create.value; },
     deleteMany: async ({ where }) => { delete saved[where.key]; },
   },
@@ -68,6 +69,17 @@ assert.strictEqual(P.jobFor({ campaignName: 'hr_recruiter_promotion_22' }, { id:
   const ok = await P.run({ fetchPortal: async () => ({ results: [{ candidateId: 'c2', result: 'invited' }] }), now: t + 3 * 3600000 });
   assert.strictEqual(ok.done, 2);
   assert.ok(!saved[`${P.FAIL}9000000011`] && !saved[`${P.FAIL}9000000012`], 'the reason is cleared once they are registered');
+
+  // test numbers only <-> everyone (the switch on the Interested tab)
+  const sw = () => JSON.parse(saved[P.KEY]);
+  saved[P.KEY] = JSON.stringify({ on: true, since: SINCE, testPhones: ['9000000099'] });
+  assert.strictEqual((await P.setMode({ everyone: false })).status, 409, 'already test numbers only');
+  assert.strictEqual((await P.setMode({ everyone: true, now: SINCE + 5000 })).test, 0);
+  assert.deepStrictEqual([sw().testPhones, sw().keptTestPhones, sw().since], [[], ['9000000099'], SINCE + 5000], 'everyone, from now');
+  assert.strictEqual((await P.setMode({ everyone: false })).test, 1);
+  assert.strictEqual((await P.setMode({ everyone: true, backlog: true })).since, SINCE + 5000, 'with the last days: the start is not moved');
+  saved[P.KEY] = JSON.stringify({ on: false });
+  assert.strictEqual((await P.setMode({ everyone: true })).status, 409, 'the switch cannot turn registration on when it is off');
   console.log('portalInterest: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e.message); process.exit(1); });

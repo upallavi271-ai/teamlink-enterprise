@@ -53,6 +53,27 @@ function jobFor(conv, requirement) {
   return requirement.department === 'HR' && words.has('hr') && words.has('recruiter') && /recruiter/i.test(requirement.title) ? requirement.id : null;
 }
 
+/** The test numbers in the switch. With any listed, nobody else is registered. */
+const testNumbers = (set) => ((set && set.testPhones) || []).map(last10).filter(Boolean);
+
+/**
+ * Test numbers only <-> everyone, from the Interested tab (Super Admin). The test numbers are kept, so it can be switched back.
+ * Everyone starts from NOW unless "backlog" is asked: switching on never mails the last three days by surprise.
+ */
+async function setMode({ everyone, backlog = false, by = null, now = Date.now() }) {
+  const set = parse((await prisma.appSetting.findUnique({ where: { key: KEY } }) || {}).value, null);
+  if (!set || !set.on) return { status: 409, error: 'Automatic registration is off.' };
+  const tests = testNumbers(set);
+  if (everyone && !tests.length) return { status: 409, error: 'It is already on for everyone.' };
+  const kept = set.keptTestPhones || [];
+  if (!everyone && (tests.length || !kept.length)) return { status: 409, error: 'There are no test numbers to go back to.' };
+  const next = everyone
+    ? { ...set, testPhones: [], keptTestPhones: set.testPhones, since: backlog ? set.since : now, by, at: now }
+    : { ...set, testPhones: kept, by, at: now };
+  await prisma.appSetting.update({ where: { key: KEY }, data: { value: JSON.stringify(next) } });
+  return { ok: true, test: testNumbers(next).length, since: Number(next.since) };
+}
+
 let running = false;
 async function run({ now = Date.now(), fetchPortal = null, download = null, limit = 20 } = {}) {
   const set = parse((await prisma.appSetting.findUnique({ where: { key: KEY } }) || {}).value, {});
@@ -62,7 +83,7 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
   try {
     const portal = fetchPortal || require('./jobPortalBridge').portalFetch; // eslint-disable-line global-require
     const from = Math.max(Number(set.since), now - 3 * 864e5);
-    const tests = (set.testPhones || []).map(last10).filter(Boolean);
+    const tests = testNumbers(set);
     const rows = await prisma.$queryRawUnsafe(`SELECT m."e164" AS e164, m."body" AS body, m."at" AS at, c."name" AS name, c."campaignId" AS "campaignId", c."campaignName" AS "campaignName",
         c."requirementId" AS "requirementId", c."candidateId" AS "candidateId", c."personType" AS "personType", c."collected" AS collected
       FROM "OmniWaMessage" m LEFT JOIN "OmniWaConv" c ON c."id" = m."convId" WHERE m."direction" = 'IN' AND m."at" >= ? ORDER BY m."at" LIMIT 5000`, from);
@@ -151,4 +172,4 @@ async function run({ now = Date.now(), fetchPortal = null, download = null, limi
 }
 const runQuietly = () => run().catch((e) => { console.error('[portal-interest]', e && e.message); return null; }); // eslint-disable-line no-console
 
-module.exports = { KEY, FAIL, interest, jobFor, onDocument, run, runQuietly };
+module.exports = { KEY, FAIL, testNumbers, setMode, interest, jobFor, onDocument, run, runQuietly };

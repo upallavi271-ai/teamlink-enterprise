@@ -22,10 +22,42 @@ function span(ms) {
 }
 const KIND = [['assistant', 'Answers by the assistant'], ['followUp', 'Follow-ups'], ['campaign', 'Campaign messages'], ['team', 'Replies typed by your team']];
 
+// Who gets a Job Portal account: the test numbers only, or everyone. A Super Admin switches it here; it asks before it does.
+function Registering({ mode, changed }) {
+  const [ask, setAsk] = useState(false);
+  const [backlog, setBacklog] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const change = (body) => {
+    setBusy(true); setError('');
+    api.post(`${BASE}/interested/mode`, body).then(() => { setBusy(false); setAsk(false); setBacklog(false); changed(); }).catch((e) => { setError(errOf(e, 'Could not change')); setBusy(false); });
+  };
+  const row = { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' };
+  return (
+    <Banner tone={mode.test ? 'warn' : 'info'}>
+      <div style={row}>
+        <b>{mode.test ? `Test mode: only ${mode.test} test number${mode.test === 1 ? ' is' : 's are'} registered` : `Registering everyone who says interested${mode.since ? `, since ${fmtDateTime(mode.since)}` : ''}`}</b>
+        {mode.canSwitch && !ask ? <button type="button" className="btn btn-sm" onClick={() => setAsk(true)}>Register everyone</button> : null}
+        {mode.canGoBack ? <button type="button" className="btn btn-sm" disabled={busy} onClick={() => change({ everyone: false })}>Back to test numbers only</button> : null}
+      </div>
+      {mode.canSwitch && ask ? (
+        <div style={{ ...row, marginTop: 8 }}>
+          <span>Each person gets an account and a login by WhatsApp / e-mail.</span>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={backlog} onChange={(e) => setBacklog(e.target.checked)} />Also the last 3 days (up to {mode.waiting})</label>
+          <button type="button" className="btn btn-sm primary" disabled={busy} onClick={() => change({ everyone: true, backlog })}>{busy ? 'Switching…' : 'Yes, register everyone'}</button>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { setAsk(false); setBacklog(false); }}>Cancel</button>
+        </div>
+      ) : null}
+      {error ? <div role="alert" style={{ marginTop: 6 }}>{error}</div> : null}
+    </Banner>
+  );
+}
+
 // Interested on WhatsApp (founder 2026-12-23): whose campaign, who registered on the Job Portal, which mails went. The server gives each login its own people.
 function Interested({ days }) {
   const [d, setD] = useState(null);
-  useEffect(() => { setD(null); api.get(`${BASE}/interested`, { params: { days } }).then((r) => setD(r.data)).catch((e) => setD({ error: errOf(e, 'Could not load') })); }, [days]);
+  const [again, setAgain] = useState(0);
+  useEffect(() => { setD(null); api.get(`${BASE}/interested`, { params: { days } }).then((r) => setD(r.data)).catch((e) => setD({ error: errOf(e, 'Could not load') })); }, [days, again]);
   if (!d) return <div className="small-muted">Loading…</div>;
   if (d.error) return <Banner tone="warn">{d.error}</Banner>;
   const group = (title, list, first) => (
@@ -36,6 +68,7 @@ function Interested({ days }) {
   );
   return (
     <Panel title="Interested candidates" sub={d.on ? 'From WhatsApp campaigns and chats' : 'Automatic Job Portal registration is off: nobody is registered yet'}>
+      {d.on && d.mode ? <Registering mode={d.mode} changed={() => setAgain((n) => n + 1)} /> : null}
       {!d.rows.length ? <Empty title="Nobody yet">No candidate has said they are interested in this period.</Empty> : (
         <div style={{ overflowX: 'auto' }}>
           {group('Recruiter', d.bySender, true)}

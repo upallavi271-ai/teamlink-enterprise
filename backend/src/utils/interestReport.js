@@ -54,7 +54,13 @@ async function report(user, { days = 30, now = Date.now() } = {}) {
       problem: f ? f.reason : undefined, tries: f ? f.tries : undefined,
     };
   }).sort((a, b) => b.at - a.at);
-  return { on: !!set.on, rows: rows.slice(0, 500), bySender: totals(rows, 'sender'), byCampaign: totals(rows, 'campaign') };
+  // who is being registered, and how many of the last three days are still waiting (what "register everyone, also the last 3 days" would reach)
+  const tests = P.testNumbers(set);
+  const start = Math.max(Number(set.since) || 0, now - 3 * 864e5);
+  const boss = user.role === 'SUPER_ADMIN';
+  const mode = { test: tests.length, since: Number(set.since) || null, waiting: rows.filter((r) => r.at >= start && !r.registered).length,
+    canSwitch: boss && tests.length > 0, canGoBack: boss && !tests.length && (set.keptTestPhones || []).length > 0 };
+  return { on: !!set.on, mode, rows: rows.slice(0, 500), bySender: totals(rows, 'sender'), byCampaign: totals(rows, 'campaign') };
 }
 
 module.exports = { report };

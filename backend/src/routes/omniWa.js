@@ -131,6 +131,19 @@ router.get('/promo-jobs', wrap(async (req, res) => {
 }));
 // who showed interest, whose campaign it was, and what happened on the Job Portal (founder 2026-12-23): own for a recruiter, the team's for a TL, all for an Admin
 router.get('/interested', wrap(async (req, res) => res.json(await require('../utils/interestReport').report(req.user, { days: Number(req.query.days) || 30 }))));
+// Test numbers only <-> everyone who says interested. It sends account logins to real people, so a Super Admin only, never while viewing as somebody.
+router.post('/interested/mode', wrap(async (req, res) => {
+  if (req.viewAs || req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Only a Super Admin can change this.' });
+  const b = req.body || {};
+  if (typeof b.everyone !== 'boolean') return res.status(400).json({ error: 'Say which way to switch.' });
+  const out = await require('../utils/portalInterest').setMode({ everyone: b.everyone, backlog: b.backlog === true, by: req.user.name });
+  if (out.ok) {
+    await logAudit({ userId: req.user.id, actorName: req.user.name, entity: 'AppSetting', entityId: 'omni.wa.portalRegister',
+      action: b.everyone ? 'WhatsApp registration: on for everyone' : 'WhatsApp registration: test numbers only',
+      toValue: b.everyone ? (b.backlog === true ? 'Everyone, with the last 3 days' : 'Everyone, from now') : `${out.test} test numbers` });
+  }
+  return send(res, out);
+}));
 router.get('/promotions', wrap(async (req, res) => res.json(await Inbox.promotions(req.user, req.query))));
 router.post('/already-contacted', wrap(async (req, res) => {
   const ids = Array.isArray((req.body || {}).ids) ? req.body.ids : [];
