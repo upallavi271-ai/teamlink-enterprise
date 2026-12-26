@@ -759,7 +759,9 @@ async function runTurn(row, defaults, now = Date.now()) {
   // on an Education number the person is writing about a job, even when the same phone is a contact of an AI Marketing project (founder 2026-12-01: a candidate was sent a client-project link)
   const eduNumber = await require('./education').isEducationNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
   const hrNumber = await require('./hrChat').isHrNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
-  if (!eduNumber && !hrNumber && !conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return skip('mk_client', 'A client of an AI Marketing project: the client chat answers, not this recruitment agent.'); // eslint-disable-line global-require
+  // the BDE number is for employers: its own chatbot answers them even when the phone is also an AI Marketing contact (founder 2026-12-26)
+  const bdeNumber = await require('./bdeChat').isBdeNumber(conv.numberId); // eslint-disable-line global-require
+  if (!eduNumber && !hrNumber && !bdeNumber && !conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return skip('mk_client', 'A client of an AI Marketing project: the client chat answers, not this recruitment agent.'); // eslint-disable-line global-require
   // a company number an Admin ticked for the automatic plans demo (Plans meeting page): somebody who is not a candidate gets that demo, never the recruitment questions
   if (!conv.candidateId && await require('../marketing/meetingOffer').handles(conv.numberId).catch(() => false)) return skip('mk_demo', 'This number offers the AI Marketing plans demo: the recruitment agent stays quiet for people who are not candidates.'); // eslint-disable-line global-require
   if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return skip('not_a_test_number');
