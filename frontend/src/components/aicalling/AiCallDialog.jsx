@@ -30,6 +30,7 @@ export default function AiCallDialog({
   const [copied, setCopied] = useState(false);
   const [campaign, setCampaign] = useState('');
   const [phoneAi, setPhoneAi] = useState(null); // our own SIP line + free voices (calling/voice/sipCall.js)
+  const [when, setWhen] = useState(''); // schedule the phone call for this date and time
   const fieldKey = JSON.stringify(fields);
 
   useEffect(() => {
@@ -100,6 +101,18 @@ export default function AiCallDialog({
       if (onDone) onDone();
     } catch (e) {
       setErr(errorOf(e, 'The call could not be placed.'));
+    } finally { setBusy(false); }
+  }
+
+  async function scheduleCall() {
+    setBusy(true); setErr('');
+    try {
+      const at = new Date(when);
+      await api.post('/ai-calling/phone-call/schedule', { applicationId: ids[0], purpose, fields, at: at.toISOString(), confirm: true });
+      setSent({ one: true, status: 'queued', scheduledAt: at });
+      if (onDone) onDone();
+    } catch (e) {
+      setErr(errorOf(e, 'The call could not be scheduled.'));
     } finally { setBusy(false); }
   }
 
@@ -179,7 +192,9 @@ export default function AiCallDialog({
       ) : sent ? (
         <div>
           <div className="notice" style={{ marginBottom: 10 }}>
-            {sent.many
+            {sent.scheduledAt
+              ? `The call is scheduled for ${sent.scheduledAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}. You can cancel it on the AI Calling page.`
+              : sent.many
               ? `${sent.results.filter((r) => r.ok).length} call(s) started or waiting. ${sent.results.filter((r) => !r.ok).length ? `${sent.results.filter((r) => !r.ok).length} could not be placed.` : ''}`
               : `The call is ${sent.status === 'calling' ? 'being placed now' : 'waiting for its turn'}${sent.note ? ` (${sent.note})` : ''}.`}
           </div>
@@ -253,6 +268,15 @@ export default function AiCallDialog({
             <div className="field">
               <label>Name of this campaign</label>
               <input value={campaign} maxLength={80} onChange={(e) => setCampaign(e.target.value)} placeholder="Example: Staff nurse screening, October" />
+            </div>
+          )}
+          {!many && phoneAi && phoneAi.ready && (
+            <div className="field">
+              <label>Or schedule the call for later</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={{ maxWidth: 240 }} />
+                <button type="button" className="btn" disabled={busy || !when || !phoneAllowed} onClick={scheduleCall}>Schedule call</button>
+              </div>
             </div>
           )}
           <div className="small-muted">Press the button only if you want the AI assistant to phone {many ? 'these candidates' : 'this candidate'} now. A call is never placed without it.</div>

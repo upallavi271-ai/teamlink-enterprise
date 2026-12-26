@@ -243,6 +243,12 @@ staff.post('/phone-call', async (req, res) => {
 });
 
 // BULK AI PHONE CALLS through the same line (founder 2026-11-02): one confirmation for every ticked candidate; the calls go
+// A call for a date and time: it rings then (calling/voice/sipCall.js schedule / runScheduled).
+staff.post('/phone-call/schedule', async (req, res) => {
+  const b = req.body || {};
+  if (b.confirm !== true) return res.status(400).json({ error: 'Please confirm the call first. No call is placed without your confirmation.' });
+  send(res, await require('../calling/voice/sipCall').schedule(req.user, { applicationId: clip(b.applicationId, 60), purpose: clip(b.purpose, 40), fields: b.fields, at: clip(b.at, 40) })); // eslint-disable-line global-require
+});
 // out from one queue, a few at a time (calling/voice/phoneQueue.js). Each person is checked by the same rules as one call.
 staff.post('/phone-calls', async (req, res) => {
   const b = req.body || {};

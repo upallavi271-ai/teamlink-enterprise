@@ -288,6 +288,78 @@ async function dialQueued(id, deps = {}) {
   return { status: 'calling', language: lang };
 }
 
+// --- SCHEDULE A CALL (founder 2026-12-26: "date and time enter chesi schedule button click chesthe aa time ki call vellali") --------
+// The row waits as "queued" (initiatedVia 'scheduled') with the chosen time; runScheduled() dials it then through dialQueued(), so
+// every rule (consent, DND, test numbers, calling hours, daily limits) is checked again at the moment of the call. It can be
+// cancelled like any waiting call.
+const SCHEDULED = 'scheduled';
+const MAX_AHEAD_DAYS = 30;
+const LATE_MS = 2 * 60 * 60000; // the server was down or the line not ready for this long: closed, not rung at an odd hour
+const whenWords = (d) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+
+async function schedule(user, input, deps = {}) {
+  const c = { ...(deps.config || config()) };
+  if (!c.ready) return svc.fail(409, 'not_ready', `AI phone calls are not ready: ${c.problems[0]}`, { steps: c.problems });
+  const base = await settingsStore.load({ fresh: true });
+  c.mode = lineMode(c, base);
+  const s = { ...base, mode: c.mode, testNumbers: [...new Set([...c.testNumbers, ...(base.testNumbers || [])])] };
+  const ctx = await svc.loadContext(input.applicationId);
+  if (!ctx) return svc.fail(404, 'scope', 'Application not found.');
+  const acc = await svc.accessVerdict(user, ctx, s);
+  if (!acc.ok) return acc;
+  const purpose = input.purpose;
+  if (!S.PURPOSES.includes(purpose)) return svc.fail(400, 'purpose', 'Pick what the call is for.');
+  const t = svc.now();
+  const at = new Date(input.at || '');
+  if (Number.isNaN(at.getTime())) return svc.fail(400, 'time', 'Pick the date and time of the call.');
+  if (at.getTime() <= t.getTime()) return svc.fail(400, 'time', 'Pick a time that is still to come.');
+  if (at.getTime() > t.getTime() + MAX_AHEAD_DAYS * 86400000) return svc.fail(400, 'time', `A call can be scheduled up to ${MAX_AHEAD_DAYS} days ahead.`);
+  if (!P.windowVerdict(at, s).ok) return svc.fail(400, 'outside_hours', `Calls are placed only between ${s.hoursFrom} and ${s.hoursTo} India time. Pick a time inside those hours.`);
+  const verdict = await P.personVerdict({ candidate: ctx.candidate, app: ctx.app, requirement: ctx.requirement, purpose, s, now: t, jobSetting: await svc.jobSetting(ctx.requirement.id) });
+  if (!verdict.ok) return svc.fail(403, verdict.code, verdict.reason);
+  const fields = S.cleanFields(input.fields);
+  const fe = S.checkFields(fields);
+  if (fe) return svc.fail(400, 'script', fe);
+  const had = await DB.one(`SELECT "id" FROM "AiCall" WHERE "initiatedVia" = ? AND "applicationId" = ? AND "status" = 'queued'`, SCHEDULED, ctx.app.id);
+  if (had) return svc.fail(409, 'duplicate', 'A call is already scheduled for this candidate. Cancel it on the AI Calling page to pick another time.', { callId: had.id });
+  const lang = S.LANGS.includes(input.language) ? input.language : (S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English');
+  const id = svc.newId('aic');
+  const stamp = t.toISOString();
+  await DB.run(
+    `INSERT INTO "AiCall" ("id","mode","purpose","status","applicationId","candidateId","requirementId","campaignId","dedupeKey","language","scriptJson",
+      "initiatedById","initiatedByName","initiatedVia","toMask","confirmedAt","confirmedById","attempts","maxAttempts","nextAttemptAt","stageAtCall","waitReason","createdAt","updatedAt")
+     VALUES (?,?,?,'queued',?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?,?)`,
+    id, c.mode.toLowerCase(), purpose, ctx.app.id, ctx.candidate.id, ctx.requirement.id, `sip:${id}`, lang, JSON.stringify({ fields }),
+    user.id, user.name || null, SCHEDULED, verdict.mask || null, stamp, user.id, at.toISOString(), ctx.app.stage, `Scheduled for ${whenWords(at)}.`, stamp, stamp,
+  );
+  await logAudit({ userId: user.id, action: 'AI phone call scheduled', entity: 'Application', entityId: ctx.app.id, toValue: `${purpose} at ${whenWords(at)}` });
+  return { ok: true, callId: id, status: 'queued', at: at.toISOString() };
+}
+
+// Every 30 s (start()): the scheduled calls whose time has come, a few at a time like the bulk queue.
+let ringing = false;
+async function runScheduled(deps = {}) {
+  if (ringing) return 0;
+  ringing = true;
+  let started = 0;
+  try {
+    const t = svc.now();
+    const rows = await DB.all(`SELECT "id","nextAttemptAt","waitReason" FROM "AiCall" WHERE "initiatedVia" = ? AND "status" = 'queued' AND "nextAttemptAt" <= ? ORDER BY "nextAttemptAt" ASC LIMIT 20`, SCHEDULED, t.toISOString());
+    const parallel = require('./phoneQueue').PARALLEL; // eslint-disable-line global-require
+    for (const r of rows) { // eslint-disable-line no-restricted-syntax
+      if (t.getTime() - new Date(r.nextAttemptAt).getTime() > LATE_MS) {
+        await svc.setRow(r.id, { status: 'failed', failReason: `Not called: the time passed while calls could not be made. ${r.waitReason || ''}`.trim().slice(0, 250), nextAttemptAt: null, waitReason: null, endedAt: t.toISOString() }); // eslint-disable-line no-await-in-loop
+        continue; // eslint-disable-line no-continue
+      }
+      const busy = await DB.one(`SELECT COUNT(*) AS "n" FROM "AiCall" WHERE "initiatedVia" = ? AND "status" = 'calling'`, gateway.VIA); // eslint-disable-line no-await-in-loop
+      if (Number(busy && busy.n) >= parallel) break;
+      const d = await dialQueued(r.id, deps); // eslint-disable-line no-await-in-loop
+      if (d.status === 'calling') started += 1;
+    }
+  } finally { ringing = false; }
+  return started;
+}
+
 // --- an Omni-Channel (Green Start) contact: a call to ANY phone number by the team's own script (calling/omniCalls.js) -----------------------
 // Not an ATS candidate: no application, no job, no timeline. The same line, the same gateway and the same safety rules that do not need a
 // candidate (calling hours, the Off / Test numbers / Live switch, the test-number list, "do not call me" and Do Not Disturb, the daily limit).
@@ -388,7 +460,8 @@ async function start() {
   if (c.ready && c.via === 'direct') log(`dialling straight to the SIM gateway ${c.synway.host} from ${c.localIp}`);
   else if (c.ready) ami(c).then(() => log('Asterisk manager connected')).catch((e) => log(e.message));
   else log('not ready:', c.problems.join(' '));
+  setInterval(() => runScheduled().catch((e) => log('scheduled calls:', e.message)), 30000).unref(); // calls scheduled for a date and time
   return server;
 }
 
-module.exports = { config, readiness, lineMode, place, dialQueued, dialOmni, sweep, start, dialNumber, _originateResult: originateResult, _wait: WAIT };
+module.exports = { config, readiness, lineMode, place, schedule, runScheduled, dialQueued, dialOmni, sweep, start, dialNumber, _originateResult: originateResult, _wait: WAIT };
