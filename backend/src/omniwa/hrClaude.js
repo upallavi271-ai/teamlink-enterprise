@@ -17,7 +17,7 @@ function facts({ state = {}, now = Date.now(), holidays = [], promo = '' } = {})
     .sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 5).map((h) => `${H.dayText(new Date(`${String(h.date).slice(0, 10)}T12:00:00Z`))}: ${h.name}`);
   return [
     `Today is ${H.dayText(today)} ${today.getUTCFullYear()}.`,
-    'Our office is open and interviews are scheduled only Monday to Saturday, 9 AM to 3 PM. Never on a Sunday or an office holiday. No virtual, online or phone interviews.',
+    'Our office is open and interviews are scheduled only Monday to Saturday, 9 AM to 3 PM. Never on a Sunday or an office holiday. Face-to-face interview only: no virtual, online or phone interviews.',
     coming.length ? `Coming office holidays: ${coming.join('; ')}.` : '',
     'Candidates bring an updated resume.',
     'No cab facility. No work from home: work from office only.',

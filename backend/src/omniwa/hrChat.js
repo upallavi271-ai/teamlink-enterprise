@@ -168,7 +168,7 @@ function jdAnswer(t) {
   return null;
 }
 // no virtual interview (founder 2026-12-22, his words): whoever asks for online / video / phone is told no and asked to come
-const NO_VIRTUAL = `No, we do not conduct virtual interviews. If you are interested, please come to our office for the interview. For any doubts, contact 9032321414.`;
+const NO_VIRTUAL = `No, we do not conduct virtual interviews. It is a face-to-face interview only, so please come to our office. For any doubts, contact 9032321414.`;
 const MODE = '(online|video|tele-?phonic|telephone|phone|zoom|google meet|g-?meet|skype|call)';
 const AFTER_MODE = '(interview|round|mode|connect|attend|possible|available|option)';
 const asksVirtual = (t) => {
