@@ -70,11 +70,12 @@ function interviewDay(now, n, off = new Map()) {
   return d;
 }
 // the office holidays (HR > Holidays; an Optional one is a working day) (founder 2026-12-23: "25 is a holiday, so come on 26")
+async function holidayRows(given) {
+  if (given !== undefined) return given || [];
+  try { return await require('../db').holiday.findMany({ select: { date: true, name: true, type: true } }); } catch { return []; } // eslint-disable-line global-require
+}
 async function holidaysOf(given) {
-  let rows = given;
-  if (rows === undefined) {
-    try { rows = await require('../db').holiday.findMany({ select: { date: true, name: true, type: true } }); } catch { rows = []; } // eslint-disable-line global-require
-  }
+  const rows = await holidayRows(given);
   return new Map((rows || []).filter((h) => !/optional/i.test(h.type || '')).map((h) => [String(h.date).slice(0, 10), h.name]));
 }
 // no interviews on this day: the office holiday, or Sunday (founder 2026-12-26: follow the calendar from today on)
@@ -531,4 +532,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
