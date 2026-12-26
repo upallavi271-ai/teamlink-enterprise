@@ -1,0 +1,34 @@
+// The celebration days (utils/festive.js). Run: node src/utils/festive.test.mjs   (from the frontend folder)
+import assert from 'node:assert/strict';
+import { CELEBRATIONS, celebrationOn } from './festive.js';
+
+const at = (iso) => Date.parse(iso); // an exact moment, written with the Indian offset
+
+// Christmas is gone: none of its days (or any day around them) shows anything
+for (const iso of ['2026-12-23T12:00:00+05:30', '2026-12-24T09:00:00+05:30', '2026-12-25T12:00:00+05:30', '2026-12-26T00:00:00+05:30', '2026-12-26T23:59:00+05:30', '2026-12-27T10:00:00+05:30']) {
+  assert.equal(celebrationOn(at(iso)), null, iso);
+}
+assert.equal(CELEBRATIONS.some((c) => c.id === 'christmas'), false);
+
+// the days before New Year: nothing
+assert.equal(celebrationOn(at('2026-12-30T23:59:00+05:30')), null);
+// New Year comes by itself on 31 Dec 2026, Indian time, all day
+for (const iso of ['2026-12-31T00:00:00+05:30', '2026-12-31T09:15:00+05:30', '2026-12-31T23:59:00+05:30']) {
+  const c = celebrationOn(at(iso));
+  assert.ok(c && c.id === 'newyear' && c.year === 2027, iso);
+}
+// the Indian day, not the UTC day: 18:30 UTC on the 30th is already 31 Dec in India
+assert.equal(celebrationOn(Date.parse('2026-12-30T18:29:00Z')), null);
+assert.equal(celebrationOn(Date.parse('2026-12-30T18:30:00Z')).id, 'newyear');
+assert.equal(celebrationOn(Date.parse('2026-12-31T18:29:00Z')).id, 'newyear');
+// and it turns itself off after the day
+assert.equal(celebrationOn(Date.parse('2026-12-31T18:30:00Z')), null);
+assert.equal(celebrationOn(at('2027-01-01T10:00:00+05:30')), null);
+assert.equal(celebrationOn(at('2027-12-31T10:00:00+05:30')), null); // next year's 31 Dec is not this one
+
+// every entry is well formed
+for (const c of CELEBRATIONS) {
+  assert.match(c.from, /^\d{4}-\d{2}-\d{2}$/); assert.match(c.to, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(c.from <= c.to && c.id && c.year);
+}
+console.log('festive: all checks passed');
