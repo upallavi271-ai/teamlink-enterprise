@@ -154,7 +154,7 @@ export default function RejectionHistory({ candidateId, onChanged }) {
           {h.clientSaid && <div className="rjx-said">{`Client said: "${h.clientSaid}"`}</div>}
           {(!edit || edit.applicationId !== h.applicationId) && (
             <div className="rjx-row" style={{ marginTop: 4 }}>
-              {h.side !== 'Client' && doNotUse !== 'approved' && (
+              {doNotUse !== 'approved' && (
                 <OpenAgain applicationId={h.applicationId} job={[h.requirementTitle, h.clientName].filter(Boolean).join(' · ')} was={h.detail || ''}
                   onDone={(words) => { setSaid(words); forgetStillFits(candidateId); load(); if (onChanged) onChanged(); }} />
               )}

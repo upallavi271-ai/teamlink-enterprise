@@ -4,7 +4,8 @@
 //
 // Nothing new on the server: it is the ordinary step move out of Rejected - to Hold with a "remind me on" day (which comes back as the
 // recruiter's Hold review task), or back to Check by recruiter. The server's own role, scope and "not for this client" rules apply, and
-// its words are shown when it refuses. Not offered on a client's "no" (the screens that use this do not render it there).
+// its words are shown when it refuses. Offered on a client's "no" too (user 2026-12-26: recruiters also mark "Client" when the
+// candidate said no).
 // ---------------------------------------------------------------------------
 import { useState } from 'react';
 import { createPortal } from 'react-dom';

@@ -409,7 +409,7 @@ function RejectRows({ rows }) {
             {v.detail && <div>{v.detail}</div>}
             {v.clientSaid && <div>Note: {v.clientSaid}</div>}
             {v.at && <div className="hd-sub">Rejected at: {v.at}</div>}
-            {v.side !== 'Client' && !v.opened && (
+            {!v.opened && (
               <div style={{ marginTop: 6 }}><OpenAgain applicationId={v.appId} name={r.candidate} job={[v.requirement, v.client].filter(Boolean).join(' · ')} was={v.detail || ''} /></div>
             )}
           </td>
