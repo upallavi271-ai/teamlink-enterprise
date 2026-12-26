@@ -525,7 +525,8 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), hr: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Hr.reply(conv, input, { state: JSON.parse(conv.collected || '{}').hr || {}, save, model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
+    const hr = JSON.parse(conv.collected || '{}').hr || {};
+    return Hr.reply(conv, input, { state: hr, save, sent: hr.dm || !conv.campaignId ? [] : await T.sentBodies(conv).catch(() => []), model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
   }
   // the Manufacturing department's numbers: the Sales Officer screening of the founder's document (omniwa/manufacturingChat.js, 2026-12-16)
   const Mfg = require('./manufacturingChat'); // eslint-disable-line global-require

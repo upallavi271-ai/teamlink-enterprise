@@ -36,6 +36,8 @@ async function jobsFor(conv, deps = {}) {
     if (!ROLE_LINE.test(text.normalize('NFKC'))) return [];
     const ad = { ...require('./mfgRole').fromMessage(text), text }; // eslint-disable-line global-require
     if (!ad.title || depts.some((d) => USUAL[d](ad.title, text))) return [];
+    // the HR number's Digital Marketing promotion is the HR chat's own: it sends the founder's job description (omniwa/hrChat.js, 2026-12-26)
+    if (depts.includes('hr') && /digital\s*marketing/i.test(ad.title)) return [];
     const linked = conv.requirementId ? await (deps.requirement || requirementOf)(conv.requirementId).catch(() => null) : null;
     const same = linked && words(ad.title).some((w) => words(linked.title).includes(w));
     return [same ? { ...linked, ad } : { id: `campaign:${conv.campaignId}`, title: ad.title, ad }];

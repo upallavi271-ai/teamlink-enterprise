@@ -245,7 +245,20 @@ async function pick(model, input) {
   return FAQ[Number(out && out.n) - 1] || null;
 }
 
-async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now(), holidays } = {}) {
+// a Digital Marketing promotion run on the HR number: the founder's job description is what the chat sends (founder 2026-12-26)
+const DM_JD = [
+  '*Job Description – Digital Marketing*',
+  '*Position:* Digital Marketing',
+  ['*Responsibilities:*', '• Manage overall digital marketing activities.', '• Perform SEO (On-page, Off-page & Technical SEO) to improve website rankings.', '• Create and manage Google Ads campaigns.',
+    '• Manage website content, images, and updates.', '• Handle social media accounts and regular posts, reels, and stories.', '• Conduct keyword research and competitor analysis.',
+    '• Monitor website traffic, campaign performance, and social media engagement.', '• Generate leads and improve online brand visibility.'].join('\n'),
+  ['*Required Skills:*', '• Knowledge of SEO.', '• Practical knowledge of Google Ads.', '• Website content management.', '• Social media management.', '• Knowledge of Google Analytics and Search Console.',
+    '• Good communication and analytical skills.', '• Knowledge of Canva and AI marketing tools is an added advantage.'].join('\n'),
+].join('\n\n');
+const DM_RE = /digital[\s*_-]*marketing/i;
+const DM_ASKS = /\bjd\b|job description|\b(job|role|position|post|profile|designation)\b|responsibilit|\bduties\b|skills?\b|what (work|is the work|will i do|i have to do)|work (details?|enti)|^\W*details?\W*$|full details/i;
+
+async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now(), holidays, sent = [] } = {}) {
   let cur = state || {}; // the newest state, so a late save never writes an older one over it
   const save = async (x) => { cur = x; return save0(x); };
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
@@ -290,6 +303,19 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     if (cur.atOffice === STILL_HERE) return { ctx, calls, reply: '', silent: true, written: true, trusted };
     await save({ ...cur, atOffice: STILL_HERE });
     return done(STILL_HERE);
+  }
+  if (state.dm || (conv && conv.campaignId && DM_RE.test(String(sent[0] || '')))) {
+    jdGiven = null; // the HR Recruiter's own job is not this talk
+    if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input) && !isThanks(input)) {
+      if (!state.dmSent) {
+        const yes = isInterested(input);
+        await save({ ...state, dm: true, dmSent: true, askedDay: true, declined: false });
+        ctx.handoff = `Digital Marketing promotion, job description sent: ${about}`;
+        return done(`${DM_JD}\n\n${yes ? INTERESTED : 'Are you interested in this position?'}`);
+      }
+      if (asksSalary(input)) return done(`Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.`);
+      if (DM_ASKS.test(input) && !looksLikeAvailability(input)) return done(DM_JD);
+    }
   }
   if (state && state.reason && !/\?\s*$/.test(input)) {
     const noMore = notInterested(input) || /^\s*(no+|nothing|no thanks?( you)?|not required|vaddu|ledu)\s*[.!]*\s*$/i.test(input);
@@ -497,4 +523,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { DM_JD, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
