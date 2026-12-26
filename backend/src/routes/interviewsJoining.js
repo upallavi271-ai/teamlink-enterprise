@@ -319,6 +319,7 @@ router.post('/interviews/:id/client-feedback', requirePerm('ats', 'interviews', 
   await require('../utils/feedbackHistory').record(app.id, 'Client', app.interviewRound || 1, data, req.user).catch(() => {}); // eslint-disable-line global-require
   if (nextRound) await require('../utils/feedbackSelect').nextRoundFromFeedback(req.user, app.id, { kind: 'Client' }); // eslint-disable-line global-require
   else await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Client', recommendation }); // eslint-disable-line global-require
+  if (!nextRound) await require('../calling/hooks').onInterviewFeedback({ applicationId: app.id, user: req.user }); // AI result call // eslint-disable-line global-require
   await logAudit({
     userId: req.user.id, action: `Client interview feedback submitted — ${recommendation}`,
     entity: 'Application', entityId: app.id, toValue: recommendation,

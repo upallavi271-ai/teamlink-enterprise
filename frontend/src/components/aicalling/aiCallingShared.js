@@ -6,6 +6,7 @@ export const PURPOSES = [
   { key: 'Shortlist Notification', label: 'Tell them they are shortlisted', hint: 'Only for candidates at the shortlisted step' },
   { key: 'Interview Notification', label: 'Tell them the interview time', hint: 'Uses the real booked interview' },
   { key: 'Interview Reminder', label: 'Interview reminder', hint: 'Reminds them of the booked interview' },
+  { key: 'Result Notification', label: 'Tell the interview result', hint: 'Selected or rejected, then takes their questions' },
 ];
 // JOB PORTAL AI calling is separate from the ATS one (founder 2026-10-30): started only from Candidates > New from job portal.
 export const PORTAL_PURPOSES = [

@@ -170,7 +170,7 @@ export default function ShortFeedbackForm({
           </>
         )}
         {result && <MissingHint items={noShow ? [['why they did not attend', !fullReason]] : [['a rating', !(rating > 0)], ['a comment', !comment.trim()]]} />}
-        <TellCandidate />
+        <TellCandidate call />
       </div>
     </Modal>
   );

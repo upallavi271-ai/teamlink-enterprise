@@ -17,11 +17,11 @@ const LANGS = ['English', 'Telugu', 'Hindi'];
 // it is started from Candidates > New from job portal, never offered on the ATS AI Calling screens.
 // 'Job Match' (Job Portal calling too): a Job Portal applicant is told about ANOTHER live requirement their profile fits; the
 // talk is the screening talk with its own opening line, and it needs consent like a screening call (not a service call).
-const PURPOSES = ['Screening', 'Shortlist Notification', 'Interview Notification', 'Interview Reminder', 'AI Interview Pending', 'Job Match'];
+const PURPOSES = ['Screening', 'Shortlist Notification', 'Interview Notification', 'Interview Reminder', 'AI Interview Pending', 'Job Match', 'Result Notification'];
 const PORTAL_PURPOSES = ['AI Interview Pending', 'Job Match'];
 // the purposes that run the screening talk (interest, years, city, notice, go ahead)
 const screenLike = (purpose) => purpose === 'Screening' || purpose === 'Job Match';
-const TRANSACTIONAL = new Set(['Shortlist Notification', 'Interview Notification', 'Interview Reminder', 'AI Interview Pending']);
+const TRANSACTIONAL = new Set(['Result Notification', 'Shortlist Notification', 'Interview Notification', 'Interview Reminder', 'AI Interview Pending']);
 const TZ = 'Asia/Kolkata';
 
 // Words the assistant must never say unless an authorised decision exists (it never exists inside this module).
@@ -788,6 +788,7 @@ function buildData({ candidate, app, requirement, link }) {
   const data = {
     name: clean(c.name, 80),
     firstName: first,
+    result: resultOf(a),
     jobTitle: spokenTitle(r.title),
     // where: the requirement's field, its "Location:" line, then the client's own address or the town in its name (founder
     // 2026-10-30: "location, salary antha requirement nunchi tisukovali, candidate adigithe cheppali")
@@ -842,6 +843,90 @@ function checkFields(fields) {
   return null;
 }
 
+// THE SHORTLIST CALL'S QUESTIONS AND CLOSING (founder 2026-12-26): qualification, role, experience, salary now and expected, then the
+// position, "are you interested?", and the profile goes to our recruiter; the interview and its details follow by mail or WhatsApp.
+const SHORTLIST = {
+  English: {
+    slIntro: 'Before your interview, I have a few quick questions.',
+    qQual: 'What is your highest qualification?',
+    qRole: 'Which role are you working in now, or which role did you do last?',
+    slHave: 'We have the {job} position open.',
+    slRelated: 'Your work as {role} is related to this position.',
+    slCheck: 'Our team will check how your profile fits this position.',
+    slInterestQ: 'Are you interested in this position?',
+    shortYes: 'Thank you. I am sharing your profile with our recruiter. Your interview will be scheduled, and you will get the further details by mail or WhatsApp. Have a nice day. Bye.',
+    shortYesBooked: 'Thank you. I am sharing your profile with our recruiter. You will get the further details of your interview by mail or WhatsApp. Have a nice day. Bye.',
+  },
+  Hindi: {
+    slIntro: 'इंटरव्यू से पहले कुछ छोटे सवाल हैं।',
+    qQual: 'आपकी सबसे बड़ी क्वालिफ़िकेशन क्या है?',
+    qRole: 'अभी आप किस रोल में काम कर रहे हैं, या पिछला रोल क्या था?',
+    slHave: 'हमारे पास {job} की पोज़ीशन खाली है।',
+    slRelated: 'आपका {role} वाला काम इस पोज़ीशन से जुड़ा है।',
+    slCheck: 'आपकी प्रोफ़ाइल इस पोज़ीशन में कैसे फ़िट होती है, हमारी टीम देखेगी।',
+    slInterestQ: 'क्या इस पोज़ीशन में आपका इंटरेस्ट है?',
+    shortYes: 'थैंक्यू। मैं आपकी प्रोफ़ाइल हमारे रिक्रूटर को भेज रहा हूँ। आपका इंटरव्यू तय किया जाएगा, और आगे की डिटेल्स मेल या व्हाट्सएप पर मिलेंगी। बाय।',
+    shortYesBooked: 'थैंक्यू। मैं आपकी प्रोफ़ाइल हमारे रिक्रूटर को भेज रहा हूँ। इंटरव्यू की आगे की डिटेल्स मेल या व्हाट्सएप पर मिलेंगी। बाय।',
+  },
+  Telugu: {
+    slIntro: 'ఇంటర్వ్యూ కంటే ముందు కొన్ని చిన్న ప్రశ్నలు.',
+    qQual: 'మీ హయ్యెస్ట్ క్వాలిఫికేషన్ ఏంటి?',
+    qRole: 'ఇప్పుడు మీరు ఏ రోల్‌లో పని చేస్తున్నారు, లేదా చివరిగా ఏ రోల్ చేశారు?',
+    slHave: 'మా దగ్గర {job} పోజిషన్ ఖాళీగా ఉంది.',
+    slRelated: 'మీరు {role}గా చేసిన పని ఈ పోజిషన్‌కి సంబంధించింది.',
+    slCheck: 'మీ ప్రొఫైల్ ఈ పోజిషన్‌కి ఎలా సరిపోతుందో మా టీమ్ చూస్తుంది.',
+    slInterestQ: 'ఈ పోజిషన్ మీద మీకు ఇంట్రెస్ట్ ఉందా?',
+    shortYes: 'థాంక్స్. మీ ప్రొఫైల్ మా రిక్రూటర్‌కి పంపిస్తున్నాను. మీ ఇంటర్వ్యూ షెడ్యూల్ అవుతుంది, మిగతా వివరాలు మెయిల్ లేదా వాట్సాప్‌లో వస్తాయి. బై.',
+    shortYesBooked: 'థాంక్స్. మీ ప్రొఫైల్ మా రిక్రూటర్‌కి పంపిస్తున్నాను. ఇంటర్వ్యూ మిగతా వివరాలు మెయిల్ లేదా వాట్సాప్‌లో వస్తాయి. బై.',
+  },
+};
+for (const l of Object.keys(SHORTLIST)) Object.assign(PH[l], SHORTLIST[l]);
+
+// THE RESULT CALL (founder 2026-12-26): after the interview feedback. The ONLY lines that may say "selected" (the list above is checked
+// for that word, so these are kept apart); they are said only for the result the recruiter saved in the ATS.
+const RESULT = {
+  English: {
+    resNews: 'I am calling about your interview for the {job} position.',
+    resPassed: 'Good news. You have been selected in the interview. Our team will share the next steps by mail or WhatsApp.',
+    resFailed: 'Thank you for attending the interview. This time you have not been selected. We wish you all the best.',
+    resQ: 'Do you have any questions? Please tell me.',
+    resGo: 'Sure, please tell me your question.',
+    resNoted: 'I have noted your question. Our recruiter will get back to you on it.',
+    resMore: 'Do you have any other question?',
+    resBye: 'Thank you. Have a nice day. Bye.',
+  },
+  Hindi: {
+    resNews: 'आपके {job} पोज़ीशन के इंटरव्यू के बारे में कॉल किया है।',
+    resPassed: 'अच्छी ख़बर है। इंटरव्यू में आप सेलेक्ट हो गए हैं। आगे के स्टेप्स हमारी टीम मेल या व्हाट्सएप पर बताएगी।',
+    resFailed: 'इंटरव्यू देने के लिए थैंक्यू। इस बार आपका सेलेक्शन नहीं हुआ है। आपको ऑल द बेस्ट।',
+    resQ: 'आपका कोई सवाल है? बताइए।',
+    resGo: 'ज़रूर, अपना सवाल बताइए।',
+    resNoted: 'आपका सवाल नोट कर लिया है। हमारे रिक्रूटर आपको इसका जवाब देंगे।',
+    resMore: 'और कोई सवाल है?',
+    resBye: 'थैंक्यू। बाय।',
+  },
+  Telugu: {
+    resNews: 'మీ {job} పోజిషన్ ఇంటర్వ్యూ గురించి కాల్ చేశాను.',
+    resPassed: 'గుడ్ న్యూస్. ఇంటర్వ్యూలో మీరు సెలెక్ట్ అయ్యారు. తర్వాతి స్టెప్స్ మా టీమ్ మెయిల్ లేదా వాట్సాప్‌లో చెప్తుంది.',
+    resFailed: 'ఇంటర్వ్యూకి వచ్చినందుకు థాంక్స్. ఈసారి మీరు సెలెక్ట్ కాలేదు. ఆల్ ది బెస్ట్.',
+    resQ: 'మీకు ఏమైనా ప్రశ్నలు ఉన్నాయా? చెప్పండి.',
+    resGo: 'తప్పకుండా, మీ ప్రశ్న చెప్పండి.',
+    resNoted: 'మీ ప్రశ్న నోట్ చేసుకున్నాను. మా రిక్రూటర్ మీకు సమాధానం చెప్తారు.',
+    resMore: 'ఇంకేమైనా ప్రశ్న ఉందా?',
+    resBye: 'థాంక్స్. బై.',
+  },
+};
+// 'Selected' | 'Rejected' | null - the decided step first, then what the interview feedback says. Hold / Next round = no result yet.
+function resultOf(app) {
+  const a = app || {};
+  if (a.stage === 'REJECTED' && (a.interviewAt || a.interviewResult)) return 'Rejected';
+  if (a.stage === 'SELECTED') return 'Selected';
+  const r = String(a.interviewResult || '').trim().toLowerCase();
+  if (r === 'selected' || r === 'recommended') return 'Selected';
+  if (r === 'rejected' || r === 'not selected') return 'Rejected';
+  return null;
+}
+
 // The named blocks of speech for one call. The live conversation (dialogue.js) and the preview below use THESE, so what the
 // recruiter reads before confirming is what the assistant says.
 function blocks(purpose, language, data, fieldsIn, opts = {}) {
@@ -882,6 +967,11 @@ function blocks(purpose, language, data, fieldsIn, opts = {}) {
   B.brief = told.length ? told.join(' ') : P.briefNone;
   B.briefFull = thin ? B.brief : [B.brief, ...extras].join(' ');
   B.news = fill(P.shortNews, { job: data.jobTitle });
+  B.slHave = fill(P.slHave, { job: data.jobTitle });
+  const R = RESULT[language] || RESULT.English;
+  B.res = R;
+  B.resNews = fill(R.resNews, { job: data.jobTitle });
+  B.resLine = data.result === 'Selected' ? R.resPassed : (data.result === 'Rejected' ? R.resFailed : '');
   B.shortIv = iv ? fill(P.shortIv, { date: dateWords(iv.at, language), time: timeWords(iv.at, language) }) : P.shortNoIv;
   B.aiNews = fill(P.aiNews, { job: data.jobTitle });
   B.aiDue = data.aiDeadline ? fill(P.aiDue, { date: dateWords(data.aiDeadline, language) }) : '';
@@ -931,8 +1021,20 @@ function preview(purpose, language, data, fieldsIn, opts = {}) {
     add('news', B.news);
     add('iv', B.shortIv);
     add('note', B.note);
-    add('proceed', P.shortProceed);
-    add('close', P.shortYes);
+    add('slIntro', P.slIntro);
+    add('qQual', P.qQual);
+    add('qRole', P.qRole);
+    add('qExp', P.qExp);
+    add('qCtc', P.qCtc);
+    add('qExpCtc', P.qExpCtc);
+    add('have', B.slHave);
+    add('interest', P.slInterestQ);
+    add('close', data.interview ? P.shortYesBooked : P.shortYes);
+  } else if (purpose === 'Result Notification') {
+    add('news', B.resNews);
+    add('result', B.resLine);
+    add('queries', B.res.resQ);
+    add('close', B.res.resBye);
   } else {
     if (data.interview) {
       add('iv', B.ivLine);
@@ -957,5 +1059,5 @@ function checkTemplates() {
 }
 
 module.exports = {
-  LANGS, PURPOSES, PORTAL_PURPOSES, screenLike, looksGarbled, TRANSACTIONAL, TZ, FORBIDDEN, hasForbidden, phrases, clean, fill, dateWords, timeWords, buildData, cleanFields, checkFields, blocks, preview, checkTemplates, MODE_KIND,
+  LANGS, PURPOSES, PORTAL_PURPOSES, screenLike, looksGarbled, TRANSACTIONAL, resultOf, RESULT, TZ, FORBIDDEN, hasForbidden, phrases, clean, fill, dateWords, timeWords, buildData, cleanFields, checkFields, blocks, preview, checkTemplates, MODE_KIND,
 };

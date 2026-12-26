@@ -366,7 +366,7 @@ function Agents({ agents, canCall, onChanged, toast }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [draft, setDraft] = useState('');
-  const purposes = ['Screening', 'Shortlist Notification', 'Interview Notification', 'Interview Reminder'];
+  const purposes = ['Screening', 'Shortlist Notification', 'Interview Notification', 'Interview Reminder', 'Result Notification'];
   async function save() {
     setBusy(true); setMsg(null);
     try { await api.post('/ai-calling/voice/agents', { ...f, id: edit || undefined }); toast(edit ? 'Agent saved' : 'Agent added'); setF(BLANK); setEdit(null); onChanged(); } catch (e) { setMsg(errOf(e, 'The agent could not be saved.')); }

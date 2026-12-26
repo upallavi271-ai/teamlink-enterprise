@@ -1198,6 +1198,8 @@ router.post('/interviews/:id/feedback', async (req, res) => {
     userId: req.user.id, action: `Interview feedback recorded — ${result}`, entity: 'Application',
     entityId: app.id, fromValue: interviewStatusLabel(app.interviewStatus), toValue: 'Feedback Submitted',
   });
+  // the AI result call, when "Send message to candidate" is ticked (calling/hooks.js; never throws)
+  if (req.body.nextRound !== true) await require('../calling/hooks').onInterviewFeedback({ applicationId: app.id, user: req.user }); // eslint-disable-line global-require
   await respondWith(res, app.id);
 });
 

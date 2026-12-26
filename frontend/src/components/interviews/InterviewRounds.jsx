@@ -102,7 +102,7 @@ function FeedbackForm({ applicationId, round, type, existing, current, onSaved, 
         </div>
       )}
       <textarea rows={3} style={{ width: '100%' }} placeholder="Overall feedback" aria-label="Overall feedback" value={f.overall} onChange={(e) => set({ overall: e.target.value })} />
-      <TellCandidate />
+      <TellCandidate call={!!current} />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
         <select value={f.recommendation} aria-label="Recommendation" onChange={(e) => set({ recommendation: e.target.value })}><option>Selected</option><option>Hold</option><option>Rejected</option></select>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save feedback'}</button>

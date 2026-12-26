@@ -30,6 +30,8 @@ const OUTCOMES = {
   // Interested = "I will take the AI interview"
   'AI Interview Pending': ['Interested', 'Not Interested', 'Call Back Later', 'Unclear'],
   'Job Match': ['Interested', 'Not Interested', 'Call Back Later', 'Unclear'],
+  // the result after the interview: Informed = they heard it (their questions are in pendingQuestions)
+  'Result Notification': ['Informed', 'Call Back Later', 'Unclear'],
 };
 const INTENTS = ['stop', 'human', 'later', 'reschedule', 'ai_q', 'salary_q', 'info_q', 'other_cand', 'no', 'yes', 'mixed', 'maybe', 'repeat', 'cant_hear', 'silence', 'unclear'];
 
@@ -358,6 +360,8 @@ function validateOutcome(raw, purpose) {
       noticePeriodText: str(a.noticePeriodText, 30),
       willingToProceed: typeof a.willingToProceed === 'boolean' ? a.willingToProceed : undefined,
       currentlyWorking: typeof a.currentlyWorking === 'boolean' ? a.currentlyWorking : undefined,
+      qualification: str(a.qualification, 60),
+      currentRole: str(a.currentRole, 60),
       currentCtc: str(a.currentCtc, 40),
       expectedCtc: str(a.expectedCtc, 40),
       comfortableWithJob: typeof a.comfortableWithJob === 'boolean' ? a.comfortableWithJob : undefined,
@@ -380,7 +384,8 @@ function validateOutcome(raw, purpose) {
   // rules that tie fields together
   if (value.wrongPerson && value.identityConfirmed) errors.push('wrongPerson and identityConfirmed cannot both be true');
   if (!value.identityConfirmed && (value.shortlistTold || value.attendance === 'confirmed')) errors.push('shortlist / interview details cannot be told before identity is confirmed');
-  if (S.hasForbidden(value.summary)) errors.push('the summary uses a word the assistant must not say');
+  // the candidate's own questions are quoted in the summary: their words ("when will I be selected?") are not the assistant's
+  if (S.hasForbidden(value.pendingQuestions.reduce((t, q) => t.split(q).join(''), value.summary))) errors.push('the summary uses a word the assistant must not say');
   return { ok: errors.length === 0, errors, value };
 }
 
@@ -435,7 +440,9 @@ class Dialogue {
   // programming error, never a candidate's doing: the safe sentence is spoken instead.
   guard(text) {
     const skeleton = String(text);
-    if (S.hasForbidden(skeleton.replace(this.data.jobTitle || '\u0000', '').replace(this.data.name || '\u0000', ''))) return this.P.noInfo;
+    let own = skeleton.replace(this.data.jobTitle || '\u0000', '').replace(this.data.name || '\u0000', '');
+    if (this.purpose === 'Result Notification' && this.B.resLine) own = own.replace(this.B.resLine, ''); // the saved result: the one place it is said
+    if (S.hasForbidden(own)) return this.P.noInfo;
     return skeleton;
   }
   // A SHORT HUMAN ACKNOWLEDGEMENT of what the person just said ("Okay, three years." / "సరే, హైదరాబాద్."), said before the next
@@ -506,6 +513,10 @@ class Dialogue {
       qExpCtc: this.P.qExpCtc,
       qComfort: this.comfortQ(),
       proceed: this.P.shortProceed,
+      qQual: this.P.qQual,
+      qRole: this.P.qRole,
+      sl_interest: this.P.slInterestQ,
+      res_query: this.B.res.resMore,
       avail: this.P.ivAvail,
       resched_time: this.P.ivReschedAsk,
       later_when: this.P.laterAsk,
@@ -629,6 +640,7 @@ class Dialogue {
       return { say: this.speak(this.P.sureRepeat, this.B.briefFull || this.B.brief, this.P.interestQ), done: false };
     }
     if (k.intent === 'repeat' && st.step !== 'audio_check' && (st.repeats += 1) <= 3) return { say: this.again(this.P.sureRepeat), done: false };
+    if (st.step === 'res_query') return this.on_res_query(k, text);
     // "Yes, I can't ..." on a yes / no question: ask which, neutrally - never pick one
     if (k.intent === 'mixed' && YES_NO_STEPS.includes(st.step) && st.step !== 'audio_check') {
       if ((st.mixed += 1) <= 2) return { say: this.speak(this.P.yesOrNo), done: false };
@@ -667,7 +679,7 @@ class Dialogue {
     // Then the same question again. (Before the name is confirmed only "who is calling?" is answered.)
     // At "how many years / which city / notice period?" an answer often holds question words ("ఎన్ని రోజులు అంటే 30 రోజులు"):
     // there only a real question about ANOTHER thing ("salary entha?") is answered; the step reads the rest.
-    const OWN = { qExp: 'experienceNeeded', qLoc: 'location', qNotice: 'joining', qCtc: 'salary', qExpCtc: 'salary', qComfort: 'location' };
+    const OWN = { qQual: 'eligibility', qRole: 'eligibility', qExp: 'experienceNeeded', qLoc: 'location', qNotice: 'joining', qCtc: 'salary', qExpCtc: 'salary', qComfort: 'location' };
     const topics = A.topicOf(text);
     const qStep = /^q/.test(st.step);
     const asks = !['resched_time', 'later_when', 'why_not'].includes(st.step) && (qStep
@@ -686,7 +698,10 @@ class Dialogue {
     return this[`on_${st.step}`](k, text);
   }
 
-  fallback() { return this.purpose.startsWith('Interview') ? 'No Response' : 'Unclear'; }
+  fallback() {
+    if (this.purpose === 'Result Notification' && this.st.told) return 'Informed'; // they heard it, whatever ended the call
+    return this.purpose.startsWith('Interview') ? 'No Response' : 'Unclear';
+  }
 
   // After answering their question: the question we were on, again. At "shall I tell you about the job?" a question about it
   // means yes - so the next thing is "is this job interesting?", not the intro again (2026-11-03: "interest undha 2 times").
@@ -713,7 +728,10 @@ class Dialogue {
     // expected salary, notice period, okay with the place / work mode, go ahead?, may we share the profile? - one at a time,
     // and never what is already known (told earlier in this call or on an earlier call) or what does not apply (no current
     // salary / notice period for someone not working).
-    const order = ['qExp', 'qLoc', 'qWorking', 'qCtc', 'qExpCtc', 'qNotice', 'qComfort', 'qProceed'];
+    // the shortlist call (founder 2026-12-26): qualification, role, experience, salary now and expected, then the position
+    const shortlist = this.purpose === 'Shortlist Notification';
+    const order = shortlist ? ['qQual', 'qRole', 'qExp', 'qCtc', 'qExpCtc', 'sl_interest'] : ['qExp', 'qLoc', 'qWorking', 'qCtc', 'qExpCtc', 'qNotice', 'qComfort', 'qProceed'];
+    if (shortlist) step = { qLoc: 'qCtc', qWorking: 'qCtc', qNotice: 'sl_interest' }[step] || step;
     const a = this.st.answers;
     const notWorking = a.currentlyWorking === false || a.experienceYears === 0;
     const known = {
@@ -728,8 +746,59 @@ class Dialogue {
     let i = Math.max(0, order.indexOf(step));
     while (i < order.length - 1 && known[order[i]]) i += 1;
     this.st.step = order[i];
+    if (order[i] === 'sl_interest') return this.pitch();
     return { say: this.speak(order[i] === 'qComfort' ? this.comfortQ() : this.P[order[i]]), done: false };
   }
+  // the position, tied to what they just told us, then "are you interested?"
+  pitch() {
+    const a = this.st.answers;
+    const words = (t) => String(t || '').toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length >= 4 && !['work', 'working', 'role', 'senior', 'junior', 'executive', 'with'].includes(w));
+    const job = new Set(words(`${this.data.jobTitle} ${this.data.skills || ''}`));
+    const related = a.currentRole && words(a.currentRole).some((w) => job.has(w));
+    const link = related ? S.fill(this.P.slRelated, { role: S.clean(a.currentRole, 40) }) : this.P.slCheck;
+    return { say: this.speak(this.B.slHave, this.B.brief === this.P.briefNone ? '' : this.B.brief, link, this.P.slInterestQ), done: false };
+  }
+
+  // "B.Tech" / "I am working as an accountant": their words, without the opening phrase
+  textAnswer(k, text, key, next) {
+    const st = this.st;
+    const l = this.laterInQuestions(k); if (l) return l;
+    const words = String(text || '').trim();
+    const bare = ['yes', 'no', 'maybe', 'mixed'].includes(k.intent) && words.split(/\s+/).length <= 2;
+    const value = S.clean(words.replace(/^(i am|i'm|i have|i've)?\s*(currently\s+)?(working\s+(as|in)|done|completed|did)?\s*(an?\s+)?/i, '').replace(/^(my (highest )?(qualification|role) is)\s+/i, '').replace(/[.,!?।]+$/g, ''), 60);
+    if (!bare && value && !S.looksGarbled(value)) { st.answers[key] = value; this.ack('ackNoted'); } else { st.tries += 1; if (st.tries < 2) return { say: this.again(this.P.repeat), done: false }; }
+    if (key === 'currentRole' && /fresher|ఫ్రెషర్|फ्रेशर/i.test(words)) st.answers.experienceYears = 0;
+    st.tries = 0;
+    return this.ask(next);
+  }
+  on_qQual(k, text) { return this.textAnswer(k, text, 'qualification', 'qRole'); }
+  on_qRole(k, text) { return this.textAnswer(k, text, 'currentRole', 'qExp'); }
+
+  on_sl_interest(k) {
+    const st = this.st;
+    if (k.intent === 'yes') { st.interest = 'yes'; st.answers.willingToProceed = true; return this.close('Interested', 'interested, told the profile goes to our recruiter'); }
+    if (k.intent === 'no') { st.interest = 'no'; st.answers.willingToProceed = false; return this.close('Not Interested', 'not interested in the position'); }
+    if (k.intent === 'later') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
+    return this.retry(k);
+  }
+
+  // after the result: their questions, one at a time. A selected person's job question is answered from the ATS when it holds the
+  // answer; everything else is kept for the recruiter.
+  on_res_query(k, text) {
+    const st = this.st;
+    const R = this.B.res;
+    const q = S.clean(text, 200);
+    const count = q.split(/\s+/).filter(Boolean).length;
+    const asks = A.looksQuestion(text);
+    if (!asks && ((k.intent === 'no' && count <= 5) || k.intent === 'later')) return this.close('Informed', 'told the result', R.resBye);
+    if (!asks && k.intent === 'yes' && count <= 3) return { say: this.speak(R.resGo), done: false };
+    const qa = this.data.result === 'Selected' && asks ? A.answer(this, text) : null;
+    if (qa && !qa.unknown) return { say: this.speak(qa.say, R.resMore), done: false };
+    if (!st.pending.includes(q)) st.pending.push(q);
+    if (st.pending.length >= 5) return this.close('Informed', 'told the result', `${R.resNoted} ${R.resBye}`);
+    return { say: this.speak(R.resNoted, R.resMore), done: false };
+  }
+
   // "The job is in Hyderabad, work from office. Is that okay for you?" (the place / mode from the ATS only)
   comfortQ() {
     const x = this.data || {};
@@ -900,8 +969,13 @@ class Dialogue {
         return { say: this.speak(this.B.aiNews, this.B.aiDue, this.P.aiHow, this.B.note, this.P.aiProceed), done: false };
       }
       if (this.purpose === 'Shortlist Notification') {
-        st.step = 'proceed'; st.told = true;
-        return { say: this.speak(this.B.news, this.B.shortIv, this.B.note, this.P.shortProceed), done: false };
+        st.step = 'convenient'; st.told = true;
+        return { say: this.speak(this.B.news, this.data.interview ? this.B.shortIv : '', this.B.note, this.B.convenient), done: false };
+      }
+      if (this.purpose === 'Result Notification') {
+        if (!this.B.resLine) return this.close('Unclear', 'no result on record', this.B.res.resBye);
+        st.step = 'res_query'; st.told = true;
+        return { say: this.speak(this.B.resNews, this.B.resLine, this.B.res.resQ), done: false };
       }
       if (!this.data.interview) return this.close('No Response', 'no interview record');
       st.step = 'avail';
@@ -920,6 +994,7 @@ class Dialogue {
 
   on_convenient(k, text) {
     const st = this.st;
+    if (k.intent === 'yes' && this.purpose === 'Shortlist Notification') { st.tries = 0; this.prefix = [this.prefix, this.P.slIntro].filter(Boolean).join(' '); return this.ask('qQual'); }
     if (k.intent === 'yes') { st.step = 'intro'; this.ack('ackTime'); return { say: this.speak(this.B.intro), done: false }; }
     if (k.intent === 'no' || k.intent === 'later' || k.intent === 'reschedule') {
       st.callback = true; st.step = 'later_when';
@@ -1138,7 +1213,7 @@ class Dialogue {
     if (!line) {
       if (S.screenLike(this.purpose)) line = outcome === 'Interested' ? this.P.closeInterested : outcome === 'Not Interested' ? this.P.closeNotInterested : this.P.closeUnclear;
       else if (this.purpose === 'AI Interview Pending') line = outcome === 'Interested' ? this.P.aiYes : outcome === 'Not Interested' ? this.P.closeNotInterested : this.P.closeUnclear;
-      else if (this.purpose === 'Shortlist Notification') line = outcome === 'Interested' ? this.P.shortYes : outcome === 'Not Interested' ? this.P.closeNotInterested : this.P.closeUnclear;
+      else if (this.purpose === 'Shortlist Notification') line = outcome === 'Interested' ? (this.data.interview ? this.P.shortYesBooked : this.P.shortYes) : outcome === 'Not Interested' ? this.P.closeNotInterested : this.P.closeUnclear;
       else line = outcome === 'Confirmed' ? this.P.ivConfirmed : outcome === 'Not Available' ? this.P.ivNotAvail : this.P.ivNoReply;
     }
     return this.finish(this.speak(line), why);
@@ -1148,7 +1223,7 @@ class Dialogue {
   hangup(reason = 'call ended') {
     if (!this.st.done) {
       this.st.done = true; this.st.ended = reason;
-      if (!this.st.outcome) this.st.outcome = this.purpose.startsWith('Interview') ? 'No Response' : (this.st.callback ? 'Call Back Later' : 'Unclear');
+      if (!this.st.outcome) this.st.outcome = this.purpose.startsWith('Interview') ? 'No Response' : (this.st.callback ? 'Call Back Later' : this.fallback());
     }
     return this.outcome();
   }
@@ -1166,6 +1241,9 @@ class Dialogue {
     else if (this.purpose === 'AI Interview Pending' && st.interest === 'no') bits.push('Does not want to take the AI interview.');
     else if (st.interest === 'yes') bits.push('Interested.'); else if (st.interest === 'no') bits.push('Not interested.');
     const a = st.answers;
+    if (this.purpose === 'Result Notification' && st.told && st.identity) bits.push(this.data.result === 'Selected' ? 'Told that they cleared the interview.' : 'Told that they did not clear the interview.');
+    if (a.qualification) bits.push(`Qualification: ${a.qualification}.`);
+    if (a.currentRole) bits.push(`Role (their words): ${a.currentRole}.`);
     if (a.currentlyWorking != null) bits.push(a.currentlyWorking ? 'Working now.' : 'Not working now.');
     if (a.experienceYears != null) bits.push(`Experience: ${a.experienceYears} years.`);
     if (a.currentLocation) bits.push(`Lives in: ${a.currentLocation}.`);
@@ -1212,7 +1290,7 @@ class Dialogue {
       declineReason: st.declineReason || undefined,
       humanFollowUpRequested: st.human,
       doNotCallRequested: st.stop,
-      shortlistTold: st.told && st.identity,
+      shortlistTold: st.told && st.identity && this.purpose !== 'Result Notification',
       attendance: st.attendance,
       preferredTime: st.preferredTime || undefined,
       summary: this.summaryText(),
@@ -1230,6 +1308,6 @@ class Dialogue {
 // the brain intents whose lead-in is spoken before the next question
 const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already_employed', 'human'];
 // the steps whose question is a plain yes / no
-const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'interest', 'human_offer', 'qProceed', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
+const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
 module.exports = { Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };

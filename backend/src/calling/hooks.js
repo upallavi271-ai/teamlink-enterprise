@@ -129,6 +129,50 @@ async function onInterviewAnnounced(applicationId, event, opts = {}) {
   }
 }
 
+// THE RESULT CALL (founder 2026-12-26). Called after interview feedback is saved. The recruiter's "Send message to candidate" tick
+// is the confirmation: ticked = the AI calls (in calling hours); unticked = no call; no tick on that screen = only a reminder.
+async function onInterviewFeedback({ applicationId, user }) {
+  try {
+    const s = await settingsStore.load();
+    if (!s.hasRow) return null;
+    const ctx = await svc.loadContext(applicationId);
+    if (!ctx || !S.resultOf(ctx.app)) return null;
+    const said = require('../utils/tellChoice').choice(); // eslint-disable-line global-require
+    if (said === 'no') return null;
+    const jset = await svc.jobSetting(ctx.requirement.id);
+    if (jset && jset.enabled === 0) return null;
+    const had = await DB.one('SELECT "id" FROM "AiCall" WHERE "applicationId" = ? AND "purpose" = \'Result Notification\' AND "status" IN (\'queued\',\'calling\',\'completed\')', ctx.app.id);
+    if (had) return { duplicate: true };
+    let why = '';
+    if (said === 'yes') {
+      const sip = require('./voice/sipCall'); // eslint-disable-line global-require
+      let r = null;
+      if (sip.config().ready) {
+        const now = svc.now();
+        let at = new Date(now.getTime() + 2 * 60000);
+        if (!P.windowVerdict(at, s).ok) at = new Date(P.nextWindowStart(at, s.hoursFrom, s.hoursTo).getTime() + 60000);
+        r = await sip.schedule(user, { applicationId: ctx.app.id, purpose: 'Result Notification', at: at.toISOString() });
+      } else if (s.configured) {
+        const out = await svc.createCalls(user, { items: [ctx.app.id], purpose: 'Result Notification', confirm: true, via: 'feedback' });
+        r = (out.results && out.results[0]) || out;
+      }
+      if (r && r.ok) return { called: true, callId: r.callId };
+      why = r && r.error ? ` The AI call was not placed: ${r.error}` : ' The AI call was not placed: AI calling is not ready.';
+    } else if (s.mode === 'Off') return null;
+    const to = await recipientFor(user, ctx, s);
+    if (to) {
+      await notifyUsers([to.id], {
+        title: `Result to tell: ${ctx.candidate.name}`,
+        message: `Interview feedback is saved for ${ctx.requirement.title}.${why} Open the candidate and press "Call with AI assistant" > "Tell the interview result".`,
+      });
+    }
+    return { notified: !!to };
+  } catch (err) {
+    console.error('[ai-calling] feedback hook:', err.message); // eslint-disable-line no-console
+    return null;
+  }
+}
+
 // --- offers ----------------------------------------------------------------------------------------------------------------------------
 async function listOffers(user, { applicationId, status = 'pending' } = {}) {
   const s = await settingsStore.load();
@@ -179,4 +223,4 @@ async function decide(user, id, accept, input = {}) {
   return { ok: true, status: 'accepted', callId: res.callId, callStatus: res.status };
 }
 
-module.exports = { onStageMoved, onInterviewAnnounced, listOffers, decide, dropOlder, KIND_PURPOSE, S };
+module.exports = { onStageMoved, onInterviewAnnounced, onInterviewFeedback, listOffers, decide, dropOlder, KIND_PURPOSE, S };

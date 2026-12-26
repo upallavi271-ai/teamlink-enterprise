@@ -144,6 +144,8 @@ async function personVerdict(ctx) {
   } else if (purpose === 'AI Interview Pending') {
     const o = aiInterviewOwed(app, now);
     if (!o.ok) return refuse('ai_interview', o.why);
+  } else if (purpose === 'Result Notification') {
+    if (!S.resultOf(app)) return refuse('no_result', 'There is no selected or rejected result saved for this candidate yet.');
   } else if (purpose === 'Shortlist Notification') {
     if (!s.shortlistStages.includes(stage)) return refuse('stage', 'The candidate is not at the shortlisted step, so the shortlist call is not allowed.');
   } else {

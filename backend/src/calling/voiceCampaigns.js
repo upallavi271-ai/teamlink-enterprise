@@ -30,6 +30,7 @@ const AGENT_NAME = {
   'Shortlist Notification': 'Shortlist notification agent',
   'Interview Notification': 'Interview notification agent',
   'Interview Reminder': 'Interview reminder agent',
+  'Result Notification': 'Interview result agent',
 };
 const FAILED = ['failed', 'busy', 'no-answer'];
 const iso = (d = new Date()) => d.toISOString();

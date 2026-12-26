@@ -153,8 +153,10 @@ async function applyResult(callId, resultIn, turns) {
   const t = new Date();
   const wish = res.preferredTime || null;
   let nextAction = null; let due = null;
+  const asked = row.purpose === 'Result Notification' && res.pendingQuestions && res.pendingQuestions.length ? res.pendingQuestions.join(' | ') : '';
   if (res.doNotCallRequested) { nextAction = 'Do not call this person with the AI assistant again'; }
   else if (res.wrongPerson) { nextAction = 'Wrong person answered. Check the phone number'; due = istDay(t, 1); }
+  else if (asked) { nextAction = `Answer the candidate's question after the interview result: ${asked}`.slice(0, 250); due = istDay(t); }
   else if (res.outcome === 'Reschedule Requested') { nextAction = `Candidate asked to change the interview time${wish ? `: ${wish}` : ''}. Decide and tell the candidate`; due = istDay(t); }
   else if (res.outcome === 'Not Available') { nextAction = 'Candidate cannot attend the interview. Call the candidate'; due = istDay(t); }
   else if (res.humanFollowUpRequested) { nextAction = 'Candidate asked to speak to a recruiter. Call the candidate'; due = istDay(t); }
@@ -195,12 +197,13 @@ async function applyResult(callId, resultIn, turns) {
   }
   if (res.doNotCallRequested && !(await flagged(fresh, 'suppress'))) { await suppress(fresh, 'call'); await mark(callId, 'suppress'); }
   const reschedule = res.outcome === 'Reschedule Requested';
-  if ((reschedule || res.outcome === 'Not Available' || res.humanFollowUpRequested || res.wrongPerson || res.outcome === 'No Response') && !(await flagged(fresh, 'notice'))) {
+  if ((reschedule || res.outcome === 'Not Available' || res.humanFollowUpRequested || res.wrongPerson || res.outcome === 'No Response' || asked) && !(await flagged(fresh, 'notice'))) {
     const name = ctx && ctx.candidate ? ctx.candidate.name : 'Candidate';
     const job = ctx && ctx.requirement ? ctx.requirement.title : 'the requirement';
     const title = reschedule ? `AI call: ${name} asked to change the interview time`
       : res.outcome === 'Not Available' ? `AI call: ${name} cannot attend the interview`
         : res.wrongPerson ? `AI call: wrong person answered for ${name}`
+          : asked ? `AI call: ${name} has a question about the interview result`
           : res.humanFollowUpRequested ? `AI call: ${name} wants to speak to a recruiter` : `AI call: ${name} did not confirm the interview`;
     const message = `${job}. ${res.summary}${reschedule ? ' The interview has NOT been changed. Change it in Interviews if you agree.' : ''}`.slice(0, 480);
     if (ctx) await notifyUsers(whoToTell(ctx, fresh, { bde: reschedule || res.outcome === 'Not Available' }), { title, message });
