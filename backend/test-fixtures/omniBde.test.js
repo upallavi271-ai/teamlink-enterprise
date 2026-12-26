@@ -17,63 +17,62 @@ const questions = (t) => (String(t).match(/\?/g) || []).length;
   assert.strictEqual(await B.handles({ numberId: 'x' }, { isNumber: async () => true }), true);
   assert.strictEqual(await B.allowed({ numberId: 'x', e164: '1' }, { isNumber: async () => false }), true, 'other numbers are never held back by the BDE list');
 
-  // the mandatory order
-  let { out, st } = await chat(['Hi', 'Yes', 'Education', 'ABC Engineering College', 'Assistant Professor', '3', 'M.Tech', '5 years', '40k', 'Hyderabad', 'immediately', 'none']);
-  assert(/recruitment requirements\?/i.test(out[0].text), 'opens with the requirement question');
-  assert(/which department/i.test(out[1].text) && !/company name|fee|8\.33/i.test(out[1].text), 'department before the company name, no charges after Yes');
-  assert(/school, college or university/i.test(out[2].text), 'education asks the college');
-  assert(/which positions/i.test(out[3].text), 'then the positions');
-  assert(/8\.33%/.test(out[4].text) && /annual CTC/.test(out[4].text) && /18% GST/.test(out[4].text) && /one month of free replacement/.test(out[4].text) && /how many vacancies/i.test(out[4].text), 'terms right after the positions, then vacancies');
+  // the script's order: department, institution type, name, kind, position (read back), vacancies, joining, terms, replacement, details, summary
+  const edu = ['Hi', 'Education', 'Engineering College', 'ABC Institute', 'We need faculty members', 'Assistant Professors in CSE', 'Yes', '4 vacancies', 'We need candidates immediately'];
+  const rest = ['No', 'M.Tech', '2 years', 'Hyderabad', '40k', 'none', 'Yes'];
+  let { out, st } = await chat([...edu, 'The charges are acceptable', ...rest]);
+  const want = [/which department or industry/i, /school, engineering college, degree college or university/i, /name of your school, college or university/i, /kind of recruitment requirement/i,
+    /which specific positions/i, /looking for Assistant Professors in CSE, correct\?/i, /how many vacancies/i, /urgent, or do you have a specific joining/i, /urgent requirements[\s\S]*8\.33%[\s\S]*acceptable to you\?/i,
+    /longer replacement period\?/i, /qualification is required/i, /minimum experience/i, /job location/i, /salary range/i, /mandatory skills/i, /confirm your requirement[\s\S]*ABC Institute[\s\S]*Vacancies: 4[\s\S]*Is everything correct\?/i, /wonderful day/i];
+  want.forEach((re, i) => assert(re.test(out[i].text), `step ${i}: ${out[i].text}`));
   for (const o of out) assert(questions(o.text) <= 1, `one question per message: ${o.text}`);
-  assert(/Our BDE will contact you/.test(out[11].text) && /HOT lead/.test(out[11].handoff) && /ABC Engineering College/.test(out[11].handoff) && /Assistant Professor x3/.test(out[11].handoff), 'summary handed to the BDE');
+  assert(/HOT lead/.test(out[16].handoff) && /fee accepted/.test(out[16].handoff) && /ABC Institute/.test(out[16].handoff), 'summary handed to the BDE');
 
-  // medical and manufacturing ask their own organization question; manufacturing also the hiring department
-  ({ out } = await chat(['Hello', 'Yes', 'Medical']));
-  assert(/hospital, clinic or medical college/i.test(out[2].text), 'medical asks the hospital');
-  ({ out } = await chat(['Hello', 'Yes', 'Manufacturing', 'Jindal Steel']));
-  assert(/company name/i.test(out[2].text) && /which department is this requirement for/i.test(out[3].text), 'manufacturing: company then its department');
-
-  // a client who starts with a need skips what is known
+  // medical asks what kind of institution; manufacturing goes to the company name; a type already said is not asked again
+  ({ out } = await chat(['Hello', 'Medical', 'Medical College', 'ABC Medical College']));
+  assert(/medical college, hospital or clinic/i.test(out[1].text) && /name of your hospital/i.test(out[2].text) && /healthcare institutions/i.test(out[3].text), 'medical');
+  ({ out } = await chat(['Hello', 'Manufacturing', 'ABC Manufacturing']));
+  assert(/company name/i.test(out[1].text) && /manufacturing companies[\s\S]*kind of recruitment/i.test(out[2].text), 'manufacturing');
   ({ out } = await chat(['We need nurses for our hospital', 'City Care Hospital']));
-  assert(/Medical/.test(out[0].text) && /hospital/i.test(out[0].text), 'department read from the first message');
-  assert(/8\.33%/.test(out[1].text) && /vacancies do you currently have for nurses/i.test(out[1].text), 'the position said first is not asked again');
+  assert(/Medical/.test(out[0].text) && /name of your hospital/i.test(out[0].text) && /looking for nurses, correct/i.test(out[1].text), 'need said first is not asked again');
 
-  // several positions: separate records
-  ({ out, st } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'CSE, ECE', 'CSE 3, ECE 2']));
-  assert(st.reqs[0].positions.length === 2 && st.reqs[0].positions[0].vacancies === '3' && st.reqs[0].positions[1].vacancies === '2', 'each position keeps its own vacancy count');
+  // fee not accepted: their proposal, the BDE, nothing approved, then the flow goes on
+  ({ out, st } = await chat([...edu, 'The charges are not acceptable, can you negotiate?', '6%', 'Yes']));
+  assert(/comfortable with\?/i.test(out[9].text) && /contact you to discuss/i.test(out[10].text) && /ESCALATION/.test(out[10].handoff), 'proposal asked and passed on');
+  assert(/will not confirm an unapproved rate[\s\S]*longer replacement/i.test(out[11].text) && st.reqs[0].proposed === '6%', 'nothing is approved');
+  ({ out } = await chat([...edu, 'Your charges are high']));
+  assert(/save valuable time/i.test(out[9].text) && /acceptable to you\?/i.test(out[9].text), 'high charges: explained, then the terms question');
+  ({ out, st } = await chat([...edu, 'Yes', 'we need 3 months replacement']));
+  assert(/subject to management approval and written confirmation/i.test(out[10].text) && /ESCALATION/.test(out[10].handoff) && st.reqs[0].repl === '3 months', 'longer replacement is referred');
+  ({ out } = await chat([...edu, 'Yes, but we need an extended replacement period', 'two']));
+  assert(/how many months/i.test(out[9].text) && /refer it to our Business Development/i.test(out[10].text), 'months asked, then referred');
+  // a discount asked in the middle of the details
+  ({ out } = await chat(['Hi', 'Education', 'College', 'ABC College', 'can you reduce your charges?']));
+  assert(/standard charges are 8\.33%/i.test(out[4].text) && /comfortable with\?/i.test(out[4].text) && /ESCALATION/.test(out[4].handoff), 'discount goes to the BDE team');
 
-  // commercial questions: answered from the terms, never approved
-  ({ out } = await chat(['What are your charges?', 'Can you reduce your charges?', 'We need three months replacement', 'I want a refund']));
-  assert(/8\.33%/.test(out[0].text), 'fee');
-  assert(/discuss this with our management and inform you/i.test(out[1].text) && /ESCALATION/.test(out[1].handoff) && !/\b(yes|approved|reduced)\b/i.test(out[1].text), 'discount goes to management, nothing is approved');
-  assert(/extended/i.test(out[2].text) && /ESCALATION/.test(out[2].handoff), 'extended replacement goes to the BDE');
-  assert(/management approval/i.test(out[3].text) && /ESCALATION/.test(out[3].handoff), 'refund goes to the BDE');
-  // in the middle of the details (founder 2026-12-22 screenshot): the negotiation is noted, then the vacancies question goes on
-  ({ out } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'assistant professor and associate professor 3', 'no can we negocicate till 7 % + 15% gst', 'for how much you will provide?']));
-  assert(/discuss this with our management and inform you/i.test(out[5].text) && /how many vacancies/i.test(out[5].text) && !/8\.33/.test(out[5].text), 'negotiation answered, then vacancies again');
-  assert(/inform you/i.test(out[6].text) && /ESCALATION/.test(out[5].handoff), 'asked again: we will inform');
-  // a candidate complaint is not discussed
+  // the other objections
+  ({ out } = await chat(['We already have an internal HR team']));
+  assert(/additional recruitment support partner/i.test(out[0].text), 'own HR team');
+  ({ out } = await chat(['We will think about it']));
+  assert(/follow-up from our team\?/i.test(out[0].text), 'will think');
+  ({ out } = await chat(['Hi', 'We are not interested', 'we manage internally']));
+  assert(/managing all recruitment internally/i.test(out[1].text) && /whenever recruitment assistance/i.test(out[2].text), 'not interested');
+  ({ out } = await chat(['I want a refund']));
+  assert(/management approval/i.test(out[0].text) && /ESCALATION/.test(out[0].handoff), 'refund goes to the BDE');
   ({ out } = await chat(['The profiles you sent are not suitable']));
-  assert(/forward it to the concerned BDE/i.test(out[0].text) && !/why|reason/i.test(out[0].text), 'candidate complaint forwarded, not investigated');
-  // a question in the middle of the flow: answered, then the pending question again
-  ({ out } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'Assistant Professor', 'Can you guarantee hiring?']));
-  assert(/cannot guarantee/i.test(out[5].text) && /how many vacancies/i.test(out[5].text), 'answer, then the pending question');
-  // no requirement
+  assert(/forward it to the concerned BDE/i.test(out[0].text), 'complaint forwarded');
+  ({ out } = await chat(['Hi', 'Education', 'College', 'ABC College', 'Can you guarantee hiring?']));
+  assert(/cannot guarantee/i.test(out[4].text) && /kind of recruitment/i.test(out[4].text), 'answer, then the pending question');
   ({ out } = await chat(['Hello', 'No', 'yes']));
-  assert(/follows up when you have future/i.test(out[1].text) && /COLD/.test(out[1].handoff), 'no requirement: permission for the future');
-  // a job seeker is not put through the client flow
+  assert(/follows up when you have future/i.test(out[1].text) && /COLD/.test(out[1].handoff), 'no requirement');
   ({ out } = await chat(['I am looking for a job', 'Ravi, nurse']));
-  assert(/employers' recruitment requirements/i.test(out[0].text) && /CANDIDATE/.test(out[1].handoff), 'job seeker noted for the recruitment team');
-  // another department after a finished requirement: a separate record
-  ({ out, st } = await chat(['Hi', 'Yes', 'Education', 'ABC College', 'Assistant Professor', '3', 'M.Tech', '5 years', '40k', 'Hyderabad', 'immediately', 'none', 'We also need doctors for our hospital', 'Sunrise Hospital']));
-  assert(st.reqs.length === 2 && st.reqs[0].dept === 'Education' && st.reqs[1].dept === 'Medical' && st.reqs[1].org === 'Sunrise Hospital', 'a second department keeps the first and starts a new record');
-  // the campaign's own Yes button: a first "good morning\nYES" answers its requirement question
+  assert(/employers' recruitment requirements/i.test(out[0].text) && /CANDIDATE/.test(out[1].handoff), 'job seeker noted');
+  ({ out, st } = await chat([...edu, 'Yes', ...rest, 'We also need doctors for our hospital', 'Sunrise Hospital']));
+  assert(st.reqs.length === 2 && st.reqs[0].dept === 'Education' && st.reqs[1].org === 'Sunrise Hospital', 'a second department is a new record');
   ({ out } = await chat(['good morning\nYES', 'education']));
-  assert(/which department/i.test(out[0].text) && !/Greetings/i.test(out[0].text) && /school, college or university/i.test(out[1].text), 'campaign YES is taken as yes');
-  // stop
-  ({ out, st } = await chat(['Do not contact me again', 'hi']));
-  assert(/stop further communication/i.test(out[0].text) && out[1].silent, 'stop is obeyed, then silence');
-  // nothing is repeated twice in a row
+  assert(/which department/i.test(out[0].text) && /school, engineering college/i.test(out[1].text), 'campaign YES is taken as yes');
+  ({ out } = await chat(['Do not contact me again', 'hi']));
+  assert(/stop further communication/i.test(out[0].text) && out[1].silent, 'stop is obeyed');
   ({ out } = await chat(['Hi', 'ok', 'ok']));
   assert(out[1].text !== out[2].text, 'never the same message twice');
   console.log('omniBde: all passed');

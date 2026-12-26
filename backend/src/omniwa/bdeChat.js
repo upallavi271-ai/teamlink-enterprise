@@ -1,8 +1,9 @@
 // The BDE department's WhatsApp number (founder 2026-12-22, "TeamLink AI Business Development Chatbot - 360 degree client conversation scenarios"): the chatbot behaves like a
 // professional Business Development Executive for CLIENTS (employers). Only a number whose department is BDE comes here; Education / Medical / Manufacturing / HR numbers never do.
-// Flow (the guide's "Mandatory Department-Based Conversation Flow"): requirement yes/no -> department -> organization name (college, hospital or company + its department) ->
-// positions -> the consultancy terms -> vacancies, qualification, experience, salary per position -> location, joining, responsibilities -> summary and handover to the human BDE.
-// One short message, one question, English. Never invents anything; never approves a discount, refund, special charge or replacement exception (those go to the human BDE);
+// Flow (founder's "AI Client Calling & Recruitment Chatbot Script", revised, 2026-12-26): department -> school / college / hospital / clinic -> organization name -> kind of
+// requirement -> positions (confirmed back) -> vacancies and joining -> consultancy terms (acceptable? if not, their proposal) -> replacement period -> qualification,
+// experience, location, salary, skills -> summary "Is everything correct?" -> handover to the human BDE.
+// One short message, one question, English. Never invents anything; never approves a discount, refund, special charge or a replacement beyond one month (those go to the human BDE);
 // never discusses why a candidate failed; never says a profile, proposal, invoice or meeting has been sent or fixed. A job-seeker who writes here is noted for the recruitment team.
 'use strict';
 
@@ -57,15 +58,44 @@ const ORG_Q = {
   Medical: 'May I know the name of your hospital, clinic or medical college?',
   Manufacturing: 'May I know your company name?',
 };
-const FIELDS = { vacancies: 'vacancies', qual: 'qualification', exp: 'minimum experience', salary: 'salary range' };
-const posAsk = (key, p, many) => {
-  void many;
+const posAsk = (key, p) => {
   if (key === 'vacancies') return `How many vacancies do you currently have for ${p}?`;
   if (key === 'qual') return `What qualification is required for ${p}?`;
   if (key === 'exp') return `What minimum experience is required for ${p}?`;
   return `What is the salary range for ${p}?`;
 };
-const REQ_FIELDS = [['location', 'Which is the job location?'], ['joining', 'By when do you need the candidates to join?'], ['other', 'Any key job responsibilities or other specific requirements?']];
+const TERMS = 'Our standard consultancy charges are 8.33% of the selected candidate\'s annual CTC, plus 18% GST. We provide one-month free replacement as per the signed agreement. Are these charges and terms acceptable to you?';
+const TERMS_AGAIN = 'Apart from the replacement period, are the consultancy charges acceptable to you?';
+const PROPOSE = 'May I know what consultancy fee or percentage you would be comfortable with? I can record your proposed terms and request our Business Development team to discuss them with you.';
+const CONTACT = 'Would you like our team to contact you to discuss and negotiate the consultancy charges?';
+const STD = 'Our standard charges are 8.33% plus applicable GST. For any special commercial discussion, I can connect you with our business development team.';
+const SHARE = 'Certainly. I will share your proposed charges with our Business Development team. Any revised fee or discount will be subject to management approval and confirmation by TeamLink. I will not confirm an unapproved rate.';
+const REPL_Q = 'Our standard replacement period is one month. Do you require a longer replacement period?';
+const MONTHS_Q = 'May I confirm how many months of replacement you are requesting?';
+const REPL_NOTED = 'Thank you for clarifying. I will note your requested replacement period and refer it to our Business Development team for review. Any extension beyond one month is subject to management approval and written confirmation in the agreement.';
+const URGENT = 'Absolutely. We understand the importance of urgent requirements. Our recruitment team can prioritize sourcing and screening relevant profiles based on your expectations.';
+const SUPPORT = {
+  Education: 'Thank you. We support educational institutions with recruitment for teaching and non-teaching positions.',
+  Medical: 'Thank you. We support healthcare institutions with recruitment for medical, faculty and non-medical positions.',
+  Manufacturing: 'Thank you. We support manufacturing companies with recruitment for various technical, non-technical and management positions.',
+};
+const TYPE_Q = {
+  Education: 'May I know whether you are representing a school, engineering college, degree college or university?',
+  Medical: 'May I know whether you are representing a medical college, hospital or clinic?',
+};
+const TYPES = {
+  Education: /\b(school|engineering college|degree college|junior college|polytechnic|university|college|institute|institution)\b/i,
+  Medical: /\b(medical college|nursing college|hospital|clinic|nursing home|diagnostic cent(re|er))\b/i,
+};
+const KIND_Q = 'May I know what kind of recruitment requirement you currently have: technical, non-technical, teaching, medical or administrative?';
+// "we need faculty members" names a kind of person, not a position
+const GENERIC = /^\s*(?:(?:we\s+)?(?:are\s+)?(?:looking for|need|require|want|hiring)\s+)?(?:(?:some|more|good|a few)\s+)?(?:(?:technical|non[- ]?technical|teaching|non[- ]?teaching|medical|non[- ]?medical|administrative|admin|faculty|staff)\b\s*(?:and\s+|or\s+|,\s*|\/\s*|&\s*)?)*(?:faculty|staff|candidates?|members?|people|employees|manpower|positions?|posts?|roles?)?\s*[.!]*\s*$/i;
+const ACCEPT = /\b(acceptable|accepted|accept|agreed?|fine|ok(ay)?|proceed|no problem|go ahead)\b/i;
+const DECLINE = /\b(not acceptable|not accept\w*|cannot accept|can'?t accept|not ok(ay)?|not fine|don'?t agree|not agree\w*|negot\w*|negoc\w*|reduce|discount|less|lower)\b/i;
+const greeting = (at = Date.now()) => {
+  const h = new Date(at + 19800000).getUTCHours();
+  return `Hello, good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}! This is the AI recruitment assistant from TeamLink Consultants. We help organizations find suitable candidates for their recruitment requirements. May I know which department or industry you are looking for recruitment support in: Education, Medical or Manufacturing?`;
+};
 
 // ---------- the client's questions (the guide's scenarios), answered first ----------
 const nc = () => 'I do not want to give you incorrect information. I can record your requirement and arrange confirmation from our concerned TeamLink representative.';
@@ -74,10 +104,11 @@ const I = [];
 const Ik = (id, re, answer, tag) => I.push({ id, re, answer, tag });
 Ik('stop', STOPWORDS, () => 'Understood. We respect your preference and will record your request to stop further communication.', 'OPTED_OUT');
 Ik('candcomplaint', /\b(candidates?|profiles?|(doctor|faculty|employee|staff) (you sent|sent))\b[^.?]{0,40}\b(not suitable|unsuitable|rejected|failed|absconded|left without|did not join|didn'?t join|mistake|wrong profile|poor|bad|not good)\b|\b(profiles?|candidates?) (are|were) not suitable\b/i, () => 'Thank you for the feedback. I have noted it and will forward it to the concerned BDE.', ESCALATE);
-Ik('discount', /\b(negot\w*|negoc\w*|nego)\b[^.?]{0,40}(\d+\s*%|percent|fee|charges?|commission|rate|price|terms)|\b(till|upto|up to|only|at)\s*\d+(\.\d+)?\s*%|\d+(\.\d+)?\s*%\s*(\+|plus|and)?\s*(\d+\s*%\s*)?gst|how much (will |can |could )?you (will |can |could )?(provide|offer|give|reduce|charge)|\b(reduce|discount|waive|special (rate|price|pricing)|lower (the )?(fee|charges?)|negotiat\w+[^.?]{0,15}(fee|charges?|rate)|too (high|much|costly|expensive)|bulk[^.?]{0,15}(rate|price|charges?))\b/i, () => 'Noted. We will discuss this with our management and inform you.', ESCALATE);
+Ik('high', /\b(charges?|fees?|rates?|commission|it)\b[^.?]{0,20}\b(high|costly|expensive|too much)\b|\btoo (high|costly|expensive)\b/i, () => 'I understand your concern. We help you save valuable time by sourcing and screening suitable candidates and coordinating interviews. Our goal is to help you find the right candidate for your organization.');
+Ik('discount', /\b(negot\w*|negoc\w*|nego)\b[^.?]{0,40}(\d+\s*%|percent|fee|charges?|commission|rate|price|terms)|\b(till|upto|up to|only|at)\s*\d+(\.\d+)?\s*%|\d+(\.\d+)?\s*%\s*(\+|plus|and)?\s*(\d+\s*%\s*)?gst|how much (will |can |could )?you (will |can |could )?(provide|offer|give|reduce|charge)|\b(reduce|discount|waive|special (rate|price|pricing)|lower (the )?(fee|charges?)|negotiat\w+[^.?]{0,15}(fee|charges?|rate)|bulk[^.?]{0,15}(rate|price|charges?))\b/i, () => STD, ESCALATE);
 Ik('cheaper', /\banother (consultancy|agency|firm)[^.?]{0,25}(less|cheaper|lower)\b|\b(charges?|fees?|rates?) (less|lower|cheaper)\b/i, () => 'We understand that commercial terms are important. We would be happy to explain our service process and discuss your expectations with our authorized team.', ESCALATE);
 Ik('refund', /\brefund\b/i, () => 'I understand your concern. Refunds are subject to the signed agreement and management approval. I can record your request and arrange a discussion with our authorized representative.', ESCALATE);
-Ik('replext', /\b(replacement)\b[^.?]{0,30}\b(\d+|two|three|four|six)\s*months?\b|\b(\d+|two|three|four|six)\s*months?\b[^.?]{0,25}\breplacement\b|\bextended replacement\b/i, () => 'Our standard policy includes one month of free replacement, subject to the signed agreement. We can discuss an extended period and any applicable additional charges with our authorized team.', ESCALATE);
+Ik('replext', /\b(replacement)\b[^.?]{0,30}\b(\d+|two|three|four|six)\s*months?\b|\b(\d+|two|three|four|six)\s*months?\b[^.?]{0,25}\breplacement\b|\bextended replacement\b/i, () => 'I understand your requirement. Our standard replacement period is one month as per the signed agreement.', ESCALATE);
 Ik('replcase', /\b(resign\w*|absconds?|absconded|leaves? without|left without|leaves? the job|quits?)\b/i, () => 'Replacement eligibility will depend on the conditions in the signed agreement. Our team can review the specific situation and explain the applicable process.', ESCALATE);
 Ik('replace', /\breplacement\b/i, () => 'Our standard policy includes one month of free replacement, subject to the signed agreement and its conditions.');
 Ik('free', /\b(without|no|free of)\b[^.?]{0,20}\b(consultancy )?(charges?|fees?)\b|\bfree (recruitment|service)/i, () => 'Thank you for your expectation. Our recruitment services are subject to agreed commercial terms. I can forward your request to our authorized team for review.', ESCALATE);
@@ -109,7 +140,10 @@ Ik('bot', /\b(are you|r u)\b[^.?]{0,15}\b(bot|robot|ai|human|real person|machine
 Ik('human', /\b(talk|speak|connect)\b[^.?]{0,20}\b(someone|person|human|executive|bde|representative|team)\b|\bhuman bde\b/i, () => 'Certainly. I have asked our BDE team to contact you, and I will share your details so you need not repeat them.', 'HOT - asked for a BDE');
 Ik('payment', /\b(send|share)\b[^.?]{0,15}\b(invoice|agreement|contract)\b/i, () => nc(), ESCALATE);
 Ik('novacancy', /\b(no|don'?t have|do not have|not having)\b[^.?]{0,25}\b(requirements?|vacanc\w+|openings?|hiring)\b|\bnot hiring\b/i, () => 'No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?', 'COLD - no requirement now');
-Ik('stopfuture', /\b(not interested|no need|no thanks)\b/i, () => 'Understood. Would you be comfortable if our team follows up when you have future recruitment requirements?', 'COLD - not interested now');
+Ik('stopfuture', /\b(not interested|no need|no thanks)\b/i, () => 'I understand. May I know if you are currently managing all recruitment internally, or if there is no active requirement at the moment?', 'COLD - not interested now');
+Ik('hrteam', /\b(internal|own|in[- ]house)\b[^.?]{0,15}\b(hr|recruitment|talent)\b|\b(we )?(already )?have (an? )?(hr|recruitment) (team|department)\b/i, () => 'That\'s absolutely fine. We can work as an additional recruitment support partner and help your HR team source suitable candidates, especially for urgent or difficult-to-close positions. This can reduce your team\'s recruitment workload.');
+Ik('think', /\bthink (about|over) (it|this)\b|\bwe(\'ll| will) (think|get back|let you know)\b/i, () => 'Of course. I understand. We would be happy to support your current openings, so you can evaluate our recruitment support. Shall I arrange a follow-up from our team?', 'WARM - will think about it');
+Ik('urgentq', /\b(can|could|will) you\b[^.?]{0,30}\b(provide|send|give|share|arrange)\b[^.?]{0,30}\b(candidates?|profiles?|cvs?|resumes?)\b[^.?]{0,20}\b(immediate\w*|urgent\w*|today|tomorrow|now)\b/i, () => 'We will make every effort to prioritize your requirement and share relevant profiles as soon as possible. Candidate availability and selection depend on the market and your interview process.');
 
 // department scenarios: a requirement detail that needs one relevant follow-up question; the answer is kept with the requirement
 const SCEN = [
@@ -153,8 +187,18 @@ const QUALRE = /\b(ph\.?\s?d|m\.?\s?tech|b\.?\s?tech|b\.?\s?e|mbbs|md|ms|dnb|gnm
 function summary(s) {
   return (s.reqs || []).map((r) => {
     const ps = (r.positions || []).map((p) => `${p.name}${p.vacancies ? ` x${p.vacancies}` : ''}${p.qual ? `, ${p.qual}` : ''}${p.exp ? `, ${p.exp}` : ''}${p.salary ? `, ${p.salary}` : ''}`).join('; ');
-    return [`${r.dept || '?'}${r.mfgDept ? ` / ${r.mfgDept}` : ''}`, r.org, ps, r.location && `loc ${r.location}`, r.joining && `join ${r.joining}`, r.other && `note ${r.other}`, (r.notes || []).length && `notes ${(r.notes || []).join(' / ')}`].filter(Boolean).join(' | ');
+    const terms = r.proposed ? `PROPOSED FEE: ${r.proposed}` : r.terms === 'ok' ? 'fee accepted' : r.terms === 'nego' ? 'wants to negotiate the fee' : null;
+    const repl = r.repl && r.repl !== 'standard' && r.repl !== 'ask' ? `REPLACEMENT ASKED: ${r.repl}` : null;
+    return [`${r.dept || '?'}${r.orgType ? ` / ${r.orgType}` : ''}`, r.org, ps, terms, repl, r.location && `loc ${r.location}`, r.joining && `join ${r.joining}`, r.other && `note ${r.other}`, (r.notes || []).length && `notes ${(r.notes || []).join(' / ')}`].filter(Boolean).join(' | ');
   }).join(' || ').slice(0, 700);
+}
+/** The requirement read back to the client before closing. */
+function readBack(r) {
+  const many = (r.positions || []).length > 1;
+  const each = (key) => (r.positions || []).map((p) => (many ? `${p.name} - ${p[key]}` : p[key])).join('; ');
+  return ['Let me quickly confirm your requirement:', `Organization: ${r.org}`, `Department: ${r.dept}`, `Position: ${r.positions.map((p) => p.name).join(', ')}`,
+    `Number of Vacancies: ${each('vacancies')}`, `Qualification: ${each('qual')}`, `Experience: ${each('exp')}`, `Location: ${r.location}`, `Salary Range: ${each('salary')}`,
+    `Joining: ${r.joining}`, 'Is everything correct?'].join('\n');
 }
 
 async function reply(conv, input, { state = {}, save = async () => {}, optOut } = {}) {
@@ -176,43 +220,47 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     return { ctx, calls: [], reply: text, written: true, trusted: [] };
   };
   const silent = async () => { await save(s); return { ctx, calls: [], reply: '', silent: true }; };
-  const newReq = (dept) => { s.reqs.push({ dept, org: null, mfgDept: null, positions: [], pi: 0, location: null, joining: null, other: null, notes: [], charged: false }); s.cur = s.reqs.length - 1; return R(); };
+  const newReq = (dept) => { s.reqs.push({ dept, orgType: null, org: null, kind: null, positions: [], posOk: false, location: null, joining: null, other: null, notes: [], terms: null, repl: null, confirmed: false }); s.cur = s.reqs.length - 1; return R(); };
+  const setDept = (r, text) => { r.dept = deptOf(text); const m = TYPES[r.dept] && String(text).match(TYPES[r.dept]); if (m) r.orgType = m[0]; };
 
   // where the flow is: the question to ask next for the current requirement
+  const ask = (step, q) => { s.step = step; return q; };
   const nextQ = () => {
     const r = R();
-    if (!r) { s.step = 'req'; return 'Do you currently have any recruitment requirements?'; }
-    if (!r.dept) { s.step = 'dept'; return 'Which department are you hiring for: Education, Medical or Manufacturing?'; }
-    if (!r.org) { s.step = 'org'; return ORG_Q[r.dept] || 'May I know your organization name?'; }
-    if (r.dept === 'Manufacturing' && !r.mfgDept) { s.step = 'mfgdept'; return 'Which department is this requirement for, such as Production, Quality, Maintenance or Engineering?'; }
-    if (!r.positions.length) { s.step = 'positions'; return 'Thank you! Which positions are you currently hiring for?'; }
-    const many = r.positions.length > 1;
-    for (const p of r.positions) {
-      for (const key of ['vacancies', 'qual', 'exp', 'salary']) {
-        if (!p[key]) { s.step = `p:${key}:${r.positions.indexOf(p)}`; return posAsk(key, p.name, many); }
-      }
-    }
-    for (const [key, q] of REQ_FIELDS) if (!r[key]) { s.step = `r:${key}`; return q; }
+    if (!r || !r.dept) return ask('dept', 'Which department are you looking for recruitment support in: Education, Medical or Manufacturing?');
+    if (TYPE_Q[r.dept] && !r.orgType && !r.org) return ask('orgtype', TYPE_Q[r.dept]);
+    if (!r.org) return ask('org', ORG_Q[r.dept] || 'May I know your organization name?');
+    // the client brought up the fee or the replacement period: that is settled first
+    if (r.terms === 'propose') return ask('propose', PROPOSE);
+    if (r.terms === 'contact') return ask('contact', CONTACT);
+    if (r.repl === 'ask') return ask('replm', MONTHS_Q);
+    if (!r.positions.length) return r.kind ? ask('positions', 'Certainly! Could you please tell me which specific positions you are looking to fill?') : ask('kind', KIND_Q);
+    if (!r.posOk) return ask('confirmpos', `Understood. So, you are looking for ${r.positions.map((p) => p.name).join(' and ')}, correct?`);
+    for (const [i, p] of r.positions.entries()) if (!p.vacancies) return ask(`p:vacancies:${i}`, posAsk('vacancies', p.name));
+    if (!r.joining) return ask('r:joining', 'Are these positions urgent, or do you have a specific joining timeline?');
+    if (!r.terms) return ask('terms', r.repl ? TERMS_AGAIN : TERMS);
+    if (!r.repl) return ask('repl', REPL_Q);
+    for (const [i, p] of r.positions.entries()) for (const key of ['qual', 'exp']) if (!p[key]) return ask(`p:${key}:${i}`, posAsk(key, p.name));
+    if (!r.location) return ask('r:location', 'Which is the job location?');
+    for (const [i, p] of r.positions.entries()) if (!p.salary) return ask(`p:salary:${i}`, posAsk('salary', p.name));
+    if (!r.other) return ask('r:other', 'Any mandatory skills or additional requirements?');
+    if (!r.confirmed) return ask('confirm', readBack(r));
     s.step = 'done';
     return null;
   };
-  const advance = () => {
-    const r = R();
-    // the terms are explained once, right after the positions are known (guide: "Mandatory Department-Based Conversation Flow")
-    const firstDetail = r && r.positions.length && !r.charged;
+  // the next question, with what has to be said before it in the same message
+  const advance = (before) => {
     const q = nextQ();
-    if (firstDetail) { r.charged = true; say(FEE); if (q) say(`Now, let me understand your requirements in detail. ${q}`); }
-    else if (q) say(q);
-    if (!q) {
-      const hot = (s.reqs || []).some((x) => x.positions.some((p) => p.vacancies && p.salary));
-      say('Thank you. I have noted your requirement. Our BDE will contact you shortly to take this forward.');
-      tell(`${hot ? 'HOT' : 'WARM'} lead - requirement complete`);
-    }
+    say([before, q].filter(Boolean).join('\n\n'));
+    if (s.step === 'confirm') tell('WARM lead - requirement collected, waiting for their confirmation');
   };
-  const resume = () => {
-    const q = nextQ();
-    if (q && s.step !== 'done') say(q);
+  const resume = () => { if (s.step !== 'done') advance(); };
+  const close = (before) => {
+    const r = R(); r.confirmed = true; s.step = 'done';
+    say([before, 'Thank you for confirming. We appreciate your time and the opportunity to support your recruitment requirements. Our team will connect with you regarding the next steps. Have a wonderful day!'].filter(Boolean).join(' '));
+    tell(`${r.positions.some((p) => p.vacancies && p.salary) ? 'HOT' : 'WARM'} lead - requirement complete`);
   };
+  const toFuture = () => { s.step = 'future'; say('No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?'); tell('COLD - no requirement now'); };
 
   // ---- the rules that come before everything ----
   if (s.step === 'closed') return silent();
@@ -240,58 +288,130 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     tell(`CANDIDATE - job seeker on the BDE line: ${t.slice(0, 100)}`);
     return finish();
   }
-  if ((!s.step || s.step === 'req') && CANDIDATE.test(t) && !/\b(hiring|recruit\w*|vacanc\w+ (in|at) our|our (company|college|hospital))\b/i.test(t)) {
+  const fresh = !s.step || s.step === 'req' || (s.step === 'dept' && !R());
+  if (fresh && CANDIDATE.test(t) && !/\b(hiring|recruit\w*|vacanc\w+ (in|at) our|our (company|college|hospital))\b/i.test(t)) {
     s.step = 'cand';
     say('Thank you. This line is for employers\' recruitment requirements. I will pass your message to our recruitment team. May I know your name and the role you are looking for?');
     return finish();
   }
 
-  // a follow-up answer to a scenario question ("Is Ph.D. mandatory...?"): kept with the requirement, then the flow goes on
+  const flowStep = /^(dept|orgtype|org|kind|positions|confirmpos|terms|propose|contact|repl|replm|confirm|fix|p:|r:)/.test(s.step || '');
+  const flowing = flowStep && !!R();
+  const asking = QUESTION.test(t) || /\b(can you|could you|do you|will you|are you|need to know)\b/i.test(t);
+
+  // why they are not interested, then nothing more is pushed
+  if (s.step === 'why' && !asking) {
+    s.step = 'closed_future'; ctx.notInterested = true;
+    say('Understood. We would be happy to support you whenever recruitment assistance is needed.');
+    tell(`COLD - not interested: ${t.slice(0, 80)}`);
+    return finish();
+  }
+
+  // a follow-up answer to a question the bot asked on the way ("Is Ph.D. mandatory...?"): kept with the requirement, then the flow goes on
   if (s.follow && !QUESTION.test(t) && !(deptOf(t) && /\b(need|require|hiring|looking|vacanc\w+)\b/i.test(t))) {
     const lbl = s.follow; s.follow = null;
     const r = R();
     if (r) r.notes.push(`${lbl}: ${t.slice(0, 100)}`); else (s.misc = s.misc || []).push(`${lbl}: ${t.slice(0, 100)}`);
-    if (/^(dept|org|mfgdept|positions|p:|r:)/.test(s.step || '')) { advance(); return finish(); }
+    if (lbl === 'proposed fee') { say(SHARE); tell(`ESCALATION - proposed fee: ${t.slice(0, 80)}`); return finish(); }
+    if (flowing) { advance(); return finish(); }
     say('Thank you. I have noted this for our BDE, who will follow up with you.');
     tell(`FU - ${lbl}: ${t.slice(0, 100)}`);
     return finish();
   }
 
+  // ---- the answers to the terms and replacement questions (before the client's questions: "can you negotiate?" is such an answer) ----
+  if (flowing && s.step === 'terms') {
+    const r = R();
+    const longer = /\b(replacement|months?)\b/i.test(t);
+    const declined = DECLINE.test(t) || NO.test(t);
+    if (!declined && !asking && (YES.test(t) || ACCEPT.test(t) || longer)) {
+      if (YES.test(t) || ACCEPT.test(t)) r.terms = 'ok';
+      if (longer) { const n = numberIn(t); if (n > 1) { r.repl = `${n} months`; tell(`ESCALATION - replacement ${n} months`); advance(REPL_NOTED); } else { r.repl = 'ask'; advance('Understood.'); } return finish(); }
+      advance('Thank you for confirming. I will note that the commercial terms are acceptable.'); return finish();
+    }
+    if (declined) {
+      const pct = /\d+(\.\d+)?\s*(%|percent)/i.test(t);
+      if (pct) r.proposed = t.slice(0, 80);
+      r.terms = pct ? 'contact' : 'propose';
+      tell(`ESCALATION - fee not accepted: ${t.slice(0, 80)}`);
+      advance('I understand. We are open to discussing your concerns.'); return finish();
+    }
+  }
+  if (flowing && s.step === 'propose' && !asking) {
+    const r = R();
+    if (AMBIG.test(t) || YES.test(t)) { advance(); return finish(); }
+    if (!NO.test(t)) r.proposed = t.slice(0, 80);
+    r.terms = 'contact';
+    tell(`ESCALATION - proposed fee: ${t.slice(0, 80)}`);
+    advance(); return finish();
+  }
+  if (flowing && s.step === 'contact' && !asking) {
+    const r = R(); const no = NO.test(t);
+    r.terms = 'nego';
+    tell(`ESCALATION - fee discussion ${no ? 'not asked for' : 'wanted'}${r.proposed ? `, proposed: ${r.proposed}` : ''}`);
+    advance(no ? 'Understood. I have noted it.' : SHARE); return finish();
+  }
+  if (flowing && (s.step === 'repl' || s.step === 'replm') && !asking) {
+    const r = R(); const n = numberIn(t);
+    if (n > 1) { r.repl = `${n} months`; tell(`ESCALATION - replacement ${n} months`); advance(REPL_NOTED); return finish(); }
+    if (NO.test(t) || n === 1 || /\b(standard|enough|fine|ok(ay)?|acceptable)\b/i.test(t)) { r.repl = 'standard'; advance(); return finish(); }
+    if (s.step === 'repl' && (YES.test(t) || /\b(longer|more|extend\w*)\b/i.test(t))) { r.repl = 'ask'; advance(); return finish(); }
+    if (s.step === 'replm') { r.repl = t.slice(0, 60); tell(`ESCALATION - replacement: ${t.slice(0, 60)}`); advance(REPL_NOTED); return finish(); }
+    advance(); return finish();
+  }
+
   // ---- the client's questions: answered first, then the flow goes on ----
-  const asking = QUESTION.test(t) || /\b(can you|could you|do you|will you|are you|need to know)\b/i.test(t);
   const hits = I.filter((q) => q.re.test(t));
-  const SUP = { discount: ['fee', 'replace', 'cheaper', 'free'], cheaper: ['fee', 'discount'], replext: ['replace'], replcase: ['replace'], refund: ['replace', 'fee'], free: ['fee'], candcomplaint: ['replace'], human: ['whois'], bot: ['whois'], meeting: ['callback'], services: ['whois', 'provideedu', 'providemed', 'providemfg'], paid: ['fee'], paymentterms: ['fee'], agreement: ['agreevalid'], profile: ['whois'], proposal: ['fee'], timeline: ['process'], process: ['timeline'], coverage: ['services'] };
+  const SUP = { high: ['fee', 'discount'], discount: ['fee', 'replace', 'cheaper', 'free'], cheaper: ['fee', 'discount', 'high'], replext: ['replace'], replcase: ['replace'], refund: ['replace', 'fee'], free: ['fee'], candcomplaint: ['replace'], human: ['whois'], bot: ['whois'], meeting: ['callback'], services: ['whois', 'provideedu', 'providemed', 'providemfg'], paid: ['fee'], paymentterms: ['fee'], agreement: ['agreevalid'], profile: ['whois'], proposal: ['fee'], timeline: ['process'], process: ['timeline'], coverage: ['services'], urgentq: ['provideedu', 'providemed', 'providemfg'] };
   const hid = new Set(hits.flatMap((h) => SUP[h.id] || []));
   const real = hits.filter((h) => !hid.has(h.id));
-  const stepAnswer = s.step && (/^(p:|r:)/.test(s.step) || ['org', 'mfgdept', 'positions', 'dept'].includes(s.step));
+  const stepAnswer = flowStep;
   // while a detail is being asked, only a real question (or a commercial / complaint topic) is a question; "Ph.D" etc. in an answer is not
-  const usable = (stepAnswer && !asking) ? real.filter((h) => ['fee', 'discount', 'refund', 'replext', 'replcase', 'cheaper', 'free', 'candcomplaint', 'ceo', 'badexp', 'human', 'bot', 'agreement', 'nda'].includes(h.id)) : real;
-  if (usable.length && (asking || !stepAnswer || usable.some((h) => h.tag === ESCALATE))) {
+  const usable = (stepAnswer && !asking) ? real.filter((h) => ['fee', 'high', 'discount', 'refund', 'replext', 'replcase', 'cheaper', 'free', 'candcomplaint', 'ceo', 'badexp', 'human', 'bot', 'agreement', 'nda', 'hrteam', 'think', 'stopfuture', 'novacancy'].includes(h.id)) : real;
+  if (usable.length && (asking || !stepAnswer || usable.some((h) => h.tag || ['high', 'hrteam'].includes(h.id)))) {
     const first = usable[0];
-    // the second time the client presses on the fee: only "we will inform you" (founder 2026-12-22)
-    if (first.id === 'discount' && s.flags.includes('DISCOUNT_ASKED')) say('We will inform you once we hear from our management.'); else say(first.answer());
-    if (first.id === 'discount') s.flags.push('DISCOUNT_ASKED');
+    if (first.id === 'discount') {
+      tell(`ESCALATION - discount: ${t.slice(0, 80)}`);
+      const r = flowing ? R() : null;
+      if (!r) { say(`${STD}\n\nMay I know what consultancy fee or percentage you would be comfortable with?`); s.follow = 'proposed fee'; return finish(); }
+      if (r.terms === 'nego') { advance('Noted. Any revised fee or discount is subject to management approval and confirmation by TeamLink.'); return finish(); }
+      const pct = /\d+(\.\d+)?\s*(%|percent)/i.test(t);
+      if (pct) r.proposed = t.slice(0, 80);
+      r.terms = pct ? 'contact' : 'propose';
+      advance(STD); return finish();
+    }
+    if (first.id === 'replext') {
+      const r = flowing ? R() : null; const n = numberIn(t);
+      tell(`ESCALATION - replacement: ${t.slice(0, 80)}`);
+      if (!r) { say(`${first.answer()} ${n > 1 ? REPL_NOTED : MONTHS_Q}`); if (!(n > 1)) s.follow = 'replacement months'; return finish(); }
+      r.repl = n > 1 ? `${n} months` : 'ask';
+      advance(n > 1 ? `${first.answer()} ${REPL_NOTED}` : first.answer()); return finish();
+    }
+    say(first.answer());
     if (first.tag === 'OPTED_OUT') { s.step = 'closed'; if (typeof optOut === 'function') await optOut(t).catch(() => {}); tell('OPTED_OUT'); return finish(); }
-    if (first.id === 'stopfuture' || first.id === 'novacancy') { s.step = 'future'; s.flags.push('COLD'); tell('COLD - no requirement now'); return finish(); }
+    if (first.id === 'stopfuture') { s.step = 'why'; s.flags.push('COLD'); tell('COLD - not interested now'); return finish(); }
+    if (first.id === 'novacancy') { s.step = 'future'; s.flags.push('COLD'); tell('COLD - no requirement now'); return finish(); }
     if (first.tag) { tell(first.tag === ESCALATE ? `ESCALATION - ${first.id}` : first.tag); }
-    const flowing = s.step && !['done', 'candidate_done', 'future', 'closed_future'].includes(s.step);
     if (/\?/.test(first.answer())) { s.follow = first.id; } // the answer asks the client something: what they write next is kept as a note
     else if (flowing) resume(); // the flow's pending question is asked once more
     else if (/^provide/.test(first.id)) { const d = first.id === 'provideedu' ? 'Education' : first.id === 'providemed' ? 'Medical' : 'Manufacturing'; newReq(d); say(nextQ()); }
-    else if (first.id === 'services') { s.step = 'req'; say('Which department would you like to discuss?'); }
+    else if (first.id === 'services') { s.step = 'dept'; say('Which department would you like to discuss?'); }
     return finish();
   }
 
-  // ---- the department scenarios: a detail given by the client that needs one relevant follow-up ----
+  // ---- the client starts with a need, or brings another department after a finished requirement: a separate record ----
   const dept0 = deptOf(t);
-  if (['done', 'candidate_done', 'req'].includes(s.step) || !s.step) {
-    // the client starts with a need ("we need faculty") or, after a finished requirement, brings another department: a separate requirement record
+  if (['done', 'candidate_done', 'req'].includes(s.step) || fresh) {
     const same = s.step === 'done' && R() && R().dept === dept0;
     if (dept0 && !same && !GREET.test(t) && t.length > 6 && !YES.test(t) && !NO.test(t)) {
-      const r = newReq(dept0);
-      if (/\b(need|require|looking|hiring|vacanc\w+|want)\b/i.test(t) && splitPositions(t).length) r.hint = t.slice(0, 120);
+      const r = newReq(null);
+      setDept(r, t);
+      if (/\b(need|require|looking|hiring|vacanc\w+|want)\b/i.test(t)) {
+        const named = splitPositions(t).filter((x) => !GENERIC.test(x) && !/\b(recruit\w*|hiring|support|requirement)\b/i.test(x));
+        if (named.length) r.hint = named;
+      }
       s.flags.push('REQUIREMENT');
-      say(`Certainly. I can help with your ${dept0} recruitment requirement.`);
+      say(`Certainly. I can help with your ${r.dept} recruitment requirement.`);
       say(nextQ());
       return finish();
     }
@@ -300,22 +420,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   // ---- the flow ----
   // the campaign's own message asked the requirement question (Yes / No buttons): a first "YES" (even with "good morning" in front) answers it
   const tt = t.replace(/^\s*((hi+|hello+|hey+|hai|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\s,.!]*)+/i, '').trim();
-  if (!s.step && tt && tt !== t && (YES.test(tt) || NO.test(tt))) {
-    if (NO.test(tt)) { s.step = 'future'; say('No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?'); tell('COLD - no requirement now'); return finish(); }
-    newReq(null); say('Great!'); say(nextQ()); return finish();
-  }
-  if (!s.step) {
-    if (YES.test(t)) { newReq(deptOf(t)); say('Great!'); say(nextQ()); return finish(); }
-    s.step = 'req';
-    say('Greetings from TeamLink Consultants! Do you currently have any recruitment requirements?');
+  if (fresh) {
+    if (NO.test(tt)) { toFuture(); return finish(); }
+    if (YES.test(tt)) { newReq(null); say('Great!'); say(nextQ()); return finish(); }
+    s.step = 'dept';
+    say(greeting());
     return finish();
-  }
-  if (s.step === 'req') {
-    if (NO.test(t)) { s.step = 'future'; say('No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?'); tell('COLD - no requirement now'); return finish(); }
-    if (YES.test(t) || /\b(need|require|looking|hiring|vacanc\w+)\b/i.test(t)) { newReq(deptOf(t)); say('Great!'); say(nextQ()); return finish(); }
-    if (deptOf(t) && !GREET.test(t)) { newReq(deptOf(t)); say(nextQ()); return finish(); }
-    if (GREET.test(t) || AMBIG.test(t)) { say('Do you currently have any recruitment requirements?'); return finish(); }
-    say('Do you currently have any recruitment requirements?'); return finish();
   }
   if (s.step === 'future') {
     if (YES.test(t)) { say('Thank you. We will follow up when you have a requirement.'); tell('COLD - future contact allowed'); }
@@ -325,49 +435,53 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   }
   if (s.step === 'closed_future') {
     if (AMBIG.test(t) || GREET.test(t)) return silent();
-    s.step = 'req'; say('Do you currently have any recruitment requirements?'); return finish();
+    s.step = 'dept'; s.cur = s.reqs.length; say(nextQ()); return finish();
   }
   if (s.step === 'dept') {
-    const d = deptOf(t);
-    if (!d) { say('We support Education, Medical and Manufacturing recruitment. Which department are you hiring for?'); return finish(); }
-    R().dept = d; say(nextQ()); return finish();
-  }
-  if (s.step === 'org') {
-    if (!t || t.length > 90 || YES.test(t) || NO.test(t) || AMBIG.test(t)) { say(nextQ()); return finish(); }
-    const r = R(); r.org = sentenceCase(t.replace(/^(it'?s|it is|we are|this is|our (company|college|hospital) is|name is)\s+/i, '')).slice(0, 90);
-    const q = nextQ();
-    if (s.step === 'positions' && r.hint) { // they told us the position already
-      r.positions = splitPositions(r.hint).map((name) => ({ name }));
-      r.hint = null;
-      if (r.positions.length) { advance(); return finish(); }
+    if (!deptOf(t)) {
+      if (NO.test(t)) { toFuture(); return finish(); }
+      say('We support Education, Medical and Manufacturing recruitment. Which department are you hiring for?'); return finish();
     }
-    say(q); return finish();
+    setDept(R() || newReq(null), t); say(nextQ()); return finish();
   }
-  if (s.step === 'mfgdept') {
-    const r = R(); r.mfgDept = sentenceCase(t).slice(0, 60);
-    if (!r.positions.length && r.hint) { r.positions = splitPositions(r.hint).map((name) => ({ name })); r.hint = null; }
-    advance(); return finish();
+  if (flowing && s.step === 'orgtype') {
+    if (!t || t.length > 90 || YES.test(t) || NO.test(t) || AMBIG.test(t)) { advance(); return finish(); }
+    R().orgType = sentenceCase(t).slice(0, 60); advance('Understood.'); return finish();
   }
-  if (s.step === 'positions') {
+  if (flowing && s.step === 'org') {
+    if (!t || t.length > 90 || YES.test(t) || NO.test(t) || AMBIG.test(t)) { advance(); return finish(); }
+    const r = R(); r.org = sentenceCase(t.replace(/^(it'?s|it is|we are|this is|our (company|college|hospital) is|name is)\s+/i, '')).slice(0, 90);
+    if (r.hint) { r.positions = r.hint.map((name) => ({ name })); r.hint = null; } // they told us the position already
+    advance(SUPPORT[r.dept]); return finish();
+  }
+  if (flowing && (s.step === 'kind' || s.step === 'positions')) {
     const r = R();
     const pos = splitPositions(t);
-    if (!pos.length || YES.test(t) || NO.test(t) || AMBIG.test(t)) { say(nextQ()); return finish(); }
-    r.positions = pos.map((name) => ({ name }));
+    if (!pos.length || YES.test(t) || NO.test(t) || AMBIG.test(t)) { advance(); return finish(); }
+    if (s.step === 'kind') { r.kind = t.slice(0, 60); if (GENERIC.test(t)) { advance(); return finish(); } }
+    r.positions = pos.map((name) => ({ name })); r.posOk = false;
     // a message that already carries a count, experience or salary for a single position
     if (r.positions.length === 1) { const p = r.positions[0]; const n = t.match(/\b(\d{1,4})\s*(?:vacanc|posts?|openings?|members?|nos?)/i); if (n) p.vacancies = n[1]; const e = t.match(EXP); if (e) p.exp = e[0]; const sa = t.match(SAL); if (sa) p.salary = sa[0]; const q = t.match(QUALRE); if (q) p.qual = q[0]; }
-    // a scenario word inside the answer ("Ph.D faculty") becomes a follow-up question after the terms
+    // a scenario word inside the answer ("Ph.D faculty") is kept as a note
     const sc = SCEN.find(([re]) => re.test(t));
     if (sc && sc[2]) r.notes.push(`${sc[2]}: mentioned`);
     advance();
     return finish();
   }
+  if (flowing && s.step === 'confirmpos') {
+    const r = R();
+    if (NO.test(t)) { r.positions = []; r.kind = r.kind || 'asked'; advance(); return finish(); }
+    if (YES.test(t) || ACCEPT.test(t)) { r.posOk = true; advance('Great! We can help you identify suitable candidates based on your qualification, experience and other requirements.'); return finish(); }
+    if (numberIn(t)) { r.posOk = true; r.positions[0].vacancies = String(numberIn(t)); advance(); return finish(); }
+    r.positions = splitPositions(t).map((name) => ({ name })); advance(); return finish(); // they wrote the position again
+  }
   const pm = /^p:(vacancies|qual|exp|salary):(\d+)$/.exec(s.step || '');
-  if (pm) {
+  if (pm && R()) {
     const r = R(); const p = r.positions[Number(pm[2])]; const key = pm[1];
-    if (AMBIG.test(t) || YES.test(t) || NO.test(t)) { say(nextQ()); return finish(); }
+    if (AMBIG.test(t) || YES.test(t) || NO.test(t)) { advance(); return finish(); }
     // a scenario sentence is a question to ask back, then the flow resumes
     const sc = !asking && SCEN.find(([re]) => re.test(t) && (key === 'salary' || !/accommodation|food|relocat/i.test(t)));
-    if (key === 'vacancies' && !numberIn(t) && asking) { say(nextQ()); return finish(); }
+    if (key === 'vacancies' && !numberIn(t) && asking) { advance(); return finish(); }
     if (key === 'vacancies') {
       p.vacancies = String(numberIn(t) || t.slice(0, 40));
       // "CSE 3, ECE 2": each position takes its own number
@@ -389,13 +503,21 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     advance(); return finish();
   }
   const rm = /^r:(location|joining|other)$/.exec(s.step || '');
-  if (rm) {
+  if (rm && R()) {
     const r = R(); const key = rm[1];
-    if ((AMBIG.test(t) || NO.test(t)) && key !== 'other') { say(nextQ()); return finish(); }
+    if ((AMBIG.test(t) || NO.test(t)) && key !== 'other') { advance(); return finish(); }
     r[key] = NO.test(t) && key === 'other' ? 'none' : t.slice(0, 120);
-    advance(); return finish();
+    advance(key === 'joining' && /\b(immediate\w*|urgent\w*|asap|right away)\b/i.test(t) ? URGENT : null); return finish();
   }
-  // done / candidate_done / anything else: a short note for the human BDE, or a new requirement handled above
+  if (flowing && s.step === 'confirm') {
+    if (YES.test(t) || /^\s*(all )?(correct|right|ok(ay)?|fine|perfect)\b/i.test(t)) { close(); return finish(); }
+    if (/^\s*(no+|nope|not correct|wrong)\s*[.!]*\s*$/i.test(t)) { s.step = 'fix'; say('Sure. Please tell me what needs to be corrected.'); return finish(); }
+    R().notes.push(`correction: ${t.slice(0, 100)}`); close('I have noted the correction.'); return finish();
+  }
+  if (flowing && s.step === 'fix') { R().notes.push(`correction: ${t.slice(0, 100)}`); close('I have noted the correction.'); return finish(); }
+  // a requirement begun under the earlier flow: its next question
+  if (flowStep && R()) { advance(); return finish(); }
+  // done / candidate_done / anything else: a short note for the human BDE
   if (AMBIG.test(t) || GREET.test(t) || ((YES.test(t) || NO.test(t)) && t.split(/\s+/).length <= 4)) return silent();
   const sc = SCEN.find(([re]) => re.test(t));
   if (sc && sc[1] && sc[2]) { s.follow = sc[2]; say(sc[1]); return finish(); }
