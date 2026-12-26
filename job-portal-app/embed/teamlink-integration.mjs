@@ -673,6 +673,7 @@ function startSkippedReimport() {
     const { withUser } = await portal();
     const { reimportSkipped } = await import('./reimport-skipped.mjs');
     const t = await reimportSkipped({ withUser, system: SYSTEM, handler: route.route.stack.at(-1).handle, helpers: sheet, log });
+    if (t.named) log(`names taken from the email: ${t.named}`);
     if (t.files || t.failed) log(`skipped rows again: ${t.files} file(s), ${t.rows} row(s): ${t.added} added, ${t.already} already there, ${t.noContact} with no number or email, ${t.failed} failed`);
   };
   const first = setTimeout(() => run().catch((err) => log('skipped rows again:', String((err && err.message) || err).slice(0, 160))), 3 * 60 * 1000);
@@ -1037,7 +1038,7 @@ export function teamlinkFrontRouter({ root, express }) {
         if (out.ok) { const list = (await out.json()).emails; if (Array.isArray(list) && list.length) present = list.map((e) => String(e).toLowerCase()); }
       } catch { /* the table still shows */ }
     }
-    const rows = await withUser(SYSTEM, async (c) => (await c.query(
+    let rows = await withUser(SYSTEM, async (c) => (await c.query(
       `with who as (
          /* every recruiter sees every recruiter's counts (founder 2026-12-26); BDE and the rest stay apart. "open" = whose lists of names may be opened:
             their own, a team lead their team's, the Admin everyone's */
@@ -1074,7 +1075,19 @@ export function teamlinkFrontRouter({ root, express }) {
               coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri, y.reasons, w.open
          from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id left join why y on y.recruiter_id = w.id
         where ($1 <> '' and w.open) or $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0
-        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), present])).rows);
+        order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), null])).rows);
+    /* The Admin's table lists the people HRMS has today; everybody else's imports are one "Others" line, so the totals above never change
+       with who has left or with TeamLink being slow to answer (founder 2026-12-26: "40k undali, 39k enduku"). */
+    if (!me && present) {
+      const here = []; const gone = [];
+      for (const x of rows) (present.includes(String(x.email || '').toLowerCase()) ? here : gone).push(x);
+      if (gone.length) {
+        const sum = { id: '_others', name: 'Others (not in HRMS now)', email: '', open: true, other: true, reasons: {} };
+        for (const k of ['sent', 'files', 'rows_read', 'created', 'merged', 'skipped', 'shine', 'naukri']) sum[k] = gone.reduce((t, x) => t + (Number(x[k]) || 0), 0);
+        here.push(sum);
+      }
+      rows = here;
+    }
     // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
     let joined = null;
     if (pushSecret()) {
@@ -1100,12 +1113,14 @@ export function teamlinkFrontRouter({ root, express }) {
                 coalesce(sum(merged_count) filter (where today), 0)::int as "todayAlready"
            from f`, [me])).rows[0]);
     }
+    const total = (await withUser(SYSTEM, async (c) => (await c.query('select count(*)::int as n from candidates')).rows[0])).n;
     return res.json({
+      total,
       mine,
       present: !!present,
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
       people: rows.map((x) => ({
-        sent: x.sent, joined: joined ? mineOf(x).length : null, open: x.open,
+        sent: x.sent, joined: joined && !x.other ? mineOf(x).length : null, open: x.open, other: !!x.other,
         id: x.id, name: x.name, email: String(x.email || '').toLowerCase(), reasons: (x.open && x.reasons) || {}, position: x.position_code || x.employee_id || '', department: x.department || '', files: x.files, rows: x.rows_read,
         created: x.created, merged: x.merged, skipped: x.skipped, shine: x.shine, naukri: x.naukri, lastImport: x.last_import,
       })),

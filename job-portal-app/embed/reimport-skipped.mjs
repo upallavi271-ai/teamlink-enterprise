@@ -12,7 +12,7 @@ const SOURCE = /\b(white\s*start|green\s*start|naukri|google|shine|linked\s*in|i
 const STATUS = /^(not\s+interested|interested|call\s*back|call\s*not|hold|on\s+hold|rejected|busy|switch(ed)?\s*off|follow\s*up|not\s+connected|not\s+answered|completed|login time)\b/i;
 const clean = (v) => String(v == null ? '' : v).replace(/_x000D_/g, ' ').replace(/\s+/g, ' ').trim();
 
-export function peopleFromSkipped(skippedRows, { cleanPhone, notAName, extractEmail }) {
+export function peopleFromSkipped(skippedRows, { cleanPhone, notAName, extractEmail, nameFromEmail }) {
   const mobile = (v) => {
     if (!v || /[A-Za-z]/.test(v) || /^\d*\.\d+$/.test(v)) return '';
     const p = cleanPhone(v).phone;
@@ -36,7 +36,7 @@ export function peopleFromSkipped(skippedRows, { cleanPhone, notAName, extractEm
     const used = new Set([nameAt, phoneAt, mailAt]);
     const rest = cells.filter((v, i) => v && !used.has(i) && !/^4\d{4}(\.\d+)?$/.test(v));
     people.push({
-      name: nameAt < 0 ? NO_NAME : cells[nameAt], phone, email,
+      name: nameAt < 0 ? ((nameFromEmail && nameFromEmail(email)) || NO_NAME) : cells[nameAt], phone, email,
       source: rest.find((v) => v.length <= 40 && SOURCE.test(v)) || '',
       status: rest.find((v) => v.length <= 40 && STATUS.test(v)) || '',
       comments: rest.join(' | ').slice(0, 2000),
@@ -63,7 +63,20 @@ export async function reimportSkipped({ withUser, system, handler, helpers, log 
       where coalesce(i.skipped_count, 0) > 0 and coalesce(i.filename, '') not like 'skipped rows again %'
         and not exists (select 1 from candidate_imports d where d.filename = 'skipped rows again ' || i.id || '.csv')
       order by i.created_at`)).rows);
-  const total = { files: 0, rows: 0, added: 0, already: 0, noContact: 0, failed: 0 };
+  const total = { files: 0, rows: 0, added: 0, already: 0, noContact: 0, failed: 0, named: 0 };
+  /* people already taken in as "Name not given": the name from their email, 100 to a transaction */
+  if (helpers.nameFromEmail) {
+    const nameless = await withUser(system, async (c) => (await c.query(
+      `select id, email from candidates where name = $1 and coalesce(email, '') <> ''`, [NO_NAME])).rows);
+    const named = nameless.map((x) => [x.id, helpers.nameFromEmail(x.email)]).filter((x) => x[1]);
+    for (let from = 0; from < named.length; from += 100) {
+      // eslint-disable-next-line no-await-in-loop
+      await withUser(system, async (c) => {
+        for (const [id, name] of named.slice(from, from + 100)) await c.query('update candidates set name = $2 where id = $1', [id, name]);
+      });
+    }
+    total.named = named.length;
+  }
   for (const f of files) {
     const { people, noContact } = peopleFromSkipped(f.skipped_rows, helpers);
     total.noContact += noContact;
