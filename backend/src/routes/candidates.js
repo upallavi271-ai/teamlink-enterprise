@@ -2721,7 +2721,10 @@ async function loadInScope(req, res) {
       res.status(403).json(OUT_OF_SCOPE);
       return null;
     }
-  } else if (!s.global && !SC_POOL(req.user) && decorated.applications.length === 0 && !(await ADDED.addedBy(req.user.id, candidate.id))) {
+  } else if (!s.global && !SC_POOL(req.user) && decorated.applications.length === 0 && !(await ADDED.addedBy(req.user.id, candidate.id))
+    // A PERSON ON NO REQUIREMENT YET opens for whoever the list shows them to (utils/scope.js unattachedPersonOk, the list's own rule).
+    // Without this a TL saw them in Candidates and got "outside your access scope" on the click (2026-12-26).
+    && !(!(candidate.applications || []).length && unattachedPersonOk(req.user, candidate.source))) {
     res.status(403).json(OUT_OF_SCOPE);
     return null;
   }
