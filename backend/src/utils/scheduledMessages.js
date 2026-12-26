@@ -439,7 +439,19 @@ function selectionUtility(g, ctx) {
   const role = ctx && ctx.requirement && ctx.requirement !== 'the role' ? ctx.requirement : 'new';
   return { name: SELECTION_TPL, language: 'en', vars: [(ctx && ctx.name) || 'there', role], fallback: true };
 }
-const utilityFor = (g, ctx) => interviewUtility(g, ctx) || selectionUtility(g, ctx);
+
+// THE "CLIENT FEEDBACK PENDING" MESSAGE OUTSIDE THE 24-HOUR WINDOW (2026-12-26: Dharani's was refused, 131049): the same cause again. It goes on the UTILITY
+// template tl_feedback_pending ("Hi {{1}}, this is an update on your job application. Position: {{2}} Status: Interview completed. Client feedback is
+// awaited..."): first name, role. It was sent to Meta from the template screen, which only offers en_US. `fallback`: until Meta approves it (or in an
+// account that does not have it) the message goes the old way.
+const FEEDBACK_TPL = 'tl_feedback_pending';
+function feedbackUtility(g, ctx) {
+  const s = g && g.schedule;
+  if (!s || s.trigger !== 'client_feedback') return null;
+  const role = ctx && ctx.requirement && ctx.requirement !== 'the role' ? ctx.requirement : 'the role you applied for';
+  return { name: FEEDBACK_TPL, language: 'en_US', vars: [(ctx && ctx.name) || 'there', role], fallback: true };
+}
+const utilityFor = (g, ctx) => interviewUtility(g, ctx) || selectionUtility(g, ctx) || feedbackUtility(g, ctx);
 
 // is this row part of a schedule an ATS trigger made (not one a person scheduled by hand)?
 function autoSchedule(g) { return !!(g && g.schedule && g.schedule.trigger); }
