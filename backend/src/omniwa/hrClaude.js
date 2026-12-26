@@ -21,9 +21,10 @@ function facts({ state = {}, now = Date.now(), holidays = [], promo = '' } = {})
     coming.length ? `Coming office holidays: ${coming.join('; ')}.` : '',
     'Candidates bring an updated resume.',
     'No cab facility. No work from home: work from office only.',
+    'A friend may come along to the interview: ask them to come together.',
     `HR phone: ${H.HR_PHONE}.`,
     `Office address:${H.WHERE}`,
-    state.dm ? `The job (the salary is NOT given here: the HR team confirms it):\n${H.DM_JD}` : `The job:\n${H.JD_FULL}\nSalary: ${H.CTC_ANSWER}`,
+    `The job:\n${state.dm ? H.DM_JD : H.JD_FULL}\nSalary: ${H.CTC_ANSWER}`,
     promo ? `THE PROMOTION WE SENT THEM (its salary, timings and location come first, above the other facts):\n${String(promo).slice(0, 1500)}` : '',
   ].filter(Boolean).join('\n');
 }

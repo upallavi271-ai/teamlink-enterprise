@@ -16,6 +16,6 @@ const opts = (reply) => ({ now: Date.UTC(2026, 11, 26, 7), holidays: [], model: 
   assert.strictEqual(await C.write('x', std, { model: async () => { throw new Error('down'); } }), std);
   assert.strictEqual(await C.write('x', std, { timeoutMs: 20, model: () => new Promise(() => {}) }), std, 'late');
   assert.strictEqual(await C.write('jd', H.DM_JD, opts('short')), H.DM_JD, 'the JD goes word for word');
-  assert(!/12500/.test(C.facts({ state: { dm: true } }).replace(/,/g, '')), 'no HR Recruiter salary in a Digital Marketing talk');
+  assert(/12,500[\s\S]*3 LPA/.test(C.facts({ state: { dm: true } })), 'the salary is told in a Digital Marketing talk too');
   console.log('omniHrClaude: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -17,7 +17,7 @@ async function chat(msgs, campaignId = 'c1', bodies = sent) {
   let o = await chat(['Hi', 'send jd', 'What is the salary?', 'What are the skills?']);
   assert(o[0] === H.DM_INVITE && /9 AM to 3 PM/.test(o[0]), o[0]);
   assert(o[1] === H.DM_JD, o[1]);
-  assert(/HR team will confirm the salary/.test(o[2]) && !/12,500/.test(o[2]), o[2]);
+  assert(o[2] === H.CTC_ANSWER && /12,500/.test(o[2]) && /3 LPA/.test(o[2]), o[2]);
   assert(o[3] === H.DM_JD, o[3]);
   for (const m of ['Yes', 'Interested', 'What is the timings of the job', 'where is the office location?', 'timings?']) {
     o = await chat([m]);
@@ -29,6 +29,8 @@ async function chat(msgs, campaignId = 'c1', bodies = sent) {
   assert(o[2] === `${H.NO_CAB}\n\n${H.NO_WFH}`, o[2]);
   const p = H.promoDetails(['Your profile has been shortlisted.\n📅 Days: Monday to Saturday\n🕘 Time: 9:30 AM – 3:00 PM\nSalary: 15,000 per month']);
   assert(p.time === '9:30 AM – 3:00 PM' && p.days === 'Monday to Saturday' && p.salary === '15,000 per month', JSON.stringify(p));
+  o = await chat(['Can my friend also come?']);
+  assert(o[0] === H.FRIEND_OK, o[0]);
   o = await chat(['Not interested']);
   assert(!/Job Description/.test(o[0]), o[0]);
   o = await chat(['Hi'], 'c2', ['Position: HR Recruiter']);

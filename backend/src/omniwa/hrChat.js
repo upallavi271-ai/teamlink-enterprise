@@ -267,6 +267,8 @@ const DM_INVITE = `Please come for the interview. Interview timings: Monday to S
 // salary, timings and place are what the promotion they got says; no cab, no work from home (founder 2026-12-26)
 const asksCab = (t) => /\bcabs?\b|pick.?up|drop facilit|transport facilit/i.test(t);
 const asksWfh = (t) => /work(ing)?.?from.?home|\bwfh\b|\bremote\b|\bhybrid\b/i.test(t);
+const asksFriend = (t) => /\b(friend|frnd|frend)s?\b/i.test(t);
+const FRIEND_OK = 'Yes, please bring your friend along and come together.';
 const NO_CAB = 'No, we do not have a cab facility.';
 const NO_WFH = 'No, there is no work from home. This is an office-based role, work from office only.';
 function promoDetails(bodies) {
@@ -334,10 +336,11 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     if (asksSalary(input) && promo.salary) told.push(`Salary: ${promo.salary}`);
     const timing = !!promo.time && DM_TIMES.test(input) && !looksLikeAvailability(input);
     if (timing) told.push(inviteFrom(promo));
+    if (asksFriend(input)) told.push(FRIEND_OK);
     if (asksCab(input)) told.push(NO_CAB);
     if (asksWfh(input)) told.push(NO_WFH);
     if (told.length) {
-      if (asksSalary(input) && !promo.salary) told.unshift(isDm ? `Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.` : CTC_ANSWER);
+      if (asksSalary(input) && !promo.salary) told.unshift(CTC_ANSWER);
       if (isDm) await save({ ...state, dm: true, ...(timing ? { dmInvited: true, askedDay: true } : {}), declined: false });
       ctx.handoff = `Candidate asked, answered: ${about}`;
       return done(told.join('\n\n'));
@@ -352,7 +355,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
         ctx.handoff = `Digital Marketing: interview timings sent: ${about}`;
         return done(inviteFrom(promo));
       };
-      if (asksSalary(input)) return done(`Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.`);
+      if (asksSalary(input)) return done(CTC_ANSWER);
       if (DM_TIMES.test(input) && !later) return invite();
       if (DM_ASKS.test(input) && !later) return done(DM_JD);
       // a yes, or a first message that asks nothing else: come for the interview
@@ -565,4 +568,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { promoDetails, NO_CAB, NO_WFH, HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { promoDetails, FRIEND_OK, NO_CAB, NO_WFH, HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
