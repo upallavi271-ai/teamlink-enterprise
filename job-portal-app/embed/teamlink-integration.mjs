@@ -896,6 +896,30 @@ export function teamlinkFrontRouter({ root, express }) {
   // file imports, the ATS, registrations - not only people who applied to this recruiter's posts). Signed-in recruiters and admins.
   // One answer for the whole portal, kept 60 s (the counts walk every candidate once; the portal has one database connection).
   const homeCache = new Map(); // by who asked: a recruiter's own numbers differ from the next one's
+  /* ADMIN: of the candidates who were given a login (imports, mail, a recruiter adding them), who has signed in and who chose their own password */
+  r.get('/api/teamlink/login-stats', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const { withUser } = await portal();
+    const sent = `with sent as (
+        select candidate_id as id from candidate_invites where status = 'sent'
+        union select candidate_id from applications where import_login_notified_at is not null),
+      who as (
+        select c.name, c.phone, c.email, u.last_login_at, (u.last_login_at is not null and not u.must_change_password) as changed
+          from sent s join candidates c on c.id = s.id join users u on u.id = c.user_id and u.role = 'candidate')`;
+    const out = await withUser(SYSTEM, async (c) => ({
+      counts: (await c.query(`${sent} select count(*)::int as sent, count(last_login_at)::int as "loggedIn", count(*) filter (where changed)::int as changed from who`)).rows[0],
+      people: (await c.query(`${sent} select name, phone, email, changed, to_char(last_login_at at time zone 'Asia/Kolkata', 'DD Mon YYYY HH24:MI') as at
+          from who where last_login_at is not null order by last_login_at desc limit 1000`)).rows,
+    }));
+    res.set('Cache-Control', 'no-store').json(out);
+  }));
+
   r.get('/api/teamlink/home-counts', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
     const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
