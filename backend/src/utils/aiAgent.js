@@ -207,26 +207,56 @@ function apiError(err) {
 
 // The Integrations "Test" button: a one-token round trip that proves the key
 // and the model id, and reports the provider's real error otherwise.
+// One one-token round trip with ONE model id: proves the key and that Anthropic knows that model.
+async function probeModel(client, model) {
+  try {
+    const r = await client.messages.create({
+      model,
+      max_tokens: 16,
+      messages: [{ role: 'user', content: 'Reply with the single word: ready' }],
+    });
+    const text = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').trim();
+    return { ok: true, model, reply: text.slice(0, 100) };
+  } catch (err) {
+    return { ok: false, model, error: apiError(err) };
+  }
+}
+
 async function testConnection() {
   const cfg = await agentConfig('test');
   if (!cfg.configured) return { ok: false, notConfigured: true, error: cfg.reason };
   // Test is the live check after buying credits — never answered from the hold.
   clearCreditHold();
-  try {
-    const r = await clientFor(cfg.apiKey).messages.create({
-      model: cfg.model,
-      max_tokens: 16,
-      messages: [{ role: 'user', content: 'Reply with the single word: ready' }],
-    });
-    const text = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').trim();
-    return { ok: true, model: cfg.model, reply: text.slice(0, 100) };
-  } catch (err) {
-    return { ok: false, error: apiError(err) };
+  const client = clientFor(cfg.apiKey);
+  const main = await probeModel(client, cfg.model);
+  if (!main.ok) return { ok: false, error: main.error };
+  const out = { ok: true, model: cfg.model, reply: main.reply };
+  // The Omni-Channel bot asks Claude for its OWN model (the "Omni bot model" box). 22-26 Dec 2026: a model name Anthropic did not know sat in that box
+  // for four days, every WhatsApp answer came from the backup AI, and this Test still said "answered". So Test asks that model too (one more tiny call).
+  let omniModel = null;
+  try { omniModel = (await agentConfig('omni')).model; } catch { omniModel = null; }
+  if (omniModel && omniModel !== cfg.model) {
+    const o = await probeModel(client, omniModel);
+    out.omni = o.ok ? { ok: true, model: omniModel } : { ok: false, model: omniModel, error: o.error };
   }
+  return out;
+}
+
+// The sentence the Test button shows and the history keeps. The first part stays "Model X answered" (the Assistant and the Agent); a failing Omni bot
+// model is added in plain words and says "Failed", so the history marks it red.
+function testSummary(r) {
+  if (!r || !r.ok) return `Failed — ${(r && r.error) || 'no answer'}`;
+  let t = `Model ${r.model} answered`;
+  if (r.omni) {
+    t += r.omni.ok
+      ? `; the Omni bot model ${r.omni.model} answered too`
+      : `. Failed — the Omni bot model ${r.omni.model} did not answer: ${r.omni.error} The Omni bot uses the backup AI until the "Omni bot model" box is fixed.`;
+  }
+  return t;
 }
 
 module.exports = {
-  CHANNEL, agentConfig, testConnection, resetClient, claudeAllowedFor, RESERVED,
+  CHANNEL, agentConfig, testConnection, testSummary, probeModel, resetClient, claudeAllowedFor, RESERVED,
   // clientFor / rateCheck / apiError are shared with utils/ai.js and
   // utils/ideaAi.js, so every AI feature uses the same key handling, the same
   // cached client and the SAME per-user hourly budget.

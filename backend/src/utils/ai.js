@@ -506,7 +506,7 @@ async function checkStatus(opts = {}) {
 
 function resetStatusCache() { statusCache = null; }
 
-// What a Claude surface is doing right now, for the screens: { ready, why, quiet, model, tokensUsed, tokenLimit, omniTokensUsed, omniTokenLimit } (limits 0 = none).
+// What a Claude surface is doing right now, for the screens: { ready, why, quiet, model, tokensUsed, tokenLimit, omniTokensUsed, omniTokenLimit, recent } (limits 0 = none; recent = the Omni bot's last answers, utils/mktb/gov.js claudeRecentOmni).
 // Reads settings and the call log only - nothing is sent to Anthropic.
 async function claudeInfo(surface) {
   const off = assistantClaudeOff();
@@ -515,9 +515,21 @@ async function claudeInfo(surface) {
   try { cfg = await agentConfig(surface); } catch { cfg = {}; }
   let used = { total: 0, omni: 0 };
   try { used = await require('./mktb/gov').claudeTokens(); } catch { /* shown as 0 */ } // eslint-disable-line global-require
+  // what really answered the bot's latest messages (a wrong model name leaves Claude "ready" while the backup answers everything)
+  let recent = null;
+  if (surface === 'omni') {
+    try {
+      recent = await require('./mktb/gov').claudeRecentOmni(); // eslint-disable-line global-require
+      // a Test that passed AFTER the newest failed answer shows the fault is fixed (the Test asks the bot's model too); the next message then confirms it
+      if (recent && recent.streak > 0) {
+        const row = (await require('./integrationStore').readConfig('ai-claude')).row; // eslint-disable-line global-require
+        if (row && row.lastTest && row.lastTestResult && !/Failed/.test(row.lastTestResult) && new Date(row.lastTest).getTime() > Date.parse(recent.lastReasonAt)) { recent.streak = 0; recent.testedOkAt = new Date(row.lastTest).toISOString(); }
+      }
+    } catch { /* shown without it */ }
+  }
   return {
     surface, ready: !blocker, why: blocker ? blocker.why : null, quiet: !!(blocker && blocker.quiet), model: cfg.model || null,
-    tokensUsed: used.total, tokenLimit: cfg.tokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimit: cfg.omniTokenLimit || 0,
+    tokensUsed: used.total, tokenLimit: cfg.tokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimit: cfg.omniTokenLimit || 0, recent,
   };
 }
 

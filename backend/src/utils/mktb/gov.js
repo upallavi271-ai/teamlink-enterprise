@@ -118,6 +118,28 @@ async function claudeTokens() {
 }
 const resetTokenCache = () => { tokenCache = null; };
 
+// The Omni-Channel bot's latest answers, for its settings screen (founder 2026-12-26: "Claude is not working as the AI agent in Omni-Channel"). 22-26 Dec 2026
+// Anthropic refused the bot's model name, the backup AI answered every WhatsApp message, and the screen still said "Claude answers first": it only knew the key,
+// the credits and the limits were fine. This counts what really answered the last answers. A row where Claude was asked and did not answer has
+// "Claude did not answer (<reason>); the backup model answered" in its error column (utils/ai.js viaSurface); streak = how many of the NEWEST rows are like that.
+const CLAUDE_FAILED = /^Claude did not answer/;
+const reasonOf = (e) => String(e || '').replace(/^Claude did not answer \(/, '').replace(/\)\s*;\s*the backup.*$/, '').replace(/\s+/g, ' ').slice(0, 200);
+async function claudeRecentOmni(limit = 20, hours = 72) {
+  const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+  const rows = await S.q('SELECT "at", "provider", "outcome", "error" FROM "AiCallLog" WHERE "purpose" = ? AND "at" >= ? ORDER BY "at" DESC LIMIT ?', OMNI_PURPOSE, since, limit);
+  const out = { calls: rows.length, byClaude: 0, byBackup: 0, failed: 0, streak: 0, lastReason: null, lastReasonAt: null };
+  let counting = true;
+  rows.forEach((r) => {
+    const claudeFailed = CLAUDE_FAILED.test(String(r.error || '')) && r.provider !== 'claude';
+    if (r.outcome !== 'ok') out.failed += 1;
+    else if (r.provider === 'claude') out.byClaude += 1;
+    else out.byBackup += 1;
+    if (claudeFailed && !out.lastReason) { out.lastReason = reasonOf(r.error); out.lastReasonAt = r.at; }
+    if (counting) { if (claudeFailed) out.streak += 1; else counting = false; }
+  });
+  return out;
+}
+
 function log(row) {
   if (row.provider === 'claude') tokenCache = null;
   return S.x(`INSERT INTO "AiCallLog" ("id","at","userId","userName","role","purpose","path","channel","provider","model","inChars","outChars","masked","maskedKinds","ms","outcome","error","inTokens","outTokens")
@@ -361,6 +383,6 @@ const PLEDGE = [
 ];
 
 module.exports = {
-  requestContext, runAs, wrap, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache,
+  requestContext, runAs, wrap, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache, claudeRecentOmni,
   addFlag, flags, closeFlag, FLAG_KINDS, addReview, reviews, decideReview, pairedFairness, audit, audits, PLEDGE,
 };

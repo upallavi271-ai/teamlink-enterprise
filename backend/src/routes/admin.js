@@ -2600,14 +2600,14 @@ router.post('/integrations/ai-claude/test-message', requirePerm(null, 'administr
   const result = await aiAgent.testConnection();
   await recordEvent('ai-claude', {
  action: 'Test Connection', by: req.user.name,
-      result: result.ok ? `Model ${result.model} answered` : `Failed — ${result.error}`.slice(0, 480),
+      result: aiAgent.testSummary(result).slice(0, 480),
     });
   await prisma.integration.update({
     where: { id: 'ai-claude' },
     data: {
       lastTest: new Date(),
-      lastTestResult: result.ok ? `Model ${result.model} answered` : `Failed — ${result.error}`.slice(0, 480),
-      error: result.ok ? null : String(result.error || '').slice(0, 480),
+      lastTestResult: aiAgent.testSummary(result).slice(0, 480),
+      error: result.ok ? (result.omni && !result.omni.ok ? aiAgent.testSummary(result).slice(0, 480) : null) : String(result.error || '').slice(0, 480),
     },
   }).catch(() => {});
   if (!result.ok) return res.status(502).json({ error: result.error, notConfigured: !!result.notConfigured });
@@ -2997,13 +2997,13 @@ router.post('/integrations/:id/test', requirePerm(null, 'administration', 'Integ
 
   if (channel.id === 'ai-claude') {
     const probe = await aiAgent.testConnection();
-    const result = probe.ok ? `Model ${probe.model} answered` : `Failed — ${probe.error}`;
+    const result = aiAgent.testSummary(probe);
     const nextRow = await prisma.integration.update({
       where: { id: channel.id },
       data: {
         lastTest: new Date(),
         lastTestResult: result.slice(0, 480),
-        error: probe.ok ? null : result.slice(0, 480),
+        error: probe.ok ? (probe.omni && !probe.omni.ok ? result.slice(0, 480) : null) : result.slice(0, 480),
         // A passing test (e.g. after credits were bought) clears an earlier
         // "Reconnect Required" — it used to stay stuck on it.
         ...(probe.ok ? { state: 'Connected' } : { state: 'Reconnect Required' }),

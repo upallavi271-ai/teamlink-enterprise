@@ -41,6 +41,7 @@ function AiForm() {
   const [c, setC] = useState(null);
   const [model, setModel] = useState(null);
   const [claude, setClaude] = useState(null);
+  const rc = claude && claude.recent; // what really answered the last messages (a wrong model name leaves Claude "ready" while the backup answers)
   const [rule, setRule] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -55,8 +56,11 @@ function AiForm() {
   return (
     <Panel title="AI assistant" sub="It answers only people who replied to a promotion, or a chat it is already in. Everyone else is left to your team.">
       {claude && (claude.ready
-        ? <Banner tone="info">Claude ({claude.model}) answers first. If Claude cannot answer (no credits left, the monthly token limit used up, an error or too slow), the free fast AI and then the local model answer instead.{' '}
-          Used this month: {Number(claude.omniTokensUsed || 0).toLocaleString('en-IN')} tokens{claude.omniTokenLimit ? ` of ${Number(claude.omniTokenLimit).toLocaleString('en-IN')} for this bot` : ' (no limit set for this bot)'}. Keys, model and limits: Administration → Integrations → AI Assistant (Anthropic Claude).</Banner>
+        ? (rc && rc.streak > 0
+          ? <Banner tone="warn"><b>Claude is switched on, but it is NOT answering this bot.</b> The last {rc.streak} answer{rc.streak === 1 ? '' : 's'} came from the backup AI (the free fast AI or the local model), because Claude did not answer: {rc.lastReason || 'no reason was logged'}.{rc.lastReason && /404|does not recognise/i.test(rc.lastReason) ? ' Open Administration → Integrations → AI Assistant (Anthropic Claude) → Configure: the "Omni bot model" box must hold a real model name, for example claude-sonnet-5-5 (or empty for that default). Then press Test.' : ' Press Test on Administration → Integrations → AI Assistant (Anthropic Claude) to see Anthropic\'s own answer.'}</Banner>
+          : <Banner tone="info">Claude ({claude.model}) answers first. If Claude cannot answer (no credits left, the monthly token limit used up, an error or too slow), the free fast AI and then the local model answer instead.{' '}
+            {rc && rc.calls > 0 ? `Last ${rc.calls} answers: ${rc.byClaude} by Claude, ${rc.byBackup} by the backup AI${rc.failed ? `, ${rc.failed} not answered` : ''}${rc.byBackup && rc.lastReason ? ` (last time Claude did not answer: ${rc.lastReason})` : ''}. ` : ''}
+            Used this month: {Number(claude.omniTokensUsed || 0).toLocaleString('en-IN')} tokens{claude.omniTokenLimit ? ` of ${Number(claude.omniTokenLimit).toLocaleString('en-IN')} for this bot` : ' (no limit set for this bot)'}. Keys, model and limits: Administration → Integrations → AI Assistant (Anthropic Claude).</Banner>)
         : !claude.quiet && <Banner tone="warn">Claude is not answering this bot right now ({claude.why}). The free fast AI and the local model answer instead.</Banner>)}
       {model && !model.available && <Banner tone="warn">The AI model is not ready: {model.reason || 'it does not answer'}. Until then people get the fallback message and the chat goes to a recruiter.</Banner>}
       {err && <Banner tone="warn">{err}</Banner>}
