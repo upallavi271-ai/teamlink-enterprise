@@ -257,6 +257,9 @@ const DM_JD = [
 ].join('\n\n');
 const DM_RE = /digital[\s*_-]*marketing/i;
 const DM_ASKS = /\bjd\b|job description|\b(job|role|position|post|profile|designation)\b|responsibilit|\bduties\b|skills?\b|what (work|is the work|will i do|i have to do)|work (details?|enti)|^\W*details?\W*$|full details/i;
+// yes to the promotion: come for the interview, with the timings (founder 2026-12-26)
+const DM_YES = /^\W*((yes+|ya+|yeah|yep|sure|ok(ay)?|avunu|ha+n?)\b[\s,.]*)?((i am|i'?m|im)\s+)?(very\s+)?(interested)?([\s,.]*(sir|madam|mam|please|pls))*\W*$/i;
+const DM_INVITE = `Please come for the interview. Interview timings: Monday to Saturday, 9 AM to 3 PM. Please bring your updated resume.${WHERE}`;
 
 async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now(), holidays, sent = [] } = {}) {
   let cur = state || {}; // the newest state, so a late save never writes an older one over it
@@ -306,12 +309,17 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   }
   if (state.dm || (conv && conv.campaignId && DM_RE.test(String(sent[0] || '')))) {
     jdGiven = null; // the HR Recruiter's own job is not this talk
-    if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input) && !isThanks(input)) {
-      if (!state.dmSent) {
-        const yes = isInterested(input);
-        await save({ ...state, dm: true, dmSent: true, askedDay: true, declined: false });
+    if (!notInterested(input) && !cannotCome(input) && !/^\s*(no+|nope|not now|vaddu)\s*[.!]*\s*$/i.test(input)) {
+      const yes = /[a-z]/i.test(input) && DM_YES.test(input);
+      if (yes && !state.dmInvited) {
+        await save({ ...state, dm: true, dmInvited: true, askedDay: true, declined: false });
+        ctx.handoff = `Digital Marketing: interested, asked to come for the interview: ${about}`;
+        return done(DM_INVITE);
+      }
+      if (!state.dm) {
+        await save({ ...state, dm: true, declined: false });
         ctx.handoff = `Digital Marketing promotion, job description sent: ${about}`;
-        return done(`${DM_JD}\n\n${yes ? INTERESTED : 'Are you interested in this position?'}`);
+        return done(`${DM_JD}\n\nAre you interested in this position?`);
       }
       if (asksSalary(input)) return done(`Our HR team will confirm the salary for this position. You can also call HR on ${HR_PHONE}.`);
       if (DM_ASKS.test(input) && !looksLikeAvailability(input)) return done(DM_JD);
@@ -523,4 +531,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { DM_JD, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };

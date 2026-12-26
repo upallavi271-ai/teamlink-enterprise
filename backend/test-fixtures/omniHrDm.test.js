@@ -14,13 +14,16 @@ async function chat(msgs, campaignId = 'c1', bodies = sent) {
 }
 
 (async () => {
-  let o = await chat(['Hi', 'What is the salary?', 'What are the skills?', 'Interested']);
+  let o = await chat(['Hi', 'What is the salary?', 'What are the skills?', 'Yes']);
   assert(o[0].startsWith('*Job Description – Digital Marketing*') && /Are you interested in this position\?/.test(o[0]), o[0]);
   assert(/HR team will confirm the salary/.test(o[1]) && !/12,500/.test(o[1]), o[1]);
   assert(o[2] === H.DM_JD, o[2]);
-  assert(/Tuesday 29 Dec/.test(o[3]) && !/HR Recruiter/.test(o[3]), o[3]);
-  o = await chat(['Interested']);
-  assert(/Job Description – Digital Marketing[\s\S]*Which day can you attend\?/.test(o[0]), o[0]);
+  assert(o[3] === H.DM_INVITE && /9 AM to 3 PM/.test(o[3]), o[3]);
+  for (const yes of ['Yes', 'Interested', 'yes I am interested sir', 'ok']) {
+    o = await chat([yes, 'send jd']);
+    assert(o[0] === H.DM_INVITE, `${yes}: ${o[0]}`);
+    assert(o[1] === H.DM_JD, o[1]);
+  }
   o = await chat(['Not interested']);
   assert(!/Job Description/.test(o[0]), o[0]);
   o = await chat(['Hi'], 'c2', ['Position: HR Recruiter']);
