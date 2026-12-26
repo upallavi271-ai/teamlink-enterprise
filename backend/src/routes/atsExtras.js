@@ -1216,6 +1216,7 @@ router.get('/interviews/:id/feedback/send', async (req, res) => {
     decision: rec, feedback: text,
     team: [...who.bdeTl.map((u) => ({ name: u.name, as: 'BDE TL' })), who.tl && { name: who.tl.name, as: 'Team lead' }, who.recruiter && { name: who.recruiter.name, as: 'Recruiter' }].filter(Boolean),
     candidateEmail: (full.candidate && full.candidate.email) || null,
+    candidateOld: require('../utils/oldInterview').isOldInterview(full), // eslint-disable-line global-require
     candidateEmailsOn: await N.candidateEmailsOn(),
     teamMailsOn: (await N.loadSettings().catch(() => ({}))).enabled === true,
     sent: (await prisma.interviewEvent.findMany({ where: { applicationId: app.id, status: 'FEEDBACK_SENT' }, orderBy: { createdAt: 'desc' }, take: 1 }))[0] || null,

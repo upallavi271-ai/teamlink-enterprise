@@ -107,7 +107,9 @@ async function sendFeedback(applicationId, actor) {
 
   // 2. the candidate: the decision only, through the candidate-message queue
   let candidate = 'not sent';
-  if (decision) {
+  if (decision && require('./oldInterview').isOldInterview(app)) { // eslint-disable-line global-require
+    candidate = 'not mailed (the interview was more than 2 days ago)'; // owner 2026-12-26: an old interview being updated mails nobody outside
+  } else if (decision) {
     const m = candidateMail(app, decision, recruiter);
     const row = await N.queueCandidateEmail(app, { template: 'INTERVIEW_FEEDBACK', label: 'Interview feedback', subject: m.subject, body: m.body, actor });
     candidate = row ? (row.status === 'QUEUED' ? 'mail queued' : (row.statusDetail || row.status)) : 'not sent (no candidate)';

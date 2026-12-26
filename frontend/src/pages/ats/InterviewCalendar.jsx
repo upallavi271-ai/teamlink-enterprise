@@ -1780,6 +1780,7 @@ function SendFeedback({ row, onClose, onSent }) {
             <b>The candidate</b>
             <div className="small-muted">
               {!info.candidateEmail ? 'No e-mail on file: the recruiter tells them by call or WhatsApp.'
+                : info.candidateOld ? 'This interview was more than 2 days ago, so the candidate is not mailed. The recruiter tells them.'
                 : info.candidateEmailsOn ? `A short mail to ${info.candidateEmail} with the decision only (no remarks, no salary).`
                   : 'Candidate mails are switched off: the mail is recorded, not sent. The recruiter tells them.'}
             </div>

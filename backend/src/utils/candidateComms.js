@@ -249,6 +249,10 @@ async function recordStageCommunications({
   if (application && (application.source === 'TeamLink Job Portal' || application.portalImportedAt)) {
     try { require('./jobPortalBridge').pushStagesSoon(); } catch { /* the hourly sync still carries it */ } // eslint-disable-line global-require
   }
+  // AN OLD INTERVIEW BEING CLEANED UP MAILS NOBODY (owner 2026-12-26: "they were interviewed long ago, why would we mail them now"):
+  // a person whose interview was more than 2 days ago and who is moved to Interview done / Hold / Rejected gets no automatic message.
+  // The stop rules and the portal update above have already run; a recruiter can still message the person by hand.
+  if (['INTERVIEW_COMPLETED', 'HOLD', 'REJECTED'].includes(toStage) && require('./oldInterview').isOldInterview(application)) return []; // eslint-disable-line global-require
   // SELECTED: the confirmation mail is written by itself and waits for the TL's Send (utils/selectionMail.js,
   // founder 2026-11-04). It takes the place of the automatic "Selected" message, so nothing goes by itself.
   if (toStage === 'SELECTED' && candidate) {
