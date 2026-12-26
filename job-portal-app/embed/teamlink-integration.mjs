@@ -700,7 +700,7 @@ export function teamDetailSql(kind) {
   const person = `c.name as "Name", c.phone as "Phone", c.email as "Email", c.location as "Location"`;
   const from = {
     files: `select i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", i.total_rows as "Rows", i.created_count as "New",
-              i.merged_count as "Already there", i.skipped_count as "Skipped", count(*) over() as total
+              i.merged_count as "Duplicates", i.skipped_count as "Skipped", count(*) over() as total
          from ${UPLOADS} i join who w on w.id = i.recruiter_id where ${inDates('i.created_at', 3)} order by i.created_at desc`,
     new: `select ${person}, i.filename as "File", w.name as "Imported by", ${when('i.created_at')} as "When", count(*) over() as total
          from candidate_imports i join who w on w.id = i.recruiter_id join candidates c on c.import_id = i.id where ${inDates('i.created_at', 3)} order by i.created_at desc, c.name`,
