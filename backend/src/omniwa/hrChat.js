@@ -107,10 +107,12 @@ function holidayNamed(input, now, off) {
   }
   return null;
 }
+// Sundays and holidays are never offered for an interview (founder 2026-12-26)
+const OFFICE_DAYS = 'Our office is open and interviews are scheduled only Monday to Saturday';
 const holidayLine = (d, off) => { // the holiday and the next day they can come
   let next = new Date(d.getTime() + 86400000);
   while (next.getUTCDay() === 0 || off.has(next.toISOString().slice(0, 10))) next = new Date(next.getTime() + 86400000);
-  return `${dayText(d)} is a holiday (${dayOff(d, off)}), so please come on ${dayText(next)}, between 9 AM and 3 PM, with your updated resume.`;
+  return `${dayText(d)} is a holiday (${dayOff(d, off)}). ${OFFICE_DAYS}, so please come on ${dayText(next)}, between 9 AM and 3 PM, with your updated resume.`;
 };
 /** A holiday in the coming week, said beside a "come any day" answer; '' = none. */
 function comingHoliday(now, off) {
@@ -355,6 +357,14 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, askedDay: false, askedAvailability: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
     return done(come(input));
+  }
+  // Sunday or "any holidays?": no interview then, and which days are off (founder 2026-12-26)
+  if (/\bsunday\b|\bholidays?\b|\bselavu|సెలవు|ఆదివారం/i.test(input) && !cannotCome(input) && !/salary|\bctc\b|package|\bfees?\b|target|location|timing|hours|week ?-?(ly)? ?-?off|\b(mon|tues?|wednes|thurs?|fri|satur)(day)?\b/i.test(input)) {
+    const h = holidayNamed(input, now, off);
+    if (h) return done(holidayLine(h, off));
+    const soon = [];
+    for (let n = 0; n <= 90 && soon.length < 4; n++) { const d = istDate(now + n * 86400000); const name = off.get(d.toISOString().slice(0, 10)); if (name) soon.push(`${dayText(d)} (${name})`); }
+    return done(`${OFFICE_DAYS}, between 9 AM and 3 PM. Sundays and office holidays are off.${soon.length ? ` Upcoming holidays: ${soon.join(', ')}.` : ''}`);
   }
   const all = manyAnswers(input);
   if (all) return done(all);
