@@ -8,8 +8,8 @@
 // left out (they are the empty template rows). A row with a number but no name is kept as "Name not given".
 // ---------------------------------------------------------------------------
 export const NO_NAME = 'Name not given';
-const SOURCE = /white\s*start|green\s*start|naukri|google|shine|linked\s*in|indeed|apna|job\s*hai|work\s*india|walk.?in|referr?al|posting|^mail$|form$/i;
-const STATUS = /^(not\s+interested|interested|call\s*back|call\s*not|hold|on\s+hold|rejected|busy|switch(ed)?\s*off|follow\s*up|not\s+connected|not\s+answered|completed|login time)/i;
+const SOURCE = /\b(white\s*start|green\s*start|naukri|google|shine|linked\s*in|indeed|apna|job\s*hai|work\s*india|walk.?in|referr?al|posting|form$)|^mail$/i; // whole words: "Swapna" is a name
+const STATUS = /^(not\s+interested|interested|call\s*back|call\s*not|hold|on\s+hold|rejected|busy|switch(ed)?\s*off|follow\s*up|not\s+connected|not\s+answered|completed|login time)\b/i;
 const clean = (v) => String(v == null ? '' : v).replace(/_x000D_/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function peopleFromSkipped(skippedRows, { cleanPhone, notAName, extractEmail }) {
