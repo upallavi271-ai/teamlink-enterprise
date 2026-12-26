@@ -77,22 +77,40 @@ async function holidaysOf(given) {
   }
   return new Map((rows || []).filter((h) => !/optional/i.test(h.type || '')).map((h) => [String(h.date).slice(0, 10), h.name]));
 }
-/** The holiday they are asking to come on ("tomorrow", "today", "Friday", "25th", "Christmas") -> its date, or null. */
+// no interviews on this day: the office holiday, or Sunday (founder 2026-12-26: follow the calendar from today on)
+const dayOff = (d, off) => off.get(d.toISOString().slice(0, 10)) || (d.getUTCDay() === 0 ? 'weekly off' : null);
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DATE_DM = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH}\\b`, 'i');
+const DATE_MD = new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i');
+/** The day they are asking to come on, when nobody can come then ("tomorrow", "Sunday", "26th", "14 January", "Christmas") -> its date, or null. */
 function holidayNamed(input, now, off) {
   const t = String(input || '');
-  for (let n = 0; n <= 7; n++) {
+  // a date with its month, however far ahead: that day only
+  const dm = DATE_DM.exec(t); const md = dm ? null : DATE_MD.exec(t);
+  if (dm || md) {
+    const day = Number(dm ? dm[1] : md[2]);
+    const month = MONTHS.findIndex((m) => m.toLowerCase() === (dm ? dm[2] : md[1]).slice(0, 3).toLowerCase());
+    const today = istDate(now);
+    let d = new Date(Date.UTC(today.getUTCFullYear(), month, day, 12));
+    if (d.getTime() < today.getTime() - 86400000) d = new Date(Date.UTC(today.getUTCFullYear() + 1, month, day, 12));
+    return d.getUTCDate() === day && dayOff(d, off) ? d : null;
+  }
+  const dayAfter = /day after|ellundi/i.test(t);
+  for (let n = 0; n <= 400; n++) {
     const d = istDate(now + n * 86400000);
-    const name = off.get(d.toISOString().slice(0, 10));
-    if (!name) continue;
-    const word = name.split(/[^A-Za-z]+/)[0];
-    if ((n === 0 && saysToday(t)) || (n === 1 && saysTomorrow(t)) || new RegExp(`\\b${DAYS[d.getUTCDay()]}\\b|\\b${d.getUTCDate()}(st|nd|rd|th)\\b|\\b${d.getUTCDate()}\\s*(dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov)`, 'i').test(t) || (word.length > 4 && new RegExp(`\\b${word}\\b`, 'i').test(t))) return d;
+    if (!dayOff(d, off)) continue;
+    const word = (off.get(d.toISOString().slice(0, 10)) || '').split(/[^A-Za-z]+/)[0];
+    if (word.length > 4 && new RegExp(`\\b${word}\\b`, 'i').test(t)) return d; // the festival by name
+    if (dayAfter ? n === 2 : (n === 0 && saysToday(t)) || (n === 1 && saysTomorrow(t))) return d;
+    if (n <= 7 && new RegExp(`\\b${DAYS[d.getUTCDay()]}\\b`, 'i').test(t)) return d;
+    if (n <= 27 && new RegExp(`\\b${d.getUTCDate()}(st|nd|rd|th)\\b`, 'i').test(t)) return d;
   }
   return null;
 }
 const holidayLine = (d, off) => { // the holiday and the next day they can come
   let next = new Date(d.getTime() + 86400000);
   while (next.getUTCDay() === 0 || off.has(next.toISOString().slice(0, 10))) next = new Date(next.getTime() + 86400000);
-  return `${dayText(d)} is a holiday (${off.get(d.toISOString().slice(0, 10))}), so please come on ${dayText(next)}, between 9 AM and 3 PM, with your updated resume.`;
+  return `${dayText(d)} is a holiday (${dayOff(d, off)}), so please come on ${dayText(next)}, between 9 AM and 3 PM, with your updated resume.`;
 };
 /** A holiday in the coming week, said beside a "come any day" answer; '' = none. */
 function comingHoliday(now, off) {
@@ -203,7 +221,7 @@ const isThanks = (t) => {
 };
 // "Welcome", "Good" ... is no question (founder 2026-12-22: it got "thank you for your question"): only a question or a request gets the HR-will-confirm line
 const asksSomething = (t) => /\?/.test(t) || /^\W*(what|when|where|which|why|who|how|can|could|may|shall|is|are|am|do|does|did|will|would|have|has|any|tell|send|share|give|pls|plz|please|kindly)\b|\b(i (want|need|have a (doubt|question|query))|please|plz|pls|kindly|send me|tell me|details|doubt|enti|ekkada|eppudu|entha|ela|unda|undha|cheppandi|chepandi|kavali|pampandi|kya|kab|kahan|kitna|bataiye)\b/i.test(t);
-const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bday after\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
+const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bsunday\b|\bday after\b|\b\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
 
 // up to three of the document's questions that this message asks (a candidate often asks two at once)
 function match(input) {
@@ -332,6 +350,12 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     await save({ ...state, update: 'when', askedDay: false, askedAvailability: false });
     return done(ASK_WHEN);
   }
+  // "I will come on Sunday": the next day they can come, not only that Sunday is off
+  if (saysWillCome(input) && !cannotCome(input) && holidayNamed(input, now, off)) {
+    await save({ ...state, askedDay: false, askedAvailability: false, availability: String(input).slice(0, 200) });
+    ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
+    return done(come(input));
+  }
   const all = manyAnswers(input);
   if (all) return done(all);
   // "is it a holiday?": said directly from the HRMS holiday calendar (founder 2026-12-23)
@@ -384,7 +408,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     const day = interviewDay(now, 1, off);
     if (last && day.getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
     const tomorrow = istDate(now + 86400000);
-    if (off.has(tomorrow.toISOString().slice(0, 10))) return done(`Yes. ${holidayLine(tomorrow, off)}${WHERE}`);
+    if (dayOff(tomorrow, off)) return done(`Yes. ${holidayLine(tomorrow, off)}${WHERE}`);
     return done(`Yes, the interview is tomorrow, ${dayText(day)}, between 9 AM and 3 PM. Please come with your updated resume.${WHERE}`);
   }
   if (aboutThemselves(input)) {
