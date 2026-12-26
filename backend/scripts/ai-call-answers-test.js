@@ -92,7 +92,8 @@ const talk = async (r, lang = 'Telugu', knowledge = []) => {
   ok(!(await talk(req('Assistant Professor — Anatomy'))).B.brief.includes('ఏ డిగ్రీ'), 'T5 a job with its own facts keeps the short brief (the extra facts only when asked again)');
 
   // ---- 4c. never "the recruiter will tell / I'll ask and tell"; salary and location from the requirement (founder 2026-10-30) ----
-  const allSaid = S.LANGS.map((l) => Object.values(S.phrases(l)).join(' ')).join(' ') + Object.values(A.SAY || {}).map((x) => Object.values(x).join(' ')).join(' ');
+  // (2026-12-26: the one exception, asked for by name, is the closing line: the profile is being shared with our recruiter)
+  const allSaid = S.LANGS.map((l) => Object.entries(S.phrases(l)).filter(([k]) => k !== 'closeInterested').map(([, v]) => v).join(' ')).join(' ') + Object.values(A.SAY || {}).map((x) => Object.values(x).join(' ')).join(' ');
   ok(!/recruiter will|the recruiter|రిక్రూటర్ (చెప్తారు|కాల్|పంపిస్తారు)|రిక్రూటర్‌కి|रिक्रूटर (बताएँगे|कॉल|भेज)|रिक्रूटर को|check with the team|టీమ్‌తో కన్ఫర్మ్|टीम से कन्फर्म/i.test(allSaid), 'R1 no spoken line says "the recruiter will ..." or "I\'ll check with the team and tell you": "our team will contact you"');
   const ask = (rq, q, lang = 'English') => A.answer(new Dialogue({ purpose: 'Screening', language: lang, data: S.buildData({ candidate: { name: 'K' }, requirement: rq, app: {} }), requirement: rq }), q).say;
   const nurse = { title: 'Staff Nurse', employmentType: 'Full Time', internal: false };

@@ -289,6 +289,8 @@ function firstNumber(t) {
   for (const w of t.split(' ')) if (Object.prototype.hasOwnProperty.call(NUM_WORDS, w) && NUM_WORDS[w] != null) return NUM_WORDS[w];
   return null;
 }
+// a number (digits or an English word) followed by a salary unit
+const AMOUNT = /(\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b).{0,20}?(l ?p ?a\b|lakh|lac|thousand|\d ?k\b|వేలు|వేల|లక్ష|हज़ार|हजार|लाख)/i;
 function readYears(text) {
   const t = norm(text);
   if (has(t, ['fresher', 'no experience', 'zero'])) return 0;
@@ -503,7 +505,6 @@ class Dialogue {
       qCtc: this.P.qCtc,
       qExpCtc: this.P.qExpCtc,
       qComfort: this.comfortQ(),
-      qShare: this.P.qShare,
       proceed: this.P.shortProceed,
       avail: this.P.ivAvail,
       resched_time: this.P.ivReschedAsk,
@@ -540,7 +541,9 @@ class Dialogue {
     // a whole sentence that plainly says "interested" is believed even when the line was a little unclear (real call 2026-11-03:
     // "I'm interested in the job." -> "Sorry, I couldn't hear you clearly")
     const plain = meta.heard === 'unclear' && text.trim().split(/\s+/).length >= 3 && SAYS_INTEREST.test(text) && ['yes', 'no'].includes(classify(text).intent);
-    const heardAs = meta.heard === 'unclear' && !plain ? 'unclear' : (text.trim() ? 'clear' : 'none');
+    // ...and so is an amount with its unit at a salary question ("3 LPA", "25 thousand"): kept in their words for the recruiter to check
+    const amount = meta.heard === 'unclear' && ['qCtc', 'qExpCtc'].includes(this.st.step) && AMOUNT.test(text);
+    const heardAs = meta.heard === 'unclear' && !plain && !amount ? 'unclear' : (text.trim() ? 'clear' : 'none');
     this.st.turns += 1;
     const turn = { who: 'candidate', text: S.clean(text, 300), heard: heardAs, at: new Date().toISOString() };
     if (meta.lang) turn.lang = meta.lang;
@@ -1026,7 +1029,8 @@ class Dialogue {
 
   on_qProceed(k) {
     const st = this.st;
-    if (k.intent === 'yes') { st.answers.willingToProceed = true; st.step = 'qShare'; st.tries = 0; return { say: this.speak(this.P.qShare), done: false }; }
+    // (founder 2026-12-26: not asked "can I share?" - the closing line SAYS the profile goes to our recruiter)
+    if (k.intent === 'yes') { st.answers.willingToProceed = true; st.interest = 'yes'; return this.close('Interested', 'willing to go ahead, told the profile goes to our recruiter'); }
     if (k.intent === 'no') { st.answers.willingToProceed = false; return this.close('Not Interested', 'will not proceed'); }
     if (k.intent === 'later') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
     return this.retry(k);
@@ -1052,7 +1056,7 @@ class Dialogue {
     const st = this.st;
     const l = this.laterInQuestions(k); if (l) return l;
     const words = S.clean(String(text || '').replace(/[.?!।]+$/g, ''), 40);
-    const said = /\d|thousand|lakh|lac|lpa|ctc|\bk\b|వేలు|వేల|లక్ష|हज़ार|हजार|लाख/i.test(words);
+    const said = /\d|thousand|lakh|lac|l ?p ?a\b|ctc|\bk\b|per (month|annum)|వేలు|వేల|లక్ష|हज़ार|हजार|लाख/i.test(words);
     if (said) { st.answers[key] = words; this.ack('ackNoted'); } else if (k.intent === 'no' || k.intent === 'maybe') {
       st.answers[key] = key === 'expectedCtc' ? 'as per company' : 'not said'; // "no idea / as per company": noted, not asked again
     } else {
@@ -1073,15 +1077,6 @@ class Dialogue {
     else { st.tries += 1; if (st.tries < 2) return { say: this.again(this.P.repeat), done: false }; }
     st.tries = 0;
     return this.ask('qProceed');
-  }
-
-  // permission to share the profile (founder 2026-11-03: "candidate consent lekunda profile share cheyyakudadhu")
-  on_qShare(k) {
-    const st = this.st;
-    if (k.intent === 'yes') { st.answers.profileShareConsent = true; return this.close('Interested', 'interested, profile may be shared'); }
-    if (k.intent === 'no') { st.answers.profileShareConsent = false; return this.close('Interested', 'interested, profile not to be shared yet', this.P.closeNoShare); }
-    if (k.intent === 'later') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
-    return this.retry(k);
   }
 
   on_proceed(k) {
@@ -1179,7 +1174,7 @@ class Dialogue {
     if (a.noticePeriodText) bits.push(`Notice period: ${a.noticePeriodText}.`);
     if (a.comfortableWithJob != null) bits.push(a.comfortableWithJob ? 'Okay with the job location and work mode.' : `NOT okay with the job location / work mode${st.comfortNote ? ` ("${st.comfortNote}")` : ''}.`);
     if (a.willingToProceed != null) bits.push(a.willingToProceed ? 'Willing to go ahead.' : 'Not willing to go ahead.');
-    if (a.profileShareConsent != null) bits.push(a.profileShareConsent ? 'Allowed sharing the profile with the recruiter and the client for this job.' : 'Did NOT allow sharing the profile yet - the recruiter must talk to them first.');
+    if (a.willingToProceed) bits.push('Told the profile goes to our recruiter. Ask their permission before sending it to the client.');
     if (st.attendance === 'confirmed') bits.push('Confirmed they will attend.');
     if (st.attendance === 'reschedule') bits.push(`Asked to change the interview time${st.preferredTime ? `: ${st.preferredTime}` : ''}. The interview was NOT changed.`);
     if (st.attendance === 'not_available') bits.push('Cannot attend.');
@@ -1235,6 +1230,6 @@ class Dialogue {
 // the brain intents whose lead-in is spoken before the next question
 const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already_employed', 'human'];
 // the steps whose question is a plain yes / no
-const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'interest', 'human_offer', 'qProceed', 'qWorking', 'qComfort', 'qShare', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
+const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'interest', 'human_offer', 'qProceed', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
 module.exports = { Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };

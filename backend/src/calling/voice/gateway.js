@@ -410,7 +410,7 @@ function handle(sock, engines, opts = {}) {
     const pcm = louder(pcmIn);
     if (busy) { pending = pcm; return; } // keep only the latest sentence said while we were still thinking
     busy = true;
-    let fillT = null; let sureT = null; let over = false; // the short "okay" while thinking (FILLER_MS), and "this turn is finished"
+    let fillT = null; let sureT = null; let over = false; let filled = false; // the short "okay" while thinking (FILLER_MS), and "this turn is finished"
     try {
       // which language + the words, at the same time; only when the person really switched is it heard again in the new one
       // (a clip under ~2 s with its end pause - "yes", "haan theek" - is too short to tell a language by sound)
@@ -439,7 +439,7 @@ function handle(sock, engines, opts = {}) {
           const key = `${d.language}|${FILLERS[d.language] || FILLERS[cur]}`;
           const pcmF = cache.get(key) || diskGet(engines, key);
           if (!pcmF || !pcmF.length) return;
-          speaker.add(pcmF); speaker.add(E.silence(GAP_MS)); lastFillTurn = d.st.turns || 1;
+          speaker.add(pcmF); speaker.add(E.silence(GAP_MS)); lastFillTurn = d.st.turns || 1; filled = true;
           if (DEBUG && row) debug(`${row.id} filler after ${Date.now() - t0} ms`);
         }, FILLER_MS);
       }
@@ -447,12 +447,12 @@ function handle(sock, engines, opts = {}) {
       if (FILLERS[cur]) {
         sureT = setTimeout(async () => {
           const sp = await speechP.catch(() => null);
-          if (over || ended || !d || sock.destroyed || speaker.busy || speaker.timer) return;
+          if (over || filled || ended || !d || sock.destroyed || speaker.busy || speaker.timer) return; // one "okay" per answer
           if (sp && Number.isFinite(sp.speechMs) && sp.speechMs < NOISE_MS) return;
           const key = `${d.language}|${FILLERS[d.language] || FILLERS[cur]}`;
           const pcmF = cache.get(key) || diskGet(engines, key);
           if (!pcmF || !pcmF.length) return;
-          speaker.add(pcmF); speaker.add(E.silence(GAP_MS)); lastFillTurn = d.st.turns || 1;
+          speaker.add(pcmF); speaker.add(E.silence(GAP_MS)); lastFillTurn = d.st.turns || 1; filled = true;
           if (DEBUG && row) debug(`${row.id} sure filler after ${Date.now() - t0} ms`);
         }, SURE_FILLER_MS);
       }
@@ -486,6 +486,9 @@ function handle(sock, engines, opts = {}) {
       mark('first'); const sp = await speechP; mark('speech');
       if (sp && Number.isFinite(sp.speechMs) && sp.speechMs < NOISE_MS) {
         if (DEBUG) debug(`${row.id} ignored ${(pcm.length / 16000).toFixed(1)}s of sound: only ${sp.speechMs} ms of speech`);
+        // the noise stopped the assistant half way: it says the rest, not nothing (2026-12-26: "voice stuck in the middle")
+        const stopped = interrupted; interrupted = null;
+        if (stopped && stopped.rest.length) { over = true; clearTimeout(fillT); clearTimeout(sureT); await say(stopped.rest.join(' ')); }
         return;
       }
       if (byScript) first = { text: '', conf: null }; // heard again below in the language found

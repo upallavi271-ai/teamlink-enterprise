@@ -81,7 +81,7 @@ const PH = {
     qComfortPlain: "Are you okay with the job location and work mode?",
     qShare: "Can I share your profile with our team and the client for this job?",
     closeNoShare: "Okay, we will not share your profile without your permission. Our team will contact you. Bye.",
-    closeInterested: "Thank you for your time. Our recruitment team will review your details and contact you about the next steps. Have a great day. Bye.",
+    closeInterested: "Thank you for your time. I am sharing your profile with our recruiter. They will check your profile and contact you based on your interest, qualification, experience and salary. Have a nice day. Bye.",
     closeNotInterested: 'Okay, thanks for your time. Bye.',
     closeStop: "Okay, we won't call you again. Bye.",
     closeUnclear: "The line is not clear. I will call you again. Thank you.",
@@ -124,12 +124,12 @@ const PH = {
     ackName: "Great.",
     ackTime: "",
     ackInterest: "Good.",
-    ackExp: "Okay, {yrs}.",
-    ackFresher: "Okay, a fresher.",
-    ackLoc: "Okay, {place}.",
-    ackNotice: "Okay, {days} days.",
-    ackNoticeNow: "Okay, so you can join immediately.",
-    ackNoted: "Okay, noted.",
+    ackExp: "{yrs}.",
+    ackFresher: "A fresher.",
+    ackLoc: "{place}.",
+    ackNotice: "{days} days.",
+    ackNoticeNow: "So you can join immediately.",
+    ackNoted: "Noted.",
     briefWhere: "It's in {location}",
     briefExpSkills: "They want around {experience} of experience, mainly in {skills}.",
     calmSorry: "Sorry if this is a bad time. I will keep it short.",
@@ -203,7 +203,7 @@ const PH = {
     qComfortPlain: "जॉब की लोकेशन और वर्क मोड आपके लिए ठीक है?",
     qShare: "क्या हम इस जॉब के लिए आपकी प्रोफाइल अपनी टीम और क्लाइंट को भेज सकते हैं?",
     closeNoShare: "ठीक है, आपकी परमिशन के बिना प्रोफाइल नहीं भेजेंगे। हमारी टीम आपसे कॉन्टैक्ट करेगी। बाय।",
-    closeInterested: "आपके टाइम के लिए थैंक्यू। हमारी टीम आपकी डिटेल्स देखकर अगले स्टेप के बारे में आपसे कॉन्टैक्ट करेगी। बाय।",
+    closeInterested: "आपके टाइम के लिए थैंक्यू। हम आपकी प्रोफाइल हमारे रिक्रूटर को भेज रहे हैं। वो आपकी प्रोफाइल देखकर, आपके इंटरेस्ट, क्वालिफिकेशन, एक्सपीरियंस और सैलरी के हिसाब से आपसे कॉन्टैक्ट करेंगे। बाय।",
     closeNotInterested: "ओके, कोई बात नहीं। टाइम देने के लिए थैंक्यू। बाय।",
     closeStop: "ओके, अब कॉल नहीं करेंगे। बाय।",
     closeUnclear: "ठीक है, लाइन साफ़ नहीं लग रही। मैं फिर से कॉल करूँगा। थैंक्यू।",
@@ -246,12 +246,12 @@ const PH = {
     ackName: "जी, अच्छा।",
     ackTime: "",
     ackInterest: "बढ़िया।",
-    ackExp: "ओके, {yrs}।",
+    ackExp: "{yrs}।",
     ackFresher: "अच्छा, आप फ्रेशर हैं।",
     ackLoc: "अच्छा, {place}।",
-    ackNotice: "ओके, {days} दिन।",
+    ackNotice: "{days} दिन।",
     ackNoticeNow: "अच्छा, तुरंत जॉइन कर सकते हैं।",
-    ackNoted: "ओके, नोट कर लिया।",
+    ackNoted: "नोट कर लिया।",
     briefWhere: "जॉब {location} में है",
     briefExpSkills: "{experience} का एक्सपीरियंस चाहिए, मेनली {skills}।",
     calmSorry: "सॉरी, शायद बिज़ी टाइम पर कॉल कर दिया। जल्दी खत्म करता हूँ।",
@@ -325,7 +325,7 @@ const PH = {
     qComfortPlain: "జాబ్ లొకేషన్, వర్క్ మోడ్ మీకు ఓకేనా?",
     qShare: "ఈ జాబ్ కోసం మీ ప్రొఫైల్‌ని మా టీమ్‌కి, క్లయింట్‌కి షేర్ చేయొచ్చా?",
     closeNoShare: "సరే, మీ పర్మిషన్ లేకుండా ప్రొఫైల్ షేర్ చేయం. మా టీమ్ మిమ్మల్ని కాంటాక్ట్ చేస్తారు. బై.",
-    closeInterested: "మీ టైమ్‌కి థాంక్స్. మా టీమ్ మీ డీటెయిల్స్ చూసి, తర్వాత స్టెప్స్ గురించి మిమ్మల్ని కాంటాక్ట్ చేస్తారు. బై.",
+    closeInterested: "మీ టైమ్‌కి థాంక్స్. మీ ప్రొఫైల్‌ని మా రిక్రూటర్‌కి షేర్ చేస్తున్నాం. వాళ్ళు మీ ప్రొఫైల్ చెక్ చేసి, మీ ఇంట్రెస్ట్, క్వాలిఫికేషన్, ఎక్స్‌పీరియన్స్, శాలరీ బట్టి మిమ్మల్ని కాంటాక్ట్ చేస్తారు. బై.",
     closeNotInterested: "ఓకే, పర్లేదు. టైమ్ ఇచ్చినందుకు థాంక్స్. బై.",
     closeStop: "ఓకే, ఇంకెప్పుడూ కాల్ చేయం. బై.",
     closeUnclear: "సరే, లైన్ సరిగ్గా లేనట్టుంది. మళ్ళీ కాల్ చేస్తా. థాంక్స్.",
@@ -368,12 +368,12 @@ const PH = {
     ackName: "మంచిది.",
     ackTime: "",
     ackInterest: "మంచిది.",
-    ackExp: "ఓకే, {yrs}.",
-    ackFresher: "ఓకే, ఫ్రెషర్ అన్నమాట.",
-    ackLoc: "ఓకే, {place}.",
-    ackNotice: "ఓకే, {days} రోజులు.",
-    ackNoticeNow: "ఓకే, వెంటనే జాయిన్ అవ్వొచ్చన్నమాట.",
-    ackNoted: "ఓకే, నోట్ చేసుకున్నా.",
+    ackExp: "{yrs}.",
+    ackFresher: "ఫ్రెషర్ అన్నమాట.",
+    ackLoc: "{place}.",
+    ackNotice: "{days} రోజులు.",
+    ackNoticeNow: "వెంటనే జాయిన్ అవ్వొచ్చన్నమాట.",
+    ackNoted: "నోట్ చేసుకున్నా.",
     briefWhere: "జాబ్ {location} లో",
     briefExpSkills: "{experience} ఎక్స్‌పీరియన్స్ ఉండాలి, మెయిన్‌గా {skills}.",
     calmSorry: "సారీ, బిజీగా ఉన్నప్పుడు కాల్ చేసినట్టున్నా. త్వరగా అయిపోతుంది.",
@@ -449,9 +449,6 @@ const VARIANTS = {
       "Can we move forward?",
       "Shall we go ahead?"
     ],
-    "closeInterested": [
-      "Thank you for your time. Our recruitment team will review your details and contact you about the next steps. Have a great day. Bye."
-    ],
     "closeNotInterested": [
       "No problem. Thanks for your time. Bye.",
       "Okay. Thank you for talking. Bye."
@@ -483,7 +480,7 @@ const VARIANTS = {
       "Oh, {place}."
     ],
     "ackNotice": [
-      "Okay, {days} days notice.",
+      "{days} days notice.",
       "{days} days, okay."
     ],
     "ackNoted": [
@@ -523,9 +520,6 @@ const VARIANTS = {
       "సరే, ముందుకు వెళ్దామా?",
       "దీన్ని ముందుకు తీసుకెళ్దామా?"
     ],
-    "closeInterested": [
-      "మీ టైమ్‌కి థాంక్స్. మా టీమ్ మీ డీటెయిల్స్ చూసి, తర్వాత స్టెప్స్ గురించి మిమ్మల్ని కాంటాక్ట్ చేస్తారు. బై."
-    ],
     "closeNotInterested": [
       "పర్లేదు, టైమ్ ఇచ్చినందుకు థాంక్స్. బై.",
       "ఓకే, నో ప్రాబ్లమ్. థాంక్స్, బై."
@@ -549,7 +543,7 @@ const VARIANTS = {
       "గుడ్."
     ],
     "ackExp": [
-      "ఓకే, {yrs} ఎక్స్‌పీరియన్స్.",
+      "{yrs} ఎక్స్‌పీరియన్స్.",
       "{yrs}, గుడ్."
     ],
     "ackLoc": [
@@ -557,7 +551,7 @@ const VARIANTS = {
       "{place}, సరే."
     ],
     "ackNotice": [
-      "ఓకే, {days} రోజుల నోటీస్.",
+      "{days} రోజుల నోటీస్.",
       "{days} రోజులు, సరే."
     ],
     "ackNoted": [
@@ -597,9 +591,6 @@ const VARIANTS = {
       "तो आगे बढ़ें?",
       "इसे आगे ले चलें?"
     ],
-    "closeInterested": [
-      "आपके टाइम के लिए थैंक्यू। हमारी टीम आपकी डिटेल्स देखकर अगले स्टेप के बारे में आपसे कॉन्टैक्ट करेगी। बाय।"
-    ],
     "closeNotInterested": [
       "कोई बात नहीं, टाइम देने के लिए थैंक्यू। बाय।",
       "ठीक है, नो प्रॉब्लम। थैंक्यू, बाय।"
@@ -627,7 +618,7 @@ const VARIANTS = {
       "{yrs}, बढ़िया।"
     ],
     "ackLoc": [
-      "ठीक है, {place}।",
+      "{place}।",
       "ओह, {place}।"
     ],
     "ackNotice": [
@@ -928,7 +919,6 @@ function preview(purpose, language, data, fieldsIn, opts = {}) {
     add('qNotice', P.qNotice);
     add('qComfort', P.qComfortPlain);
     add('qProceed', P.qProceed);
-    add('qShare', P.qShare);
     add('close', P.closeInterested);
   } else if (purpose === 'AI Interview Pending') {
     add('news', B.aiNews);

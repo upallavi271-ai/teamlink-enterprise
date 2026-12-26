@@ -69,6 +69,11 @@ function pcmToWav(pcm, rate) {
   return Buffer.concat([h, pcm]);
 }
 
+// A LIVE CALL NEVER WAITS MINUTES (2026-12-26: "paused for 1-2 min"): these were 120 s (voice), 60 s (listening) and none at all
+// (Whisper, Kokoro). A listener that gives up = "not heard", the question is asked again.
+const STT_WAIT_MS = 10000;
+const TTS_WAIT_MS = 15000;
+
 // --- VEXYL-TTS: one kept-open WebSocket, many requests (request_id) ---------------------------------------------------------
 function vexylTts({ url, key, style }) {
   const WS = require('ws'); // eslint-disable-line global-require
@@ -98,7 +103,7 @@ function vexylTts({ url, key, style }) {
     await open();
     const id = crypto.randomBytes(6).toString('hex');
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { waiting.delete(id); reject(new Error('VEXYL-TTS took too long')); }, 120000);
+      const t = setTimeout(() => { waiting.delete(id); reject(new Error('VEXYL-TTS took too long')); }, TTS_WAIT_MS);
       waiting.set(id, { resolve: (v) => { clearTimeout(t); resolve(v); }, reject: (e) => { clearTimeout(t); reject(e); } });
       ws.send(JSON.stringify({ type: 'synthesize', text, lang: CODE[lang] || 'en-IN', style: style || 'default', request_id: id }));
     });
@@ -112,7 +117,7 @@ function vexylStt({ url, key }) {
   return (pcm8k, lang, rate = 8000) => new Promise((resolve, reject) => {
     const ws = new WS(url, { headers: key ? { 'X-API-Key': key } : {} });
     const parts = [];
-    const t = setTimeout(() => { try { ws.close(); } catch { /* */ } reject(new Error('VEXYL-STT took too long')); }, 60000);
+    const t = setTimeout(() => { try { ws.close(); } catch { /* */ } reject(new Error('VEXYL-STT took too long')); }, STT_WAIT_MS);
     const done = (fn, v) => { clearTimeout(t); try { ws.close(); } catch { /* */ } fn(v); };
     ws.on('message', (raw) => {
       let m; try { m = JSON.parse(String(raw)); } catch { return; }
@@ -140,6 +145,7 @@ function whisperHttp({ url, key }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', ...(key ? { 'X-API-Key': key } : {}), ...(extra || {}) },
       body: rate === 16000 ? pcm8k : resample(pcm8k, 8000, 16000),
+      signal: AbortSignal.timeout(STT_WAIT_MS),
     });
     if (!r.ok) throw new Error(`Whisper ${r.status}`);
     return r.json();
@@ -168,6 +174,7 @@ function kokoroHttp({ url, key, voice, speed = 1.1 }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(key ? { 'X-API-Key': key } : {}) },
       body: JSON.stringify({ text, voice, lang: 'hi', speed }),
+      signal: AbortSignal.timeout(TTS_WAIT_MS),
     });
     if (!r.ok) throw new Error(`Kokoro ${r.status}`);
     const w = wavToPcm(Buffer.from(await r.arrayBuffer()));
@@ -218,7 +225,7 @@ function piperTts({ exe, voices, lengthScale = 0.75 }) {
     const st = procFor(lang);
     const out = path.join(os.tmpdir(), `tl-piper-${crypto.randomBytes(6).toString('hex')}.wav`);
     await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('Piper took too long')), 30000);
+      const t = setTimeout(() => reject(new Error('Piper took too long')), TTS_WAIT_MS);
       st.queue.push({ resolve: (v) => { clearTimeout(t); resolve(v); }, reject: (e) => { clearTimeout(t); reject(e); } });
       st.p.stdin.write(`${JSON.stringify({ text: String(text), output_file: out })}\n`);
     });
