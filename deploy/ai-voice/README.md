@@ -52,6 +52,7 @@ The defaults suit phone calls. Change them only after listening to real calls.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `AI_VOICE_ENGLISH_ONLY` | 1 | Phone calls stay in English, with no switch to Telugu / Hindi. 0 = follow the language the person speaks. |
 | `AI_VOICE_END_MS` | 800 | Quiet time (ms) that ends an answer. Lower is faster but cuts off people who pause to think. |
 | `AI_VOICE_SILENCE_MS` | 8000 | No voice this long after the assistant stops: it asks "are you still there?". Two check-ins, then a polite end. |
 | `AI_VOICE_MIN_LOGPROB` | -1.0 | English: Whisper's sureness below this means the answer was not heard clearly, so the assistant asks again. |

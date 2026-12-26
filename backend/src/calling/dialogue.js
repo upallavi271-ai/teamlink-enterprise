@@ -866,6 +866,8 @@ class Dialogue {
     const st = this.st;
     st.unheard += 1;
     if (st.unheard >= 3) return this.close(this.fallback(), 'could not hear the person clearly', this.P.audioClose);
+    // one short word is what the listener gets wrong on a phone line ("yes" written "Come here"): a few words are asked for
+    if (st.step === 'identity' && this.language === 'English') return { say: this.again('Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
     return { say: this.again(st.unheard === 1 ? this.P.notClear : this.P.breaking), done: false };
   }
 

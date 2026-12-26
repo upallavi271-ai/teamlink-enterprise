@@ -149,7 +149,7 @@ async function place(user, input, deps = {}) {
   const start = S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English'; // founder 2026-10-29: 'starting english lo matladali'
   // Every call opens in Telugu (2026-10-29: a call that opened in English from an earlier test confused the person); from the
   // first answer on it follows the language they speak.
-  const lang = S.LANGS.includes(input.language) ? input.language : start;
+  const lang = process.env.AI_VOICE_ENGLISH_ONLY !== '0' ? 'English' : (S.LANGS.includes(input.language) ? input.language : start);
 
   const id = svc.newId('aic');
   const uuid = crypto.randomUUID();
@@ -244,7 +244,7 @@ async function dialQueued(id, deps = {}) {
   if (busy) { await svc.setRow(id, { nextAttemptAt: new Date(t.getTime() + 5 * 60000).toISOString(), waitReason: 'A call to this candidate is going on right now.' }); return { status: 'queued', note: 'already on a call' }; }
   // KAVYA (2026-11-12): every rule has passed. When Kavya is the engine for this purpose she takes the candidate; otherwise (or on any problem) the old line rings.
   try { if (await require('../kavya/engine').handOver(row, ctx, verdict)) return { status: 'calling', note: 'with Kavya' }; } catch { /* the old line places the call */ } // eslint-disable-line global-require
-  const lang = S.LANGS.includes(row.language) ? row.language : (S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English');
+  const lang = process.env.AI_VOICE_ENGLISH_ONLY !== '0' ? 'English' : S.LANGS.includes(row.language) ? row.language : (S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English');
   const uuid = crypto.randomUUID();
   const stamp = t.toISOString();
   const attempt = (Number(row.attempts) || 0) + 1;

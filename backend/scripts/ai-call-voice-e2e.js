@@ -52,7 +52,8 @@ const SCENARIOS = {
   await src.$executeRawUnsafe(`VACUUM INTO '${COPY.split(path.sep).join('/')}'`); await src.$disconnect();
   require(path.join(B, 'node_modules/dotenv')).config({ path: path.join(B, '.env'), override: false });
   process.env.DATABASE_URL = `file:${COPY.split(path.sep).join('/')}`; process.env.TEST_MODE = '1';
-  process.env.AI_CALL_BRAIN = 'off'; // the Claude account has no credits: the call runs on the script + ATS answers
+  process.env.AI_VOICE_ENGLISH_ONLY = '0'; // the Telugu / Hindi scenarios follow the person
+    process.env.AI_CALL_BRAIN = 'off'; // the Claude account has no credits: the call runs on the script + ATS answers
   let server;
   try {
     const prisma = require(path.join(B, 'src/db'));

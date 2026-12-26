@@ -248,7 +248,7 @@ function fromEnv(env = process.env) {
       // 2026-10-29 "fast ga matladthundhi": English at the voice's own pace, Telugu a little quicker (its voice is slow at 1).
       // AI_VOICE_SPEED_ENGLISH / _TELUGU (0.65 fast ... 1.2 slow); the old single AI_VOICE_SPEED no longer speeds up English.
       lengthScale: {
-        English: Number(env.AI_VOICE_SPEED_ENGLISH) > 0 ? Number(env.AI_VOICE_SPEED_ENGLISH) : 1,
+        English: Number(env.AI_VOICE_SPEED_ENGLISH) > 0 ? Number(env.AI_VOICE_SPEED_ENGLISH) : 1.12, // a little slower: "voice is not clear" (2026-12-26)
         Telugu: Number(env.AI_VOICE_SPEED_TELUGU) > 0 ? Number(env.AI_VOICE_SPEED_TELUGU) : 0.9,
         Hindi: Number(env.AI_VOICE_SPEED_HINDI) > 0 ? Number(env.AI_VOICE_SPEED_HINDI) : 1,
       },
@@ -264,7 +264,7 @@ function fromEnv(env = process.env) {
     name: `free (${usePiper ? 'Piper' : 'VEXYL-TTS'}${hindi ? ' + Kokoro Hindi' : ''} + VEXYL-STT${wh ? ' + Whisper' : ''})`,
     // which voices and settings made a sound: part of the saved-voice key, so a new voice (padmavathi -> maya) is never
     // answered with the old voice's saved audio
-    voiceId: [env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5']
+    voiceId: [env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5', 'en-1.12']
       .map((x) => String(x || '').split(/[\/]/).pop()).join('|'),
     tts: (text, lang) => (lang === 'Hindi' && hindi ? hindi(text) : tts(text, lang)),
     // the same voices at full quality, for a screen and not a phone (routes/voiceService.js: the Job Portal's AI video interview) -> { pcm, rate }
