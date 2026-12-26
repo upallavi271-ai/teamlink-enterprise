@@ -291,12 +291,36 @@ function firstNumber(t) {
   for (const w of t.split(' ')) if (Object.prototype.hasOwnProperty.call(NUM_WORDS, w) && NUM_WORDS[w] != null) return NUM_WORDS[w];
   return null;
 }
+// the shortlist and result calls (2026-12-26)
+const LEAD_FILLER = /^((sir|madam|actually|so|um+|uh+|hmm+|well|ok|okay|yes)\b[\s,.]*)+/i;
+const TAIL_FILLER = /(\s+(in|at)\s+(a|an|the|one)\s+([a-z]+\s+)?(company|firm|organi[sz]ation|office)|[\s,]+(sir|madam))+$/i;
+const NOT_AN_ANSWER = /(did\s?n.?t|don.?t|do not|did not)\s+(understand|get)|not clear|^\W*(um+|uh+|hmm+|ah+)\W*$|అర్థం కాలేదు|అర్థం కాలే|समझ नहीं|समझ में नहीं/i;
+const NO_JOB = /not (currently )?working|no job|^\W*(nothing|none)\W*$|పని చేయట్లేదు|పని చేయడం లేదు|काम नहीं कर/i;
+const THINKING = /\b(i('| wi)ll think|let me think|think and|let you know|confirm (you )?later)|ఆలోచి|सोच/i;
+const SALARY_LOW = /(salary|package|pay).{0,20}\b(less|low)\b|\b(less|low) (salary|package|pay)|సాలరీ తక్కువ|सैलरी कम/i;
+const GOODBYE = new Set(['no', 'not', 'nothing', 'none', 'nope', 'thank', 'thanks', 'bye', 'లేదు', 'లేవు', 'ధన్యవాదాలు', 'థాంక్స్', 'థాంక్యూ', 'థాంక్', 'బై', 'అంతే', 'नहीं', 'धन्यवाद', 'थैंक', 'थैंक्यू', 'थैंक्स', 'बाय', 'बस']);
+const COURTESY = new Set([...GOODBYE, ...('ok okay you so much very sir madam ji any question questions doubt doubts i have do don t dont that all it its is fine good great wow nice super oh hmm um ah yes yeah sure alright then for the call and one a'
+  + ' సరే ఓకే ఏమీ ఏం ప్రశ్న ప్రశ్నలు డౌట్ డౌట్స్ అవును అండి సర్ మంచిది ఉంది ఒక యూ ठीक है कुछ कोई सवाल हाँ हां जी सर अच्छा ओके यू').split(' ')]);
+
 // a number (digits or an English word) followed by a salary unit
 const AMOUNT = /(\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b).{0,20}?(l ?p ?a\b|lakh|lac|thousand|\d ?k\b|వేలు|వేల|లక్ష|हज़ार|हजार|लाख)/i;
 function readYears(text) {
   const t = norm(text);
   if (has(t, ['fresher', 'no experience', 'zero'])) return 0;
-  const n = firstNumber(t);
+  const dec = /(?<!\d)(\d{1,2})\.(\d)\s*(years?|yrs?|साल|సంవత్సర|ఏళ్)/i.exec(String(text || '')); // "2.5 years" (norm drops the point)
+  if (dec) return Number(`${dec[1]}.${dec[2]}`);
+  let n = firstNumber(t);
+  // months are months ("6 months" was read as 6 years), and "one year six months" is one and a half
+  const tk = t.split(' ');
+  const m = tk.findIndex((w) => /^(months?|mahine|nelalu|महीन|నెల|మంత్|मंथ)/.test(w));
+  if (m > 0) {
+    const months = firstNumber(tk[m - 1]);
+    if (months != null) {
+      const y = tk.findIndex((w) => /^(years?|yrs?|साल|సంవత్సర|ఏళ్)/.test(w));
+      const years = y > 0 && y < m ? firstNumber(tk.slice(0, y).join(' ')) : 0;
+      n = Math.round(((years || 0) + months / 12) * 10) / 10;
+    }
+  } else if (n != null && Number.isInteger(n) && /\band (a )?half\b/.test(t)) n += 0.5;
   return n != null && n >= 0 && n <= 50 ? n : null;
 }
 function readNotice(text) {
@@ -639,6 +663,7 @@ class Dialogue {
       turn.understood = 'explain again'; st.step = 'interest'; st.tries = 0;
       return { say: this.speak(this.P.sureRepeat, this.B.briefFull || this.B.brief, this.P.interestQ), done: false };
     }
+    if (k.intent === 'repeat' && st.step === 'res_query' && (st.repeats += 1) <= 3) return { say: this.speak(this.P.sureRepeat, this.B.resNews, this.B.resLine, this.B.res.resQ), done: false };
     if (k.intent === 'repeat' && st.step !== 'audio_check' && (st.repeats += 1) <= 3) return { say: this.again(this.P.sureRepeat), done: false };
     if (st.step === 'res_query') return this.on_res_query(k, text);
     // "Yes, I can't ..." on a yes / no question: ask which, neutrally - never pick one
@@ -682,7 +707,7 @@ class Dialogue {
     const OWN = { qQual: 'eligibility', qRole: 'eligibility', qExp: 'experienceNeeded', qLoc: 'location', qNotice: 'joining', qCtc: 'salary', qExpCtc: 'salary', qComfort: 'location' };
     const topics = A.topicOf(text);
     const qStep = /^q/.test(st.step);
-    const asks = !['resched_time', 'later_when', 'why_not'].includes(st.step) && (qStep
+    const asks = !['resched_time', 'later_when', 'why_not'].includes(st.step) && !(st.step === 'sl_interest' && SALARY_LOW.test(text)) && (qStep
       ? topics.some((x) => x !== OWN[st.step]) && A.looksQuestion(text)
       : (k.intent === 'salary_q' || k.intent === 'info_q' || (topics.length > 0 && k.intent !== 'no' && (A.looksQuestion(text) || k.intent === 'unclear' || String(text).trim().split(/\s+/).length <= 3))));
     if (asks) {
@@ -765,8 +790,10 @@ class Dialogue {
     const l = this.laterInQuestions(k); if (l) return l;
     const words = String(text || '').trim();
     const bare = ['yes', 'no', 'maybe', 'mixed'].includes(k.intent) && words.split(/\s+/).length <= 2;
-    const value = S.clean(words.replace(/^(i am|i'm|i have|i've)?\s*(currently\s+)?(working\s+(as|in)|done|completed|did)?\s*(an?\s+)?/i, '').replace(/^(my (highest )?(qualification|role) is)\s+/i, '').replace(/[.,!?।]+$/g, ''), 60);
-    if (!bare && value && !S.looksGarbled(value)) { st.answers[key] = value; this.ack('ackNoted'); } else { st.tries += 1; if (st.tries < 2) return { say: this.again(this.P.repeat), done: false }; }
+    const lost = NOT_AN_ANSWER.test(words);
+    if (key === 'currentRole' && NO_JOB.test(words)) { st.answers.currentlyWorking = false; st.tries = 0; this.ack('ackNoted'); return this.ask(next); }
+    const value = S.clean(words.replace(LEAD_FILLER, '').replace(/^(i am|i'm|i have|i've|i was)?\s*(currently\s+)?(working\s+(as|in)|done|completed|did)?\s*(an?\s+)?/i, '').replace(/^(my (highest )?(qualification|role) is)\s+/i, '').replace(/[.,!?।]+$/g, '').replace(TAIL_FILLER, ''), 60);
+    if (!bare && !lost && value && !S.looksGarbled(value)) { st.answers[key] = value; this.ack('ackNoted'); } else { st.tries += 1; if (st.tries < 2) return { say: this.again(this.P.repeat), done: false }; }
     if (key === 'currentRole' && /fresher|ఫ్రెషర్|फ्रेशर/i.test(words)) st.answers.experienceYears = 0;
     st.tries = 0;
     return this.ask(next);
@@ -774,8 +801,13 @@ class Dialogue {
   on_qQual(k, text) { return this.textAnswer(k, text, 'qualification', 'qRole'); }
   on_qRole(k, text) { return this.textAnswer(k, text, 'currentRole', 'qExp'); }
 
-  on_sl_interest(k) {
+  on_sl_interest(k, text) {
     const st = this.st;
+    const words = String(text || '');
+    // "I will think and tell": not a yes, not a no - call back
+    if (k.intent === 'maybe' || THINKING.test(words)) { st.interest = 'unsure'; st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
+    // "the salary is less": kept for the recruiter, then the same question
+    if (k.intent !== 'no' && SALARY_LOW.test(words)) { const q = S.clean(words, 200); if (st.pending.length < 5 && !st.pending.includes(q)) st.pending.push(q); return { say: this.speak(this.B.res.resNoted, this.P.slInterestQ), done: false }; }
     if (k.intent === 'yes') { st.interest = 'yes'; st.answers.willingToProceed = true; return this.close('Interested', 'interested, told the profile goes to our recruiter'); }
     if (k.intent === 'no') { st.interest = 'no'; st.answers.willingToProceed = false; return this.close('Not Interested', 'not interested in the position'); }
     if (k.intent === 'later') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
@@ -788,10 +820,15 @@ class Dialogue {
     const st = this.st;
     const R = this.B.res;
     const q = S.clean(text, 200);
-    const count = q.split(/\s+/).filter(Boolean).length;
     const asks = A.looksQuestion(text);
-    if (!asks && ((k.intent === 'no' && count <= 5) || k.intent === 'later')) return this.close('Informed', 'told the result', R.resBye);
-    if (!asks && k.intent === 'yes' && count <= 3) return { say: this.speak(R.resGo), done: false };
+    const words = norm(text).split(' ').filter(Boolean);
+    // only politeness in it: "no" / "thank you" / "bye" ends the call; "ok" / "yes" gets one "please tell me"
+    if (words.every((w) => COURTESY.has(w))) {
+      if (words.some((w) => GOODBYE.has(w)) || st.nudged) return this.close('Informed', 'told the result', R.resBye);
+      st.nudged = true;
+      return { say: this.speak(R.resGo), done: false };
+    }
+    if (!asks && k.intent === 'later') return this.close('Informed', 'told the result', R.resBye);
     const qa = this.data.result === 'Selected' && asks ? A.answer(this, text) : null;
     if (qa && !qa.unknown) return { say: this.speak(qa.say, R.resMore), done: false };
     if (!st.pending.includes(q)) st.pending.push(q);
@@ -1061,7 +1098,7 @@ class Dialogue {
       if (st.tries < 2) return { say: this.again(this.P.repeat), done: false };
     } else {
       st.answers.experienceYears = y;
-      if (y === 0) this.ack('ackFresher'); else this.ack('ackExp', { yrs: this.yearsWords(y) });
+      if (y === 0) this.ack('ackFresher'); else if (y < 1) this.ack('ackNoted'); else this.ack('ackExp', { yrs: this.yearsWords(y) });
     }
     st.tries = 0;
     return this.ask('qLoc');
