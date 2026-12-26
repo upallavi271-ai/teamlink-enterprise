@@ -45,7 +45,7 @@ function fromMessage(text) {
     return null;
   };
   const said = x.match(/(?:for|of) (?:a |an |the )?([^.!\n]{3,80}?)\s+(?:opportunity|position|role|vacancy|opening|requirement)\b/i);
-  let title = val(/^position\s*:\s*(.*)$/i) || (said && said[1]) || null;
+  let title = val(/^(?:position|job role|role|designation)\s*:\s*(.*)$/i) || (said && said[1]) || null;
   if (title) title = title.replace(/\(\s*regular\s*\)|[-–]?\s*\bregular\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[-–\s]+|[-–\s]+$/g, '').trim();
   if (!title || /\{\{|^(your|this|the|our)\b/i.test(title)) title = null;
   return {

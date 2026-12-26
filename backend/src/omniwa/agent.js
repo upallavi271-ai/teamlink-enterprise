@@ -450,6 +450,8 @@ async function askModel(conv, cfg, input) {
     }
     // a Staff Nurse promotion or talk is the nursing chat's, also on the Manufacturing number (founder 2026-12-22)
     if (on && await require('./nursingChat').handles(conv, input).catch(() => false)) on = false; // eslint-disable-line global-require
+    // ...and a campaign for another role than this number's usual one is that role's own chat (omniwa/roleCampaign.js)
+    if (on && (await require('./roleCampaign').jobsFor(conv)).length) on = false; // eslint-disable-line global-require
     if (on) {
       const step = Mfg.turn(input, mem.mfg, conv.campaignId);
       if (step) {
@@ -473,6 +475,15 @@ async function askModelOrdinary(conv, cfg, input) {
   // Education numbers: only what was asked, from the job description and the education script (omniwa/education.js, founder 2026-12-01)
   // the Medical department's number (without Education access): the Doctor Recruitment Chat Agent of the founder's v1.4 specification (omniwa/doctorChat.js, 2026-12-21)
   // the BDE department's number (founder 2026-12-22, "AI Business Development Chatbot" guide): clients' recruitment requirements for the human BDE (omniwa/bdeChat.js)
+  // a campaign for another role than this number's usual one (founder 2026-12-26, all numbers): asked from its own message and JD
+  const campaignJobs = await require('./roleCampaign').jobsFor(conv); // eslint-disable-line global-require
+  if (campaignJobs.length) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), role: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return require('./mfgRole').reply(conv, input, { jobs: campaignJobs, state: JSON.parse(conv.collected || '{}').role || {}, save }); // eslint-disable-line global-require
+  }
   const Bde = require('./bdeChat'); // eslint-disable-line global-require
   if (await Bde.handles(conv).catch(() => false)) {
     const save = async (state) => {
