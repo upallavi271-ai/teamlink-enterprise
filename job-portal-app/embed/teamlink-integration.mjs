@@ -674,8 +674,10 @@ function startSkippedReimport() {
     const sheet = await at('routes/spreadsheet.js');
     const route = sheet.default().stack.find((l) => l.route && l.route.path === '/candidates/import' && l.route.methods.post);
     const { withUser } = await portal();
-    const { reimportSkipped } = await import('./reimport-skipped.mjs');
+    const { reimportSkipped, settleSkipped } = await import('./reimport-skipped.mjs');
     const t = await reimportSkipped({ withUser, system: SYSTEM, handler: route.route.stack.at(-1).handle, helpers: sheet, log });
+    const s = await settleSkipped({ withUser, system: SYSTEM, handler: route.route.stack.at(-1).handle, helpers: sheet, log });
+    log(`skipped rows check: ${s.there} already in the portal, ${s.added} added now, ${s.noContact} with no number or email, ${s.failed} file(s) failed`);
     if (t.named) log(`names taken from the email: ${t.named}`);
     if (t.files || t.failed) log(`skipped rows again: ${t.files} file(s), ${t.rows} row(s): ${t.added} added, ${t.already} already there, ${t.noContact} with no number or email, ${t.failed} failed`);
   };
@@ -712,7 +714,7 @@ export function teamDetailSql(kind) {
               x->>'line' as "Row no", i.filename as "File", w.name as "Imported by", count(*) over() as total
          from candidate_imports i join who w on w.id = i.recruiter_id,
               jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
-        where ${inDates('i.created_at', 3)} order by i.created_at desc`,
+        where ${inDates('i.created_at', 3)} and coalesce(x->>'in', '') = '' order by (x->>'reason' like 'not a candidate%'), i.created_at desc`,
     shine: mail('shine'), naukri: mail('naukri'),
     sent: `select ${person}, w.name as "Sent by", count(*) over() as total
          from applications a join who w on w.id = a.recruiter_id join candidates c on c.id = a.candidate_id
