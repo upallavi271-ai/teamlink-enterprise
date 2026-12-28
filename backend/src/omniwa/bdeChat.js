@@ -73,6 +73,9 @@ const SHARE = 'Certainly. I will share your proposed charges with our Business D
 const REPL_Q = 'Our standard replacement period is one month. Do you require a longer replacement period?';
 const MONTHS_Q = 'May I confirm how many months of replacement you are requesting?';
 const REPL_NOTED = 'Thank you for clarifying. I will note your requested replacement period and refer it to our Business Development team for review. Any extension beyond one month is subject to management approval and written confirmation in the agreement.';
+// the script's own lines before the details and before the read-back (founder's document, sections 7)
+const DETAILS_INTRO = 'Thank you for considering TeamLink Consultants. I will collect a few details so our recruitment team can understand your requirement.';
+const UNDERSTOOD = 'Thank you for sharing these details. I have understood your requirement. Our recruitment team can review the details and coordinate the next steps with you.';
 const URGENT = 'Absolutely. We understand the importance of urgent requirements. Our recruitment team can prioritize sourcing and screening relevant profiles based on your expectations.';
 const SUPPORT = {
   Education: 'Thank you. We support educational institutions with recruitment for teaching and non-teaching positions.',
@@ -142,7 +145,7 @@ Ik('payment', /\b(send|share)\b[^.?]{0,15}\b(invoice|agreement|contract)\b/i, ()
 Ik('novacancy', /\b(no|don'?t have|do not have|not having)\b[^.?]{0,25}\b(requirements?|vacanc\w+|openings?|hiring)\b|\bnot hiring\b/i, () => 'No problem. Would you be comfortable if our team follows up when you have future recruitment requirements?', 'COLD - no requirement now');
 Ik('stopfuture', /\b(not interested|no need|no thanks)\b/i, () => 'I understand. May I know if you are currently managing all recruitment internally, or if there is no active requirement at the moment?', 'COLD - not interested now');
 Ik('hrteam', /\b(internal|own|in[- ]house)\b[^.?]{0,15}\b(hr|recruitment|talent)\b|\b(we )?(already )?have (an? )?(hr|recruitment) (team|department)\b/i, () => 'That\'s absolutely fine. We can work as an additional recruitment support partner and help your HR team source suitable candidates, especially for urgent or difficult-to-close positions. This can reduce your team\'s recruitment workload.');
-Ik('think', /\bthink (about|over) (it|this)\b|\bwe(\'ll| will) (think|get back|let you know)\b/i, () => 'Of course. I understand. We would be happy to support your current openings, so you can evaluate our recruitment support. Shall I arrange a follow-up from our team?', 'WARM - will think about it');
+Ik('think', /\bthink (about|over) (it|this)\b|\bwe(\'ll| will) (think|get back|let you know)\b/i, () => 'Of course. I understand. Since you already have an active requirement, we would be happy to support you. You can start with the current openings and evaluate our recruitment support. Shall I arrange a follow-up from our team?', 'WARM - will think about it');
 Ik('urgentq', /\b(can|could|will) you\b[^.?]{0,30}\b(provide|send|give|share|arrange)\b[^.?]{0,30}\b(candidates?|profiles?|cvs?|resumes?)\b[^.?]{0,20}\b(immediate\w*|urgent\w*|today|tomorrow|now)\b/i, () => 'We will make every effort to prioritize your requirement and share relevant profiles as soon as possible. Candidate availability and selection depend on the market and your interview process.');
 
 // department scenarios: a requirement detail that needs one relevant follow-up question; the answer is kept with the requirement
@@ -240,11 +243,14 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     if (!r.joining) return ask('r:joining', 'Are these positions urgent, or do you have a specific joining timeline?');
     if (!r.terms) return ask('terms', r.repl ? TERMS_AGAIN : TERMS);
     if (!r.repl) return ask('repl', REPL_Q);
-    for (const [i, p] of r.positions.entries()) for (const key of ['qual', 'exp']) if (!p[key]) return ask(`p:${key}:${i}`, posAsk(key, p.name));
+    for (const [i, p] of r.positions.entries()) for (const key of ['qual', 'exp']) if (!p[key]) {
+      const intro = r.intro ? '' : `${DETAILS_INTRO}\n\n`; r.intro = true;
+      return ask(`p:${key}:${i}`, `${intro}${posAsk(key, p.name)}`);
+    }
     if (!r.location) return ask('r:location', 'Which is the job location?');
     for (const [i, p] of r.positions.entries()) if (!p.salary) return ask(`p:salary:${i}`, posAsk('salary', p.name));
     if (!r.other) return ask('r:other', 'Any mandatory skills or additional requirements?');
-    if (!r.confirmed) return ask('confirm', readBack(r));
+    if (!r.confirmed) return ask('confirm', `${UNDERSTOOD}\n\n${readBack(r)}`);
     s.step = 'done';
     return null;
   };
@@ -292,6 +298,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   if (fresh && CANDIDATE.test(t) && !/\b(hiring|recruit\w*|vacanc\w+ (in|at) our|our (company|college|hospital))\b/i.test(t)) {
     s.step = 'cand';
     say('Thank you. This line is for employers\' recruitment requirements. I will pass your message to our recruitment team. May I know your name and the role you are looking for?');
+    return finish();
+  }
+
+  // a fresh "hi" after a finished talk starts the script again (2026-12-28: it stayed silent, so the new script never showed in a test)
+  if (['done', 'candidate_done', 'closed_future'].includes(s.step) && GREET.test(t) && t.split(/\s+/).length <= 4) {
+    s.step = 'dept'; s.cur = s.reqs.length; say(greeting());
     return finish();
   }
 
