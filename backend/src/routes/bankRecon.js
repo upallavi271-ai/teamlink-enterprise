@@ -343,6 +343,9 @@ module.exports = function makeRecon(H) {
     const A = autoApi();
     const autoSettings = A ? await A.getSettings() : { autoReconcile: true };
     let suggested = 0;
+    // Money a person said is always filed the same way (a remembered "other" rule, founder 2026-12-28: Star Power) is filed by itself,
+    // before anything guesses a client or a loan from the narration.
+    await require('../utils/incomeRules').fileRemembered(prisma, ids);
     const A_ready = !!(A && await A.ready());
     if (A_ready && !(autoPost && autoSettings.autoReconcile)) {
       const mineOnly = await prisma.bankTransaction.findMany({ where: { id: { in: ids } } });
