@@ -73,10 +73,13 @@ export default function AiCallDetail({ id, onClose, onChanged }) {
               </div>
             </>
           )}
-          {(call.events || []).length > 0 && (
+          {(call.events || []).filter((e) => e.kind === 'voice').map((e, i) => (
+            <div key={i} className="notice" style={{ marginTop: 12 }}>{e.note}</div>
+          ))}
+          {(call.events || []).filter((e) => e.kind !== 'attempt' && e.kind !== 'voice').length > 0 && (
             <>
               <div className="section-label" style={{ margin: '12px 0 4px' }}>What Exotel told us</div>
-              {call.events.filter((e) => e.kind !== 'attempt').map((e, i) => <div key={i} className="small-muted">{`${when(e.receivedAt)} · ${e.status || e.kind}${e.note ? ` · ${e.note}` : ''}`}</div>)}
+              {call.events.filter((e) => e.kind !== 'attempt' && e.kind !== 'voice').map((e, i) => <div key={i} className="small-muted">{`${when(e.receivedAt)} · ${e.status || e.kind}${e.note ? ` · ${e.note}` : ''}`}</div>)}
             </>
           )}
         </div>

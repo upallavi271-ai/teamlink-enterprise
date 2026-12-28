@@ -361,7 +361,13 @@ function handle(sock, engines, opts = {}) {
   // the talk so far, after every turn (a dropped line or a restart keeps it); never blocks or breaks the call
   const keepTurns = () => (row && d ? require('../outcomes').saveTurns(row.id, d.transcript()).catch(() => false) : Promise.resolve(false)); // eslint-disable-line global-require
   // the result is saved exactly once: at the assistant's own goodbye, or when the line drops (even during that goodbye)
-  const save = (why) => { if (saved || !row || !d) return null; saved = true; return finish(row, d, why).catch((e) => log('finish failed:', e.message)); };
+  const VR = require('./voiceReport'); const report = VR.create(); // eslint-disable-line global-require
+  const save = (why) => {
+    if (saved || !row || !d) return null;
+    saved = true;
+    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up')).catch((e) => log('voice report not saved:', e.message));
+    return finish(row, d, why).catch((e) => log('finish failed:', e.message));
+  };
   const hangup = () => { if (!sock.destroyed) { sock.write(A.encode(A.KIND.HANGUP)); sock.end(); } };
 
   // what the assistant is saying now, sentence by sentence, and the line frame where each sentence ends
@@ -376,11 +382,12 @@ function handle(sock, engines, opts = {}) {
     // every sentence of the reply is made AT ONCE and played in order: the second is ready while the first plays (made one
     // after another, a Hindi sentence took 2.4-3.3 s and left a hole in the middle of the reply - 2026-10-30)
     const lang = d.language;
-    const jobs = sentences(text).map((s) => voiceOf(engines, s, lang).catch((e) => { log('tts failed:', e.message); return null; }));
+    const jobs = sentences(text).map((s) => { report.sentences += 1; return voiceOf(engines, s, lang).catch((e) => { log('tts failed:', e.message); report.failed += 1; const m = String(e.message).slice(0, 120); if (report.errors.length < 3 && !report.errors.includes(m)) report.errors.push(m); return null; }); });
     for (const job of jobs) {
       const pcm = await job; // eslint-disable-line no-await-in-loop
       if (!pcm) continue;
       if (my !== gen || sock.destroyed) return;
+      if (report.firstMs == null) report.firstMs = Date.now() - report.started;
       speaker.add(pcm); speaker.add(E.silence(GAP_MS));
       current.parts.push(sentences(text)[jobs.indexOf(job)]); current.ends.push(speaker.sent + speaker.queue.length);
       // how long the person waited after their answer ended (plus the pause that told us it ended): one line per answer, times only
@@ -657,9 +664,9 @@ function handle(sock, engines, opts = {}) {
     onStart: () => { lastVoice = Date.now(); if (speaker.busy && !(d && d.st.step === 'identity')) {
       // what was not said yet (the sentence cut and the ones after it): said again if this turns out to be only "ఆ" / "ok"
       if (current) { const played = speaker.sent; const i = current.ends.findIndex((e) => e > played); interrupted = i >= 0 ? { rest: current.parts.slice(i), at: Date.now() } : null; }
-      gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
+      report.cut += 1; gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
     // every sentence is kept as it came off the line, also one that is dropped later as noise or replaced by a newer one
-    onEnd: (pcm) => { if (audio && !ended) audio.add(pcm); heard(pcm); },
+    onEnd: (pcm) => { if (!ended) report.heard += 1; if (audio && !ended) audio.add(pcm); heard(pcm); },
   });
 
   async function begin(uuid) {
