@@ -749,7 +749,8 @@ function descriptionFacts(desc) {
   lines.forEach((l) => {
     if (NOISE_LINE.test(l) || /^location\s*[:\-]/i.test(l) || /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(l)) return;
     // a labelled line ("Work Location: Karur", "Reporting to: Head") is a fact about the job, not what they need (2026-12-28)
-    if (/^[\s•*\-–]*(work\s*location|job\s*location|reporting|department|designation|industry|company|job\s*(title|type|code)|gender|age)\b[^:]{0,20}:/i.test(l)) return;
+    // ...any "Something: ..." line but a list of subjects / departments / posts ("Reportees: Field Sales Engineers" was read out too)
+    if (/^[\s•*\-–]*[A-Za-z][A-Za-z &/]{2,30}:/.test(l) && !/^[\s•*\-–]*(subjects?|departments?|speciali[sz]ations?|posts?|branch(es)?)\b/i.test(l)) return;
     // a heading ("Package:") or a rule / benefit line (hours, age limit, accommodation, bed capacity) is not what they need
     if (/:\s*$/.test(l) || /working hours|age limit|as per nmc|accom+od|bed capacity|timing|days a week|qualification|package/i.test(l)) return;
     if (/\b\d+\s*k\b|lpa|₹|salary|ctc|experience|fresher|eligible|who have|require/i.test(l)) return;
