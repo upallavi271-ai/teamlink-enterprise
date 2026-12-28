@@ -61,6 +61,7 @@ const P = require('../utils/payrollPosting');
 const { compliance } = require('../utils/payrollReports');
 const { toCsv, toXlsx, toXlsxBook } = require('../utils/tabularExport');
 const REG = require('../utils/payrollRegister'); // pay-register columns of the export (2026-10-28)
+const { rulesFrom } = require('../utils/salaryRules'); // the PF % and monthly limit, for the Details wording
 const JD = require('../utils/payrollJoinDays'); // joined inside the pay period: days before joining apart from LOP
 const SL = require('../utils/payrollSalaryLines'); // the Details window's salary breakup (founder 2026-11-27)
 const CTC = require('../utils/payrollCtc'); // the Monthly CTC column (founder 2026-11-27)
@@ -296,8 +297,9 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const MONEY = ['monthlyCtc', 'basic', 'hra', 'specialAllowance', 'conveyance', 'bonus', 'incentive', 'arrears', 'grossPay', 'lopDeduction', 'earnedGross',
       'eBasic', 'eHra', 'eConveyance', 'eSpecial', 'eBonus', 'eStipend',
       'pfEmployee', 'esiEmployee', 'professionalTax', 'tds', 'otherDeductions', 'totalDeductions', 'netPay', 'pfEmployer', 'esiEmployer', 'gratuity'];
+    const balance = E.forMonth(await E.getPolicy(), month).pfOnEarnedBasic;
     const view = entries.map((e) => {
-      const ep = REG.earnedParts(e);
+      const ep = REG.earnedParts(e, { balance });
       const rule = pfRules.get(e.salaryVersionId);
       return {
         e, ep, join: joinOf.get(e.id) || null, monthlyCtc: ctcOf.has(e.id) ? ctcOf.get(e.id).value : 0, eBasic: ep.basic, eHra: ep.hra, eConveyance: ep.conveyance, eSpecial: ep.specialAllowance, eBonus: ep.bonus, eStipend: ep.stipend,
@@ -358,7 +360,10 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     // Details (founder 2026-10-28): the month's breakup in plain words - payable days, earned parts, the rules used.
     const regOn = await REG.isRegisterMonth(e.month);
     const pfRule = await REG.pfRuleOf(e.salaryVersionId);
-    const ep = REG.earnedParts(e);
+    const monthPolicy = E.forMonth(await E.getPolicy(), e.month);
+    const rr = rulesFrom(monthPolicy);
+    const earnedPf = monthPolicy.pfOnEarnedBasic ? `${rr.employeePfPctOfBasic}% of the earned Basic, at most ₹${Number(rr.employeePfMonthlyCap).toLocaleString('en-IN')}` : null;
+    const ep = REG.earnedParts(e, { balance: !!earnedPf });
     const breakup = {
       payableDays: ep.payable, nonPayableDays: ep.nonPayable, workingDays: e.workingDays,
       earned: { basic: ep.basic, hra: ep.hra, conveyance: ep.conveyance, specialAllowance: ep.specialAllowance, bonus: ep.bonus, stipend: ep.stipend },
@@ -371,8 +376,10 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
         tds: 'TDS = the monthly figure in the salary structure.',
       } : {
         mode: 'Standard rules (whole rupees)',
-        earned: 'LOP amount = full gross x LOP days / payroll days, rounded to the rupee.',
-        pf: E.forMonth(await E.getPolicy(), e.month).pfFixedAtLimit
+        earned: earnedPf
+          ? 'Earned pay = (full gross + company PF) x paid days / payroll days, less the company PF. Special allowance is what is left after Basic and HRA.'
+          : 'LOP amount = full gross x LOP days / payroll days, rounded to the rupee.',
+        pf: earnedPf ? `PF = ${earnedPf}.` : E.forMonth(await E.getPolicy(), e.month).pfFixedAtLimit
           ? "PF = the structure's PF x paid days / payroll days; a PF at the monthly limit is taken in full."
           : "PF = the structure's PF x paid days / payroll days.",
         esi: e.payMode === 'Stipend' && E.forMonth(await E.getPolicy(), e.month).noStipendEsi
@@ -388,7 +395,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const join = await (await JD.splitter())(e.month, e, e.employee.dateOfJoining);
     // the salary breakup line by line, from the stored record (utils/payrollSalaryLines.js)
     const note = await require('../utils/salaryTemplates').linesOf(e.salaryVersionId); // component names of an extra structure
-    const lines = SL.salaryLines(e, { state: await PEdit.readState(e.id), version, register: regOn, note });
+    const lines = SL.salaryLines(e, { state: await PEdit.readState(e.id), version, register: regOn, note, earnedPf });
     const salary = await SD.forMonth(e.month, [e.employeeId]);
     return res.json({
       lines, period: await PC.cycleFor(e.month),

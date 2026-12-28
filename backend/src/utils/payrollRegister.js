@@ -128,7 +128,8 @@ function rulesOf(version, policy, payMode, pfRule) {
 }
 
 // Earned parts of a stored record (full-month amounts x payable / days), for the export and the payslip.
-function earnedParts(e) {
+// balance (PF on the earned Basic, founder 2026-12-28): the earned Special allowance is what the earned pay leaves after the other parts.
+function earnedParts(e, { balance = false } = {}) {
   const wd = Number(e.workingDays) || 0;
   const paid = Math.max(0, wd - (Number(e.daysLop) || 0));
   const f = (x) => (wd > 0 ? r2(((Number(x) || 0) * paid) / wd) : r2(x));
@@ -136,9 +137,11 @@ function earnedParts(e) {
     const full = r2((Number(e.grossPay) || 0) - (Number(e.incentive) || 0) - (Number(e.arrears) || 0));
     return { stipend: f(full), basic: 0, hra: 0, conveyance: 0, specialAllowance: 0, bonus: 0, payable: paid, nonPayable: wd - paid };
   }
-  return {
+  const out = {
     stipend: 0, basic: f(e.basic), hra: f(e.hra), conveyance: f(e.conveyance), specialAllowance: f(e.specialAllowance), bonus: f(e.bonus), payable: paid, nonPayable: wd - paid,
   };
+  if (balance) out.specialAllowance = Math.max(0, r2((Number(e.earnedGross) || 0) - (Number(e.incentive) || 0) - (Number(e.arrears) || 0) - out.basic - out.hra - out.conveyance - out.bonus));
+  return out;
 }
 
 // A Package version made of the register's OWN full-month amounts (paise kept, nothing rebuilt from the CTC):

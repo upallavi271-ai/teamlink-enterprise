@@ -147,6 +147,51 @@ ok(identities, 'T38 identities hold on 500 random inputs (net = gross - deductio
   ok(E.forMonth({ stipendNoEsiFrom: '2026-11' }, '2026-11').noStipendEsi === true && E.forMonth({ stipendNoEsiFrom: '2026-11' }, '2026-10').noStipendEsi === false && E.forMonth({}, '2026-11').noStipendEsi === false, 'S05 the rule starts at its own month and is off without the setting', null);
 }
 
+// PF ON THE EARNED BASIC (founder 2026-12-28, NISH): PF = IF(earned Basic >= 25,000, 3,000, earned Basic x 12%), out of gross + company PF
+{
+  const cap3000 = { ...policy, employeePfMonthlyCap: 3000, employerPfMonthlyCap: 3000 };
+  const pol = { ...cap3000, pfOnEarnedBasic: true, pfFixedAtLimit: true }; // wins over "fixed at the limit"
+  // the founder's sheet row: CTC 14,50,000, 7 days of 30
+  const big = { ...version, basic: 60417, hra: 24167, bonus: 0, specialAllowance: 33249, employeePf: 3000, employerPf: 3000, gratuity: 0, professionalTax: 200 };
+  const comp = (v, rec, lop, wd) => ({ ...base, basic: v.basic, hra: v.hra, bonus: v.bonus, specialAllowance: rec.specialAllowance, workingDays: wd, daysLop: lop });
+  const run = (v, lop, wd = 30, p = pol) => {
+    const e = E.computeEntry({ version: v, att: att(lop, wd), policy: p });
+    const x = payrollCalc(comp(v, e, lop, wd), PEdit.rulesFromVersion(v, p, 'Package'));
+    return { e, x, same: ['lopDeduction', 'earnedGross', 'pfEmployee', 'pfEmployer', 'netPay'].every((k) => e[k] === x[k]) };
+  };
+  let h = run(big, 23);
+  ok(h.same && h.e.pfEmployee === 1692 && h.e.pfEmployer === 1692 && h.e.earnedGross === 26503 && h.e.lopDeduction === 91330, 'H01 sheet row: PF 1,692 and earned pay 26,503 (engine and edit screen)', [h.e, h.x.earnedGross]);
+  const R = require('../src/utils/payrollRegister');
+  const ep = R.earnedParts({ ...h.e, payMode: 'Package' }, { balance: true });
+  ok(Math.round(ep.basic) === 14097 && Math.round(ep.hra) === 5639 && Math.round(ep.specialAllowance) === 6767, 'H02 earned Basic 14,097, HRA 5,639, Special 6,767 as on the sheet', ep);
+  const L = require('../src/utils/payrollSalaryLines').salaryLines({ ...h.e, payMode: 'Package' }, { version: big, earnedPf: '12% of the earned Basic' });
+  const earned = Object.fromEntries(L.earnings.map((r) => [r.key, r.earned]));
+  ok(L.addsUp && earned.basic === 14097 && earned.hra === 5639 && earned.specialAllowance === 6767, 'H03 the Details window shows the same three parts and adds up', [earned, L.gap]);
+  h = run(big, 0);
+  ok(h.same && h.e.pfEmployee === 3000 && h.e.lopDeduction === 0 && h.e.earnedGross === 117833, 'H04 full month: PF 3,000, nothing cut', h.e);
+  h = run(big, 18, 31);
+  ok(h.same && h.e.pfEmployee === 3000 && h.e.earnedGross === 47672, 'H05 earned Basic still 25,000+ (13 of 31 days): PF 3,000', h.e);
+  h = run(big, 30);
+  ok(h.same && h.e.pfEmployee === 0 && h.e.pfEmployer === 0 && h.e.earnedGross === 0 && h.e.netPay >= 0, 'H06 no paid day: no PF, nothing earned', h.e);
+  // a structure saved with 1,800 although 12% of Basic is 1,900: the formula wins and gross + company PF stays the same
+  const odd = { ...version, basic: 15834, hra: 6334, bonus: 0, specialAllowance: 7699, employeePf: 1800, employerPf: 1800, gratuity: 0 };
+  h = run(odd, 0, 31);
+  ok(h.same && h.e.pfEmployee === 1900 && h.e.specialAllowance === 7599 && h.e.lopDeduction === 0 && h.e.earnedGross + h.e.pfEmployer === 15834 + 6334 + 7699 + 1800, 'H07 PF 1,800 on the salary record: 12% = 1,900, Special 100 less, total the same', h.e);
+  h = run({ ...big, employeePf: 0, employerPf: 0 }, 15);
+  ok(h.same && h.e.pfEmployee === 0 && h.e.pfEmployer === 0 && h.e.earnedGross === 117833 - Math.round(117833 / 2), 'H08 a salary with no PF is worked out exactly as before', h.e);
+  // any structure, any days: the edit screen gives the engine's figures for an unedited record
+  let bad = null;
+  for (let i = 0; i < 2000 && !bad; i += 1) {
+    const basic = 3000 + rnd(90000);
+    const v = { ...version, basic, hra: Math.round(basic * 0.4), bonus: rnd(3000), specialAllowance: rnd(40000), employeePf: rnd(3) ? 1 + rnd(3000) : 0, employerPf: rnd(3) ? 1 + rnd(3000) : 0, gratuity: 0, esiApplicable: rnd(2) ? false : null };
+    const wd = 28 + rnd(4); const lop = rnd(wd * 2 + 1) / 2;
+    const q = run(v, lop, wd);
+    if (!q.same || q.e.netPay < 0 || q.e.lopDeduction < 0 || q.e.pfEmployee > 3000) bad = { v, lop, wd, e: q.e, x: q.x };
+  }
+  ok(!bad, 'H09 engine = edit screen on 2,000 random records; never below 0, never above 3,000', bad);
+  ok(E.forMonth({ pfEarnedFrom: '2026-11' }, '2026-11').pfOnEarnedBasic === true && E.forMonth({ pfEarnedFrom: '2026-11' }, '2026-10').pfOnEarnedBasic === false && E.forMonth({}, '2026-11').pfOnEarnedBasic === false, 'H10 the rule starts at its own month and is off without the setting', null);
+}
+
 // frontend copy: identical text + identical numbers
 const BEND = fs.readFileSync(path.join(__dirname, '..', 'src', 'utils', 'payrollCalc.js'), 'utf8');
 const FEND = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'src', 'utils', 'payrollCalc.js'), 'utf8');

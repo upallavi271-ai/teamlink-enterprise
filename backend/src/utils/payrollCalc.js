@@ -64,6 +64,11 @@ function pcShare(workingDays, daysLop, rules) {
 }
 // PF AT THE LIMIT (founder 2026-11-27): Basic x pct% reaches the monthly cap (Basic Rs 25,000 and above at 12% / Rs 3,000)
 function pcPfAtLimit(basic, full, pct, cap) { return Number(cap) > 0 && Number(full) >= Number(cap) && (Number(basic) * (Number(pct) || 0)) / 100 >= Number(cap); }
+// PF ON THE EARNED BASIC (founder 2026-12-28, rules.pf.onEarnedBasic): IF(earned Basic >= 25,000, 3,000, earned Basic x 12%), and the company's
+// PF comes out of the earned "gross + company PF", so what is left after Basic and HRA is the Special allowance. -> the PF, not yet rounded
+function pcEarnedPf(basic, ratio, pct, cap) { return pcCap(((Number(basic) || 0) * ratio * (Number(pct) || 0)) / 100, cap); }
+// ...and the loss of pay that goes with it: full gross - (round((gross + full company PF) x paid part - company PF)).
+function pcSheetLop(baseGross, ratio, erFull, erPf) { return Math.max(0, baseGross - Math.max(0, Math.round((baseGross + erFull) * ratio - erPf))); }
 function pcSlab(slab, g) {
   const gross = Number(g) || 0;
   const row = (slab || []).find((r) => gross > r.above);
@@ -86,7 +91,13 @@ function payrollCalc(c, rules) {
   const conveyance = stipend ? 0 : pcNn(c.conveyance);
   const baseGross = stipend ? pcNn(c.stipend) : basic + hra + bonus + specialAllowance + conveyance;
   const perDay = R.dayBasis ? baseGross / R.dayBasis : (workingDays > 0 ? baseGross / workingDays : 0);
-  const lopAuto = R.dayBasis ? pcR0(baseGross * (1 - ratio)) : (workingDays > 0 ? pcR0((baseGross * daysLop) / workingDays) : 0);
+  const pf = R.pf || {};
+  const onEarned = !stipend && !!pf.onEarnedBasic;
+  const erOn = onEarned && pcNn(pf.employerFull) > 0; // a salary with no PF stays without PF
+  const erFullOnBasic = erOn ? pcR0(pcEarnedPf(basic, 1, pf.erPct, pf.erCap)) : 0;
+  const erEarned = erOn ? pcEarnedPf(basic, ratio, pf.erPct, pf.erCap) : 0;
+  const lopAuto = erOn ? pcSheetLop(baseGross, ratio, erFullOnBasic, manual.pfEmployer ? pcNn(c.pfEmployer) : erEarned)
+    : R.dayBasis ? pcR0(baseGross * (1 - ratio)) : (workingDays > 0 ? pcR0((baseGross * daysLop) / workingDays) : 0);
   const lopDeduction = manual.lopDeduction ? pcNn(c.lopDeduction) : lopAuto;
 
   const incentive = pcNn(c.incentive);
@@ -96,15 +107,15 @@ function payrollCalc(c, rules) {
 
   // Provident fund + gratuity: the structure's own full-month figure while Basic is untouched,
   // otherwise the configured % of Basic (monthly cap), then x the paid-day ratio.
-  const pf = R.pf || {};
   const basicSame = pf.basicRef === undefined || pf.basicRef === null || basic === pcR0(pf.basicRef);
   const empFull = basicSame ? pcNn(pf.employeeFull) : pcR0(pcCap((basic * (Number(pf.empPct) || 0)) / 100, pf.empCap));
   const erFull = basicSame ? pcNn(pf.employerFull) : pcR0(pcCap((basic * (Number(pf.erPct) || 0)) / 100, pf.erCap));
   const gratFull = basicSame ? pcNn(pf.gratuityFull) : pcR0((basic * (Number(pf.gratuityPct) || 0)) / 100);
   // PF at the limit (rules.pf.fixedAtLimit): the structure's PF is not reduced for unpaid days; no paid day = no PF.
   const pfShare = (full, pct, cap) => (pf.fixedAtLimit && pcPfAtLimit(basic, full, pct, cap) ? (ratio > 0 ? full : 0) : pcR0(full * ratio));
-  const pfEmployee = manual.pfEmployee ? pcNn(c.pfEmployee) : (stipend ? 0 : Math.min(pfShare(empFull, pf.empPct, pf.empCap), pcNn(earnedGross)));
-  const pfEmployer = manual.pfEmployer ? pcNn(c.pfEmployer) : (stipend ? 0 : pfShare(erFull, pf.erPct, pf.erCap));
+  const empAuto = onEarned ? (empFull > 0 ? pcR0(pcEarnedPf(basic, ratio, pf.empPct, pf.empCap)) : 0) : pfShare(empFull, pf.empPct, pf.empCap);
+  const pfEmployee = manual.pfEmployee ? pcNn(c.pfEmployee) : (stipend ? 0 : Math.min(empAuto, pcNn(earnedGross)));
+  const pfEmployer = manual.pfEmployer ? pcNn(c.pfEmployer) : (stipend ? 0 : onEarned ? pcR0(erEarned) : pfShare(erFull, pf.erPct, pf.erCap));
   const gratuity = manual.gratuity ? pcNn(c.gratuity) : (stipend ? 0 : pcR0(gratFull * ratio));
 
   // ESI: decided on the full-month base gross, charged on what was earned.
@@ -264,4 +275,4 @@ function payrollCalcProblems(c, res, opts) {
 }
 // ---- END SHARED ----
 
-module.exports = { payrollCalc, payrollCalcProblems, PAYROLL_CALC_AUTO, PAYROLL_CALC_LIMIT, pcR2, pcPfAtLimit, pcShare };
+module.exports = { payrollCalc, payrollCalcProblems, PAYROLL_CALC_AUTO, PAYROLL_CALC_LIMIT, pcR2, pcPfAtLimit, pcShare, pcEarnedPf, pcSheetLop };

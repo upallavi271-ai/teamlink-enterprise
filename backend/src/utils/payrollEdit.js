@@ -118,6 +118,7 @@ function rulesFromVersion(version, policy, payMode, reg = null) {
       employeeFull: Number(v.employeePf) || 0, employerFull: Number(v.employerPf) || 0, gratuityFull: Number(v.gratuity) || 0, basicRef: Number(v.basic) || 0,
       empPct: r.employeePfPctOfBasic, empCap: r.employeePfMonthlyCap, erPct: r.employerPfPctOfBasic, erCap: r.employerPfMonthlyCap, gratuityPct: r.gratuityPctOfBasic,
       fixedAtLimit: !!(policy && policy.pfFixedAtLimit), // PF at the limit is not reduced by unpaid days (payrollEngine.forMonth)
+      onEarnedBasic: !!(policy && policy.pfOnEarnedBasic), // PF on the earned Basic, out of the earned gross + company PF
     },
     esi: {
       enabled: !policy || policy.esiEnabled !== false,

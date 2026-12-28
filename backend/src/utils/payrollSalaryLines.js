@@ -50,10 +50,21 @@ function nameParts(rows, note) {
   return out;
 }
 
+// PF on the earned Basic (founder 2026-12-28): Basic, HRA, Conveyance and Bonus are cut by the unpaid days alone, and the Special
+// allowance takes the rest of the cut (it is what the earned pay leaves after them and the company PF). -> [cut per part] or null
+function balancedCuts(parts, lop, paid, days) {
+  const i = parts.findIndex((x) => x.key === 'specialAllowance');
+  if (i < 0 || !(days > 0)) return null;
+  const cuts = parts.map((x, k) => (k === i ? 0 : Math.round((x.full * (days - paid)) / days)));
+  cuts[i] = r2(lop - cuts.reduce((n, c) => n + c, 0));
+  return cuts[i] <= parts[i].full + 0.005 ? cuts : null;
+}
+
 // entry: an EmployeePayrollRun row. state: its edit state (utils/payrollEdit.js readState). version: the salary record it was made from.
 // register: true in a pay-register month (utils/payrollRegister.js).
 // note: the component names kept with the salary record (an extra structure), else null.
-function salaryLines(entry, { state = null, version = null, register = false, note = null } = {}) {
+// earnedPf: the rule's words when PF is worked out on the earned Basic for that month, else null.
+function salaryLines(entry, { state = null, version = null, register = false, note = null, earnedPf = null } = {}) {
   const e = entry;
   const stipend = e.payMode === 'Stipend';
   const incentive = r2(e.incentive);
@@ -77,6 +88,7 @@ function salaryLines(entry, { state = null, version = null, register = false, no
     const own = parts.map((x) => r2(x.full - ep[x.key]));
     if (Math.abs(own.reduce((n, c) => n + c, 0) - lop) < 0.005) cuts = own;
   }
+  if (!cuts && earnedPf && !stipend) cuts = balancedCuts(parts, lop, paidDays, workingDays);
   if (!cuts) cuts = shareCut(parts, lop, base);
   let earnings = parts.map((x, i) => ({ ...x, cut: r2(cuts[i]), earned: r2(x.full - cuts[i]) }));
   if (note && !stipend && !sheet && ST.matches(note, e)) earnings = nameParts(earnings, note);
@@ -109,6 +121,7 @@ function salaryLines(entry, { state = null, version = null, register = false, no
     if (stipend) return 'No PF on a stipend';
     if (typed('pfEmployee')) return 'Typed by hand';
     if (pfFull === 0 && !Number(e.pfEmployee)) return 'No PF in the salary record';
+    if (earnedPf) return earnedPf;
     // part month but the full figure was taken: PF at the limit (payrollEngine.forMonth)
     if (part && pfFull > 0 && Math.abs(Number(e.pfEmployee) - pfFull) < 0.005) return `Fixed ₹${money(pfFull)} (the PF limit): not reduced for unpaid days`;
     return pfFull !== null ? `Salary record: ₹${money(pfFull)} for a full month${part}` : '';

@@ -13,6 +13,9 @@
 //   pfEmployee/Er   the version's PF x paid-day ratio (so LOP reduces PF too). PF AT THE LIMIT (founder
 //                   2026-11-27, AppSetting 'payroll.pfFixedAtLimit' {on, from}): from that month a PF that is at
 //                   the monthly cap (Basic x 12% >= Rs 3,000) is NOT reduced by LOP; no paid day = no PF.
+//                   PF ON THE EARNED BASIC (founder 2026-12-28, AppSetting 'payroll.pfOnEarnedBasic' {on, from}; wins over the
+//                   rule above): PF = IF(earned Basic >= 25,000, 3,000, earned Basic x 12%), and earned pay = the paid part of
+//                   (full gross + company PF) less that company PF, so Special allowance takes what Basic, HRA and PF leave.
 //   esiEmployee/Er  on earnedGross, 0.75% / 3.25%, rounded up, only when the
 //                   version's full gross is <= the ESI ceiling (HrConfig)
 //   professionalTax min(version PT, Telangana slab on earnedGross)
@@ -38,7 +41,7 @@ const D = require('./attendanceDays');
 const SD = require('./attendanceSummaryDays');
 const { monthLabel } = require('./attendanceMath');
 const { professionalTaxFor, DEFAULT_RULES, rulesFrom } = require('./salaryRules');
-const { pcPfAtLimit, pcShare } = require('./payrollCalc');
+const { pcPfAtLimit, pcShare, pcEarnedPf, pcSheetLop } = require('./payrollCalc');
 const { versionsFor, versionFor, esiFor } = require('./salaryVersions');
 const { logAudit } = require('./audit');
 const { NOT_SYSTEM_EMPLOYEE } = require('./systemAccounts');
@@ -78,6 +81,7 @@ class PayrollError extends Error {
 }
 
 const PF_FIXED_KEY = 'payroll.pfFixedAtLimit';
+const PF_EARNED_KEY = 'payroll.pfOnEarnedBasic';
 // NO ESI ON A STIPEND (founder 2026-11-28: "nothing is to be cut from a stipend"): from that month a stipend carries no ESI at all.
 const STIPEND_ESI_KEY = 'payroll.stipendNoEsi';
 
@@ -94,8 +98,8 @@ async function getPolicy(db = prisma) {
   let config = await db.hrConfig.findFirst();
   if (!config) config = await db.hrConfig.create({ data: { basicPctOfCtc: DEFAULT_RULES.basicPctOfCtc } });
   // not columns: the first payroll month of each rule above (null = never)
-  const [pfFixedFrom, stipendNoEsiFrom] = await Promise.all([ruleFrom(db, PF_FIXED_KEY), ruleFrom(db, STIPEND_ESI_KEY)]);
-  return { ...config, pfFixedFrom, stipendNoEsiFrom, policy2027: await P27.isOn() };
+  const [pfFixedFrom, stipendNoEsiFrom, pfEarnedFrom] = await Promise.all([ruleFrom(db, PF_FIXED_KEY), ruleFrom(db, STIPEND_ESI_KEY), ruleFrom(db, PF_EARNED_KEY)]);
+  return { ...config, pfFixedFrom, stipendNoEsiFrom, pfEarnedFrom, policy2027: await P27.isOn() };
 }
 
 // The settings as they apply to one payroll month.
@@ -103,6 +107,7 @@ const reached = (from, month) => !!(from && String(month || '') >= from);
 const forMonth = (policy, month) => ({
   ...policy,
   pfFixedAtLimit: reached(policy && policy.pfFixedFrom, month),
+  pfOnEarnedBasic: reached(policy && policy.pfEarnedFrom, month),
   noStipendEsi: reached(policy && policy.stipendNoEsiFrom, month),
   salaryDayBasis: policy && policy.policy2027 && String(month || '') >= P27.FIRST_MONTH ? P27.DAY_BASIS : null, // Leave Policy: salary on 30 days
 });
@@ -316,12 +321,21 @@ function computeEntry({ version, att, policy, incentive = 0, register = null }) 
   const basic = stipend ? 0 : Number(version.basic) || 0;
   const hra = stipend ? 0 : Number(version.hra) || 0;
   const bonus = stipend ? 0 : Number(version.bonus) || 0;
-  const specialAllowance = stipend ? 0 : Number(version.specialAllowance) || 0;
+  const caps = rulesFrom(policy || {});
+  // PF on the earned Basic: a salary with no PF stays without it. Special allowance is what (gross + company PF) leaves after the other
+  // parts and the formula's full-month PF, so a structure saved with another PF figure still adds up to the same total.
+  const onEarned = !stipend && !!(policy && policy.pfOnEarnedBasic);
+  const erOn = onEarned && Number(version.employerPf) > 0;
+  const erFullOnBasic = erOn ? Math.round(pcEarnedPf(basic, 1, caps.employerPfPctOfBasic, caps.employerPfMonthlyCap)) : 0;
+  const storedSpecial = stipend ? 0 : Number(version.specialAllowance) || 0;
+  const specialAllowance = erOn ? Math.max(0, Math.round(storedSpecial + Number(version.employerPf) - erFullOnBasic)) : storedSpecial;
   // Conveyance (payroll import, 2026-10-06): a fixed earning of the imported
   // registers' packages, part of the full-month gross like the others.
   const conveyance = stipend ? 0 : Number(version.conveyance) || 0;
   const baseGross = stipend ? Math.round(Number(version.stipend) || 0) : basic + hra + bonus + specialAllowance + conveyance;
-  const lopDeduction = dayBasis ? Math.round(baseGross * (1 - ratio)) : (workingDays > 0 ? Math.round((baseGross * daysLop) / workingDays) : 0);
+  const erEarned = erOn ? pcEarnedPf(basic, ratio, caps.employerPfPctOfBasic, caps.employerPfMonthlyCap) : 0;
+  const lopDeduction = erOn ? pcSheetLop(baseGross, ratio, erFullOnBasic, erEarned)
+    : dayBasis ? Math.round(baseGross * (1 - ratio)) : (workingDays > 0 ? Math.round((baseGross * daysLop) / workingDays) : 0);
   // Recruiter-joinings incentive (utils/recruiterJoinings.js): a separate
   // earning added AFTER loss of pay (it is earned, not a day rate), so ESI,
   // PT and a policy-% TDS see it like any other earning. 0 = as before.
@@ -329,14 +343,15 @@ function computeEntry({ version, att, policy, incentive = 0, register = null }) 
   const grossPay = baseGross + incentiveAmt;
   const earnedGross = grossPay - lopDeduction;
 
-  const caps = rulesFrom(policy || {});
   const pfShare = (full, pct, cap) => {
     const amount = Number(full) || 0;
     if (policy && policy.pfFixedAtLimit && pcPfAtLimit(basic, amount, pct, cap)) return ratio > 0 ? Math.round(amount) : 0;
     return Math.round(amount * ratio);
   };
-  const pfEmployee = stipend ? 0 : Math.min(pfShare(version.employeePf, caps.employeePfPctOfBasic, caps.employeePfMonthlyCap), Math.max(0, Math.round(earnedGross)));
-  const pfEmployer = stipend ? 0 : pfShare(version.employerPf, caps.employerPfPctOfBasic, caps.employerPfMonthlyCap);
+  const empAuto = !onEarned ? pfShare(version.employeePf, caps.employeePfPctOfBasic, caps.employeePfMonthlyCap)
+    : (Number(version.employeePf) > 0 ? Math.round(pcEarnedPf(basic, ratio, caps.employeePfPctOfBasic, caps.employeePfMonthlyCap)) : 0);
+  const pfEmployee = stipend ? 0 : Math.min(empAuto, Math.max(0, Math.round(earnedGross)));
+  const pfEmployer = stipend ? 0 : onEarned ? Math.round(erEarned) : pfShare(version.employerPf, caps.employerPfPctOfBasic, caps.employerPfMonthlyCap);
   const gratuity = stipend ? 0 : Math.round((Number(version.gratuity) || 0) * ratio);
   // ESI eligibility is decided on the version's full-month gross; the
   // contribution is on what was actually earned.
