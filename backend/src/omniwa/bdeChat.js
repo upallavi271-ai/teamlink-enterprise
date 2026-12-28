@@ -220,6 +220,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     let text = pieces.join('\n\n');
     if (text && text === s.lastText) { text = 'Is there anything specific you would like to know, or shall our BDE call you?'; }
     s.lastText = text;
+    if (text) s.at = Date.now();
     await save(s);
     return { ctx, calls: [], reply: text, written: true, trusted: [] };
   };
@@ -303,7 +304,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   }
 
   // a fresh "hi" after a finished talk starts the script again (2026-12-28: it stayed silent, so the new script never showed in a test)
-  if (['done', 'candidate_done', 'closed_future'].includes(s.step) && GREET.test(t) && t.split(/\s+/).length <= 4) {
+  if (['done', 'candidate_done', 'closed_future'].includes(s.step) && t.split(/\s+/).length <= 4
+    // ...and a "yes" long after our last message is an answer to a new campaign, not to the finished talk (founder 2026-12-28)
+    && (GREET.test(t) || (YES.test(t) && !(Date.now() - s.at < 30 * 60000)))) {
     s.step = 'dept'; s.cur = s.reqs.length; say(greeting());
     return finish();
   }
