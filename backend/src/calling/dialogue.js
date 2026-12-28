@@ -902,6 +902,12 @@ class Dialogue {
     const words = classify(text);
     const human = b.intent === 'human' || words.human;
     switch (b.intent) {
+      // "CALL ME LATER" NEEDS WORDS THAT SAY SO (test call 2026-12-28: "Okay, I'm gonna profile some more." - a mis-hearing - was
+      // taken as later and the call ended). Without them it is not understood: the question is asked again.
+      case 'later': case 'reschedule':
+        if (['later', 'reschedule'].includes(words.intent) || timeLike(text) || /\b(call|phone|ring)\b|busy|free|minute|hour|after|కాల్|कॉल/i.test(text)) return { intent: b.intent, human };
+        b.leadIn = ''; b.callbackAt = ''; b.intent = 'unclear';
+        return { intent: 'unclear', human };
       case 'stop': return { intent: ['stop', 'no'].includes(words.intent) ? 'stop' : 'no', human };
       case 'question': return { intent: words.intent === 'salary_q' ? 'salary_q' : 'info_q', human };
       case 'already_employed':

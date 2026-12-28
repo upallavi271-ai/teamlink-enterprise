@@ -442,7 +442,8 @@ function handle(sock, engines, opts = {}) {
       // an OPEN answer (which city, how many years, notice period, when to call) is heard by the more exact English model
       // English only: no other language is listened for, and the name check ("yes" was written "Come here") gets the exact model too
       const only = englishOnly() && cur === 'English' && !d.scriptName;
-      const exact = OPEN_STEPS.includes(d.st.step) || (only && d.st.step === 'identity');
+      // English only: EVERY answer gets the more exact model when the server has one (WHISPER_MODEL_OPEN; without it, no change)
+      const exact = only || OPEN_STEPS.includes(d.st.step);
       const listen = (l) => (engines.sttEx ? engines.sttEx(pcm, l, l === 'English' ? ask : '', l === 'English' && exact) : engines.stt(pcm, l).then((t) => ({ text: t, conf: null })))
         .then((r) => ({ text: (r && r.text) || '', conf: (r && r.conf) || null }))
         .catch((e) => { log('stt failed:', e.message); return { text: '', conf: null }; });
