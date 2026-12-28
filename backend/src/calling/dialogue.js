@@ -135,6 +135,9 @@ const SHORT_SKIP = {
   qCtc: { what: 'current salary', next: 'qExpCtc' }, qExpCtc: { what: 'expected salary', next: 'qNotice' },
 };
 const PLAIN_YES = /^(yes|yeah|yep|yup)([\s,.!?]+(yes|yeah|speaking|i am|i am speaking|that's fine|that is fine|sure|okay|ok|tell me|go ahead|sir|madam))*[\s.!?]*$/i;
+// WHAT THEY SAID WHILE THE ASSISTANT WAS STILL ASKING (test call 2026-12-28: "before i answer it only repeats the same sentence"):
+// only a yes or a no answers it. A "hello", a half word or a noise is let go - the sentence is not started all over again.
+const answersOverUs = (text) => /^(yes|yeah|yep|yup|no|wrong)\b/i.test(String(text || '').trim()) || /\b(i am|i'm) speaking\b|^speaking\b|not interested|don't call/i.test(String(text || ''));
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -1419,4 +1422,4 @@ const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already
 // the steps whose question is a plain yes / no
 const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'loc_ok', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
-module.exports = { Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };
+module.exports = { answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };

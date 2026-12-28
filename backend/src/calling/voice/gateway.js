@@ -427,11 +427,11 @@ function handle(sock, engines, opts = {}) {
 
   let audio = null; // what the candidate said, as sound (callAudio.js)
 
-  async function heard(pcmIn) {
+  async function heard(pcmIn, overUs = false) {
     if (ended || !d) return;
     const pcm = louder(pcmIn);
     // said while we were still thinking: all of it is kept, in order (only the latest was kept, so the answer itself could be lost)
-    if (busy) { pending = pending ? Buffer.concat([pending, pcm]).subarray(-A.RATE * 2 * 15) : pcm; return; }
+    if (busy) { pendingOver = pending ? pendingOver && overUs : overUs; pending = pending ? Buffer.concat([pending, pcm]).subarray(-A.RATE * 2 * 15) : pcm; return; }
     busy = true;
     let fillT = null; let sureT = null; let over = false; let filled = false; // the short "okay" while thinking (FILLER_MS), and "this turn is finished"
     try {
@@ -630,6 +630,11 @@ function handle(sock, engines, opts = {}) {
         await say(cut.rest.join(' '));
         return;
       }
+      if (overUs && !require('../dialogue').answersOverUs(text)) { // eslint-disable-line global-require
+        if (DEBUG) debug(`${row.id} "${text}" while the question was still being asked: let go`);
+        return;
+      }
+      if (overUs) { gen += 1; speaker.stop(); } // they answered: the rest of the question is not said
       // the Telugu / Hindi the person speaks in this call (it wins a later tie)
       if (['Telugu', 'Hindi'].includes(lang) && heardAs === 'clear' && nativeScore(text, lang)) spoken = lang;
       if (heardAs === 'clear') vad.learn(pcmIn);
@@ -645,9 +650,10 @@ function handle(sock, engines, opts = {}) {
     } finally {
       over = true; if (fillT) clearTimeout(fillT); if (sureT) clearTimeout(sureT);
       busy = false;
-      if (pending && !ended) { const p = pending; pending = null; heard(p); }
+      if (pending && !ended) { const p = pending; pending = null; heard(p, pendingOver); }
     }
   }
+  let clipOver = false; let pendingOver = false; // did this sound start while the name question was still playing?
 
   const vad = new Vad({
     minLevel: MIN_LEVEL,
@@ -667,12 +673,12 @@ function handle(sock, engines, opts = {}) {
     },
     // UNTIL THEY HAVE CONFIRMED THEIR NAME THE ASSISTANT IS NOT CUT OFF (test call 2026-12-28: "i heard nothing" - sounds and "Hello"
     // from their side kept stopping the opening lines). What they say meanwhile is still heard and answered.
-    onStart: () => { lastVoice = Date.now(); if (speaker.busy && !(d && d.st.step === 'identity')) {
+    onStart: () => { lastVoice = Date.now(); clipOver = !!(speaker.busy && d && d.st.step === 'identity'); if (speaker.busy && !(d && d.st.step === 'identity')) {
       // what was not said yet (the sentence cut and the ones after it): said again if this turns out to be only "ఆ" / "ok"
       if (current) { const played = speaker.sent; const i = current.ends.findIndex((e) => e > played); interrupted = i >= 0 ? { rest: current.parts.slice(i), at: Date.now() } : null; }
       report.cut += 1; gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
     // every sentence is kept as it came off the line, also one that is dropped later as noise or replaced by a newer one
-    onEnd: (pcm) => { if (!ended) report.heard += 1; if (audio && !ended) audio.add(pcm); heard(pcm); },
+    onEnd: (pcm) => { if (!ended) report.heard += 1; if (audio && !ended) audio.add(pcm); heard(pcm, clipOver); },
   });
 
   async function begin(uuid) {
@@ -707,7 +713,7 @@ function handle(sock, engines, opts = {}) {
       vad.forget();
       reply('', { heard: 'none' }).catch((e) => log('silence turn failed:', e.message)).finally(() => {
         busy = false;
-        if (pending && !ended) { const p = pending; pending = null; heard(p); }
+        if (pending && !ended) { const p = pending; pending = null; heard(p, pendingOver); }
       });
     }, 500);
   }
