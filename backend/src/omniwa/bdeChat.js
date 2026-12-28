@@ -34,7 +34,8 @@ const handles = (conv, deps = {}) => (deps.isNumber || isBdeNumber)(conv.numberI
 const YES = /^\s*(yes+|yeah|yep|yup|yea|ya+|sure|please|ok yes|of course|definitely|we do|i do|haan|haa|ha+|avunu|avnu|correct|right|yes we do|yes we have)\b/i;
 const NO = /^\s*(no+|nope|nah|not now|not really|nahi|nahin|we don'?t|we do not|no requirement|vaddu|ledu)\b/i;
 const AMBIG = /^\s*(ok+|okay|k|kk|hmm+|hm+|fine|alright|accha|acha|thanks?|thank you|👍\S*|🙏\S*|👌\S*)\s*[.!]*\s*$/i;
-const GREET = /^\s*(hi+|hello+|hey+|hai|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\p{L}\s.!,]*$/iu;
+// spelling slips count too ("good mornig", "good morningf", 2026-12-28)
+const GREET = /^\s*(h+i+|hello+|helo|hlo|hey+|hai+|namaste|namaskaram|gm|good\s*(mor\w*|mrng|mng|after\w*|aftr\w*|eve\w*|evng|night))(?![a-z])[\p{L}\s.!,]*$/iu;
 const STOPWORDS = /^\s*(stop|stop it|please stop)\W*$|\b(stop (messag|calling|sending|all)|do not (message|contact|call)|don'?t (message|contact|call) me|never message|remove my number|unsubscribe|opt ?out)\b/i;
 const WRONG = /\bwrong (number|person)\b/i;
 const QUESTION = /\?|^\s*(what|which|who|where|when|why|how|is|are|do|does|can|could|will|would|any)\b/i;
