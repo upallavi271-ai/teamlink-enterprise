@@ -373,10 +373,13 @@ function handle(sock, engines, opts = {}) {
   // the result is saved exactly once: at the assistant's own goodbye, or when the line drops (even during that goodbye)
   const VR = require('./voiceReport'); const report = VR.create(); // eslint-disable-line global-require
   const load = VR.watchLoad(); // how busy the server was during this call
+  const stall = require('./stallWatch').start(); // eslint-disable-line global-require -- and what held the app up, if it stopped
   const save = (why) => {
     if (saved || !row || !d) return null;
     saved = true;
-    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', { late: speaker.late, worstMs: speaker.worstMs, voice: require('./indianVoice').state(), ...load() })).catch((e) => log('voice report not saved:', e.message));
+    const pace = { late: speaker.late, worstMs: speaker.worstMs, voice: require('./indianVoice').state(), ...load() }; // eslint-disable-line global-require
+    const theyEnded = why === 'the person hung up';
+    stall().then((held) => VR.save(row.id, VR.note(report, speaker.sent, theyEnded, { ...pace, held }))).catch((e) => log('voice report not saved:', e.message));
     return finish(row, d, why).catch((e) => log('finish failed:', e.message));
   };
   const hangup = () => { if (!sock.destroyed) { sock.write(A.encode(A.KIND.HANGUP)); sock.end(); } };
@@ -772,6 +775,7 @@ function handle(sock, engines, opts = {}) {
     }
   });
   sock.on('close', () => {
+    stall(); // a call that never got as far as a report must not leave the watch running
     if (counted) { counted = false; require('./liveLoad').leave(); } // eslint-disable-line global-require
     if (quietTimer) { clearInterval(quietTimer); quietTimer = null; }
     speaker.stop();

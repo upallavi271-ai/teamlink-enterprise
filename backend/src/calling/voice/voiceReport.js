@@ -31,15 +31,16 @@ function note(st, framesSent, theyEnded, pace = {}) {
   const bits = [
     `Assistant voice: ${made} of ${st.sentences} sentences made, ${secs} s sent to the phone line${st.firstMs == null ? '' : ` (first sound after ${(st.firstMs / 1000).toFixed(1)} s)`}.`,
     `Sounds from their side: ${st.heard}. Assistant stopped by them: ${st.cut} times.`,
-    pace.late ? `Sending fell behind ${pace.late} times (worst ${pace.worstMs} ms): the server was too busy, the voice breaks.` : 'The voice was sent on time, without gaps from the server.',
+    pace.late ? `Sending fell behind ${pace.late} times (worst ${pace.worstMs} ms): the voice breaks.` : 'The voice was sent on time, without gaps from the server.',
     `Keys pressed: ${st.keys}.`,
+    ...(pace.held ? [`The app was held up for ${pace.held.ms} ms in one go, in: ${pace.held.places.join('; ')}.`] : []),
     ...(pace.voice && pace.voice !== 'off' ? [`Indian English voice: ${pace.voice}.`] : []),
     ...(pace.cores ? [`Server load ${pace.load.toFixed(1)} on ${pace.cores} processors; the app stopped for ${pace.stopMs} ms at worst and used ${pace.appCpu}% of one processor.`] : []),
     theyEnded ? 'The call was ended from their side.' : 'TeamLink ended the call.',
   ];
   if (st.errors.length) bits.push(`Voice errors: ${st.errors.join('; ')}.`);
   else if (!secs) bits.push('NO VOICE WAS SENT TO THE PHONE LINE.');
-  return bits.join(' ').slice(0, 900);
+  return bits.join(' ').slice(0, 1400);
 }
 
 async function save(callId, text) {
