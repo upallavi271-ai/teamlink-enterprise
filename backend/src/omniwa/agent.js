@@ -495,7 +495,8 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), bde: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, optOut: (text) => optOut(conv, text) });
+    const promoBy = conv.ownerName || ((await S.q('SELECT senderName FROM "OmniWaMessage" WHERE e164 = ? AND direction = \'OUT\' AND aiGenerated = 0 AND campaignId IS NOT NULL ORDER BY at DESC LIMIT 1', conv.e164))[0] || {}).senderName;
+    return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, sender: promoBy, optOut: (text) => optOut(conv, text) });
   }
   // a STAFF NURSE on the Medical or Manufacturing numbers: the founder's nursing guide (omniwa/nursingChat.js, 22 Dec 2026)
   const Nurse = require('./nursingChat'); // eslint-disable-line global-require

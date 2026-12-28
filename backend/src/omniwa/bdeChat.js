@@ -96,9 +96,12 @@ const KIND_Q = 'May I know what kind of recruitment requirement you currently ha
 const GENERIC = /^\s*(?:(?:we\s+)?(?:are\s+)?(?:looking for|need|require|want|hiring)\s+)?(?:(?:some|more|good|a few)\s+)?(?:(?:technical|non[- ]?technical|teaching|non[- ]?teaching|medical|non[- ]?medical|administrative|admin|faculty|staff)\b\s*(?:and\s+|or\s+|,\s*|\/\s*|&\s*)?)*(?:faculty|staff|candidates?|members?|people|employees|manpower|positions?|posts?|roles?)?\s*[.!]*\s*$/i;
 const ACCEPT = /\b(acceptable|accepted|accept|agreed?|fine|ok(ay)?|proceed|no problem|go ahead)\b/i;
 const DECLINE = /\b(not acceptable|not accept\w*|cannot accept|can'?t accept|not ok(ay)?|not fine|don'?t agree|not agree\w*|negot\w*|negoc\w*|reduce|discount|less|lower)\b/i;
-const greeting = (at = Date.now()) => {
+// the recruiter whose login ran the promotion, by name (founder 2026-12-28: never "AI assistant"); a team or system login is not a name
+const personName = (v) => { const n = String(v || '').replace(/\(.*?\)/g, '').trim(); return !n || /\b(developer|admin|team|system|ai|assistant|chatbot|bot|teamlink)\b/i.test(n) ? '' : n.slice(0, 40); };
+const intro = (name) => (name ? `This is ${name} from TeamLink Consultants.` : 'This is TeamLink Consultants.');
+const greeting = (name, at = Date.now()) => {
   const h = new Date(at + 19800000).getUTCHours();
-  return `Hello, good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}! This is the AI recruitment assistant from TeamLink Consultants. We help organizations find suitable candidates for their recruitment requirements. May I know which department or industry you are looking for recruitment support in: Education, Medical or Manufacturing?`;
+  return `Hello, good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}! ${intro(name)} We help organizations find suitable candidates for their recruitment requirements. May I know which department or industry you are looking for recruitment support in: Education, Medical or Manufacturing?`;
 };
 
 // ---------- the client's questions (the guide's scenarios), answered first ----------
@@ -139,7 +142,7 @@ Ik('services', /\bwhat (recruitment )?(services?|do you (do|provide|offer))\b|\b
 Ik('provideedu', /\b(do you|can you)\b[^.?]{0,25}\b(faculty|teachers?|professors?|academic)\b/i, () => 'Yes. We support educational institutions with recruitment for Assistant Professors, Associate Professors, Professors, HODs, Principals, Deans and other academic positions.');
 Ik('providemed', /\b(do you|can you)\b[^.?]{0,25}\b(doctors?|nurses?|hospital|medical|healthcare)\b/i, () => 'Yes. We support hospitals and healthcare organizations with recruitment of doctors, specialists, nurses, technicians and other healthcare professionals.');
 Ik('providemfg', /\b(do you|can you)\b[^.?]{0,25}\b(factory|manufactur\w*|production|workers?|manpower|engineers?)\b/i, () => 'Yes. We support manufacturing organizations with recruitment for production, engineering, quality, maintenance, operations and other positions.');
-Ik('whois', /\b(who (is this|are you)|which company|about teamlink|what is teamlink)\b/i, () => 'This is TeamLink Consultants. We provide recruitment and manpower consultancy services for Education, Medical and Manufacturing organizations.');
+Ik('whois', /\b(who (is this|are you)|which company|about teamlink|what is teamlink)\b/i, (who) => `${intro(who)} We provide recruitment and manpower consultancy services for Education, Medical and Manufacturing organizations.`);
 Ik('bot', /\b(are you|r u)\b[^.?]{0,15}\b(bot|robot|ai|human|real person|machine)\b/i, () => 'I am TeamLink\'s virtual assistant, and a human BDE from our team can take over any time.');
 Ik('human', /\b(talk|speak|connect)\b[^.?]{0,20}\b(someone|person|human|executive|bde|representative|team)\b|\bhuman bde\b/i, () => 'Certainly. I have asked our BDE team to contact you, and I will share your details so you need not repeat them.', 'HOT - asked for a BDE');
 Ik('payment', /\b(send|share)\b[^.?]{0,15}\b(invoice|agreement|contract)\b/i, () => nc(), ESCALATE);
@@ -205,7 +208,8 @@ function readBack(r) {
     `Joining: ${r.joining}`, 'Is everything correct?'].join('\n');
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, optOut } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, optOut, sender } = {}) {
+  const who = personName(sender || (conv && conv.ownerName));
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const s = { step: null, reqs: [], cur: 0, flags: [], follow: null, ...state, reqs: JSON.parse(JSON.stringify(state.reqs || [])), flags: [...(state.flags || [])] };
   const t = String(input || '').trim();
@@ -307,7 +311,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
   if (['done', 'candidate_done', 'closed_future'].includes(s.step) && t.split(/\s+/).length <= 4
     // ...and a "yes" long after our last message is an answer to a new campaign, not to the finished talk (founder 2026-12-28)
     && (GREET.test(t) || (YES.test(t) && !(Date.now() - s.at < 30 * 60000)))) {
-    s.step = 'dept'; s.cur = s.reqs.length; say(greeting());
+    s.step = 'dept'; s.cur = s.reqs.length; say(greeting(who));
     return finish();
   }
 
@@ -399,16 +403,16 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     if (first.id === 'replext') {
       const r = flowing ? R() : null; const n = numberIn(t);
       tell(`ESCALATION - replacement: ${t.slice(0, 80)}`);
-      if (!r) { say(`${first.answer()} ${n > 1 ? REPL_NOTED : MONTHS_Q}`); if (!(n > 1)) s.follow = 'replacement months'; return finish(); }
+      if (!r) { say(`${first.answer(who)} ${n > 1 ? REPL_NOTED : MONTHS_Q}`); if (!(n > 1)) s.follow = 'replacement months'; return finish(); }
       r.repl = n > 1 ? `${n} months` : 'ask';
-      advance(n > 1 ? `${first.answer()} ${REPL_NOTED}` : first.answer()); return finish();
+      advance(n > 1 ? `${first.answer(who)} ${REPL_NOTED}` : first.answer(who)); return finish();
     }
-    say(first.answer());
+    say(first.answer(who));
     if (first.tag === 'OPTED_OUT') { s.step = 'closed'; if (typeof optOut === 'function') await optOut(t).catch(() => {}); tell('OPTED_OUT'); return finish(); }
     if (first.id === 'stopfuture') { s.step = 'why'; s.flags.push('COLD'); tell('COLD - not interested now'); return finish(); }
     if (first.id === 'novacancy') { s.step = 'future'; s.flags.push('COLD'); tell('COLD - no requirement now'); return finish(); }
     if (first.tag) { tell(first.tag === ESCALATE ? `ESCALATION - ${first.id}` : first.tag); }
-    if (/\?/.test(first.answer())) { s.follow = first.id; } // the answer asks the client something: what they write next is kept as a note
+    if (/\?/.test(first.answer(who))) { s.follow = first.id; } // the answer asks the client something: what they write next is kept as a note
     else if (flowing) resume(); // the flow's pending question is asked once more
     else if (/^provide/.test(first.id)) { const d = first.id === 'provideedu' ? 'Education' : first.id === 'providemed' ? 'Medical' : 'Manufacturing'; newReq(d); say(nextQ()); }
     else if (first.id === 'services') { s.step = 'dept'; say('Which department would you like to discuss?'); }
@@ -440,7 +444,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut } 
     if (NO.test(tt)) { toFuture(); return finish(); }
     if (YES.test(tt)) { newReq(null); say('Great!'); say(nextQ()); return finish(); }
     s.step = 'dept';
-    say(greeting());
+    say(greeting(who));
     return finish();
   }
   if (s.step === 'future') {
