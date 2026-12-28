@@ -686,11 +686,11 @@ const MODE_KIND = (m) => {
 };
 // SAID ON THE PHONE (test call 2026-12-28: half sentences, "Roles & Responsibilities:," and "produc, segments and" were read
 // out). Only whole, short points are spoken: a heading, a long sentence or a cut-off piece is left out, never cut in the middle.
-function spokenItems(text, n, maxLen, splitter) {
+function spokenItems(text, n, maxLen, splitter, minWords = 1) {
   const out = [];
   String(text || '').split(splitter).forEach((raw) => {
     const v = clean(String(raw).replace(/^\s*(?:roles?\s*(?:&|and)\s*responsibilit\w*|responsibilit\w*|key skills?|skills?( required)?)\s*[:\-–]*/i, '').replace(/^[\s\-–—\d.)]+/, ''), 600).replace(/[\s.:,;]+$/, '');
-    if (!v || v.length > maxLen || /[:&\-–(]$|\b(and|or|the|of|in|to|for|with|by|a|an)$/i.test(v) || /^(must|should)\b/i.test(v)) return;
+    if (!v || v.length > maxLen || v.split(/\s+/).length < minWords || /^[a-z]/.test(v) && minWords > 1 || /[:&\-–(]$|\b(and|or|the|of|in|to|for|with|by|a|an)$/i.test(v) || /^(must|should)\b/i.test(v)) return;
     if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
   });
   return out.slice(0, n).join(', ');
@@ -748,6 +748,8 @@ function descriptionFacts(desc) {
   const items = [];
   lines.forEach((l) => {
     if (NOISE_LINE.test(l) || /^location\s*[:\-]/i.test(l) || /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(l)) return;
+    // a labelled line ("Work Location: Karur", "Reporting to: Head") is a fact about the job, not what they need (2026-12-28)
+    if (/^[\s•*\-–]*(work\s*location|job\s*location|reporting|department|designation|industry|company|job\s*(title|type|code)|gender|age)\b[^:]{0,20}:/i.test(l)) return;
     // a heading ("Package:") or a rule / benefit line (hours, age limit, accommodation, bed capacity) is not what they need
     if (/:\s*$/.test(l) || /working hours|age limit|as per nmc|accom+od|bed capacity|timing|days a week|qualification|package/i.test(l)) return;
     if (/\b\d+\s*k\b|lpa|₹|salary|ctc|experience|fresher|eligible|who have|require/i.test(l)) return;
@@ -811,7 +813,7 @@ function buildData({ candidate, app, requirement, link }) {
     experience: experienceWords(r.experience) || experienceWords(r.relevantExperience) || fromDesc.experience,
     needs: fromDesc.needs,
     skills: spokenItems(r.skills, 3, 40, /[\n,;•*]+|\.\s+/),
-    responsibilities: spokenItems(r.responsibilities, 2, 70, /[\n;•*]+|\.\s+/),
+    responsibilities: spokenItems(r.responsibilities, 2, 70, /[\n;•*]+|\.\s+/, 3),
     // the pay of THIS role from a "Package:" list in the description ("Assistant professor -1.2L"), when the field is empty
     salary: clean(r.salary, 60) || fromDesc.salary || require('./answers').salaryOf({ data: {} }, r), // eslint-disable-line global-require
     // what kind of place it is, from the client's name - never the name itself ("ARMIET ... Engineering College" -> "engineering
