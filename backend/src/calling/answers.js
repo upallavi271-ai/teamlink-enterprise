@@ -71,6 +71,11 @@ function payRule(r, P) {
 // what the person asked about: [topic, ...]; the first that the ATS can answer wins
 const TOPICS = [
   { key: 'who', words: ['who are you', 'who is this', 'where are you calling from', 'which company are you', 'ఎవరు మీరు', 'మీరు ఎవరు', 'ఎక్కడి నుంచి', 'ఎవరండి', 'కౌన్', 'आप कौन', 'कौन बोल', 'कहाँ से', 'कहां से'], anytime: true },
+  // asked often on a call (2026-12-28); before 'location', which also answers 'where'
+  { key: 'source', words: ['get my number', 'got my number', 'my number from', 'నా నంబర్ ఎలా', 'నా నంబర్ ఎక్కడ', 'नंबर कहाँ से', 'नंबर कहां से', 'नंबर कैसे'] },
+  { key: 'sendDetails', words: ['whatsapp', 'send details', 'send the details', 'send me the details', 'mail me', 'వాట్సాప్', 'డీటెయిల్స్ పంప', 'व्हाट्सएप', 'व्हाट्सऐप', 'डिटेल्स भेज'] },
+  { key: 'nextStep', words: ['next step', 'what next', 'what happens next', 'when will you call', 'when will i hear', 'నెక్స్ట్ ఏంటి', 'తర్వాత ఏంటి', 'ఎప్పుడు కాల్ చేస్తారు', 'आगे क्या', 'कब कॉल'] },
+  { key: 'bond', words: ['bond', 'agreement', 'బాండ్', 'अग्रीमेंट', 'बॉन्ड'] },
   { key: 'salary', words: ['salary', 'pay', 'package', 'ctc', 'stipend', 'per month', 'how much', 'पैसे', 'पैसा', 'कितने देंगे', 'कितना देंगे', 'साले कितने', 'ఎంత ఇస్తారు', 'ఎంత ఇస్తార', 'డబ్బులు', 'సాలరీ', 'శాలరీ', 'సేలరీ', 'సాలరి', 'సాలెరీ', 'శాలరి', 'జీతం', 'सेलरी', 'सैलेरी', 'सालरी', 'सेलेरी', 'शैलरी', 'ప్యాకేజ్', 'ఎంత ఇస్తారు', 'పేమెంట్', 'सैलरी', 'पैकेज', 'वेतन', 'तनख्वाह', 'कितना देंगे', 'पेमेंट', 'jeetham', 'salary entha'] },
   { key: 'timings', words: ['timing', 'timings', 'hours', 'shift', 'duty', 'working time', 'days a week', 'టైమింగ్', 'టైమింగ్స్', 'షిఫ్ట్', 'డ్యూటీ', 'వర్కింగ్ టైమ్', 'ఎన్ని గంటలు', 'टाइमिंग', 'शिफ्ट', 'ड्यूटी', 'कितने घंटे', 'kitne ghante', 'timings enti'] },
   { key: 'accommodation', words: ['accommodation', 'hostel', 'room', 'stay', 'quarters', 'అకామడేషన్', 'రూమ్', 'హాస్టల్', 'క్వార్టర్స్', 'ఉండడానికి', 'रहने', 'रूम', 'हॉस्टल', 'क्वार्टर'] },
@@ -116,6 +121,7 @@ const SAY = {
     payFrom: 'The salary starts from {v}.', payNmc: 'The salary is as per NMC norms.', payAfterIv: 'The salary is decided after the interview.',
     payAfterIvExp: 'The salary is decided after the interview, based on your experience.', payByExp: 'The salary depends on your experience.', payNegotiable: 'The salary is negotiable.',
     eligibility: 'For this job they need {v}. We will check your profile.', expWord: 'of experience',
+    source: 'Your number is from your profile with TeamLink.', sendDetails: 'Our team will send you the details by mail or WhatsApp.', nextStep: 'Our team will check your profile and contact you.',
   },
   Telugu: {
     who: 'నేను టీమ్‌లింక్ కన్సల్టెంట్స్ నుంచి, హైదరాబాద్‌లో రిక్రూట్‌మెంట్ కంపెనీ.',
@@ -127,6 +133,7 @@ const SAY = {
     willCheck: 'దాని గురించి మా టీమ్ మిమ్మల్ని కాంటాక్ట్ చేస్తారు.',
     payFrom: 'సాలరీ {v} నుంచి మొదలవుతుంది.', payNmc: 'సాలరీ NMC నార్మ్స్ ప్రకారం ఉంటుంది.', payAfterIv: 'సాలరీ ఇంటర్వ్యూ తర్వాత డిసైడ్ చేస్తారు.',
     payAfterIvExp: 'సాలరీ మీ ఎక్స్‌పీరియన్స్ బట్టి, ఇంటర్వ్యూ తర్వాత డిసైడ్ చేస్తారు.', payByExp: 'సాలరీ మీ ఎక్స్‌పీరియన్స్ బట్టి ఉంటుంది.', payNegotiable: 'సాలరీ మాట్లాడుకోవచ్చు.',
+    source: 'టీమ్‌లింక్‌లో ఉన్న మీ ప్రొఫైల్ నుంచి మీ నంబర్ తీసుకున్నాం.', sendDetails: 'మా టీమ్ మీకు మెయిల్ లేదా వాట్సాప్‌లో డీటెయిల్స్ పంపిస్తారు.', nextStep: 'మా టీమ్ మీ ప్రొఫైల్ చూసి మిమ్మల్ని కాంటాక్ట్ చేస్తారు.',
     eligibility: 'ఈ జాబ్‌కి {v} కావాలి. మీ ప్రొఫైల్ దానితో చెక్ చేస్తాం.', expWord: 'ఎక్స్‌పీరియన్స్',
   },
   Hindi: {
@@ -139,6 +146,7 @@ const SAY = {
     willCheck: 'उसके बारे में हमारी टीम आपसे कॉन्टैक्ट करेगी।',
     payFrom: 'सैलरी {v} से शुरू है।', payNmc: 'सैलरी NMC नॉर्म्स के हिसाब से है।', payAfterIv: 'सैलरी इंटरव्यू के बाद तय होगी।',
     payAfterIvExp: 'सैलरी आपके एक्सपीरियंस के हिसाब से, इंटरव्यू के बाद तय होगी।', payByExp: 'सैलरी आपके एक्सपीरियंस के हिसाब से है।', payNegotiable: 'सैलरी पर बात हो सकती है।',
+    source: 'आपका नंबर टीमलिंक में आपकी प्रोफ़ाइल से लिया है।', sendDetails: 'हमारी टीम आपको मेल या व्हाट्सएप पर डिटेल्स भेज देगी।', nextStep: 'हमारी टीम आपकी प्रोफ़ाइल देखकर आपसे कॉन्टैक्ट करेगी।',
     eligibility: 'इस जॉब के लिए {v} चाहिए। आपकी प्रोफ़ाइल उसके हिसाब से देखी जाएगी।', expWord: 'एक्सपीरियंस',
   },
 };
@@ -147,7 +155,7 @@ const SAY = {
 const TOPIC_EN = {
   salary: /salary|pay|package|ctc/i, timings: /timing|shift|hours|duty/i, accommodation: /accommodation|hostel|room|stay|quarters/i, food: /food|meal|canteen/i,
   transport: /transport|bus|cab/i, benefits: /pf|esi|insurance|leave|holiday|incentive|bonus|week off/i, location: /location|address|where/i, workMode: /work from home|remote|hybrid/i,
-  jobType: /full time|part time|permanent|contract/i, qualification: /qualif|degree|education|eligib/i, joining: /join/i, company: /company|client|hospital|college/i, role: /work|role|duties/i,
+  bond: /bond|agreement/i, jobType: /full time|part time|permanent|contract/i, qualification: /qualif|degree|education|eligib/i, joining: /join/i, company: /company|client|hospital|college/i, role: /work|role|duties/i,
 };
 function fromKnowledge(d, topics, text) {
   const kb = Array.isArray(d.knowledge) ? d.knowledge : [];
@@ -172,6 +180,8 @@ function answer(d, text, { requirement } = {}) {
     let v = '';
     switch (t) {
       case 'who': return { say: P.who, topic: t };
+      case 'source': case 'sendDetails': case 'nextStep': return { say: P[t], topic: t };
+      case 'bond': v = findLines(r, /\bbond\b|agreement/i, 1); if (v) return { say: fill('line', v), topic: t }; break;
       case 'salary':
         if (d.fields && d.fields.includeSalary === false) break;
         v = salaryOf(d, r);
