@@ -652,7 +652,9 @@ function handle(sock, engines, opts = {}) {
       }
       return d && OPEN_STEPS.includes(d.st.step) ? END_OPEN_MS : END_YESNO_MS;
     },
-    onStart: () => { lastVoice = Date.now(); if (speaker.busy) {
+    // UNTIL THEY HAVE CONFIRMED THEIR NAME THE ASSISTANT IS NOT CUT OFF (test call 2026-12-28: "i heard nothing" - sounds and "Hello"
+    // from their side kept stopping the opening lines). What they say meanwhile is still heard and answered.
+    onStart: () => { lastVoice = Date.now(); if (speaker.busy && !(d && d.st.step === 'identity')) {
       // what was not said yet (the sentence cut and the ones after it): said again if this turns out to be only "ఆ" / "ok"
       if (current) { const played = speaker.sent; const i = current.ends.findIndex((e) => e > played); interrupted = i >= 0 ? { rest: current.parts.slice(i), at: Date.now() } : null; }
       gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
