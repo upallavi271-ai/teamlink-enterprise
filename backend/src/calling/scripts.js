@@ -682,12 +682,23 @@ const MODE_KIND = (m) => {
   if (/phone|tele/.test(t)) return 'phone';
   return null;
 };
-function firstItems(text, n, max) {
-  return String(text || '').split(/[\n,;•*]+/).map((s) => clean(s.replace(/^[\s\-–—\d.)]+/, ''), 80)).filter(Boolean).slice(0, n).join(', ').slice(0, max);
+// SAID ON THE PHONE (test call 2026-12-28: half sentences, "Roles & Responsibilities:," and "produc, segments and" were read
+// out). Only whole, short points are spoken: a heading, a long sentence or a cut-off piece is left out, never cut in the middle.
+function spokenItems(text, n, maxLen, splitter) {
+  const out = [];
+  String(text || '').split(splitter).forEach((raw) => {
+    const v = clean(String(raw).replace(/^\s*(?:roles?\s*(?:&|and)\s*responsibilit\w*|responsibilit\w*|key skills?|skills?( required)?)\s*[:\-–]*/i, '').replace(/^[\s\-–—\d.)]+/, ''), 600).replace(/[\s.:,;]+$/, '');
+    if (!v || v.length > maxLen || /[:&\-–(]$|\b(and|or|the|of|in|to|for|with|by|a|an)$/i.test(v) || /^(must|should)\b/i.test(v)) return;
+    if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  });
+  return out.slice(0, n).join(', ');
 }
 function experienceWords(exp) {
   const t = clean(exp, 30);
   if (!t) return '';
+  // "8- yrs", "8+ years", "8-12 yrs" are said as words, not as written
+  const y = /^(\d{1,2})\s*(?:(?:-|–|to)\s*(\d{1,2}))?\s*[-–+]?\s*(?:yrs?|years?)\.?$/i.exec(t);
+  if (y) return y[2] ? `${y[1]} to ${y[2]} years` : `${y[1]} years`;
   const m = /^(\d{1,2})\s*[-–to]+\s*(\d{1,2})$/i.exec(t);
   if (m) return `${m[1]} to ${m[2]} years`;
   if (/^\d{1,2}(\.\d)?$/.test(t)) return `${t} years`;
@@ -797,8 +808,8 @@ function buildData({ candidate, app, requirement, link }) {
     employmentType: clean(r.employmentType, 40).toLowerCase(),
     experience: experienceWords(r.experience) || experienceWords(r.relevantExperience) || fromDesc.experience,
     needs: fromDesc.needs,
-    skills: firstItems(r.skills, 6, 160),
-    responsibilities: firstItems(r.responsibilities, 3, 220),
+    skills: spokenItems(r.skills, 3, 40, /[\n,;•*]+|\.\s+/),
+    responsibilities: spokenItems(r.responsibilities, 2, 70, /[\n;•*]+|\.\s+/),
     // the pay of THIS role from a "Package:" list in the description ("Assistant professor -1.2L"), when the field is empty
     salary: clean(r.salary, 60) || fromDesc.salary || require('./answers').salaryOf({ data: {} }, r), // eslint-disable-line global-require
     // what kind of place it is, from the client's name - never the name itself ("ARMIET ... Engineering College" -> "engineering
