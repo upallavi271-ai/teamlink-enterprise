@@ -64,6 +64,17 @@ function fromMessage(text) {
 }
 const SALES_CHAT = /sales[ _-]*officer|jindal/i;
 
+// words two different jobs share anyway: they say nothing about whether the linked requirement is the promoted one
+const GENERIC = new Set(['manager', 'executive', 'engineer', 'senior', 'junior', 'assistant', 'associate', 'officer', 'head', 'lead', 'trainee', 'staff', 'team', 'vertical', 'department', 'and', 'for']);
+/** The chat's linked requirement, unless the promotion names a job that shares nothing with it (a Medical Faculty promotion asked the MRO manager's
+ * dealer questions because an older MRO requirement was still linked, 2026-12-28). */
+function linkedId(rows, requirementId, title) {
+  const row = requirementId && rows.find((r) => r.id === requirementId);
+  if (!row || !title) return requirementId;
+  const own = new Set(tokens(row.title));
+  return tokens(title).some((w) => !GENERIC.has(w) && own.has(w)) ? requirementId : null;
+}
+
 async function jobsFor(conv, deps = {}) {
   try {
     if (!(await (deps.isNumber || require('./manufacturingChat').isMfgNumber)(conv.numberId))) return []; // eslint-disable-line global-require
@@ -77,7 +88,7 @@ async function jobsFor(conv, deps = {}) {
     const text = sent[0] || '';
     const ad = { ...fromMessage(text), text };
     if (SALES_CHAT.test(`${conv.campaignName || ''} ${ad.title || ''}`) || SALES_CHAT.test(text)) return [];
-    const found = match(rows, { requirementId: conv.requirementId, words: `${conv.campaignName || ''} ${text}`.replace(/_/g, ' ') });
+    const found = match(rows, { requirementId: linkedId(rows, conv.requirementId, ad.title), words: `${conv.campaignName || ''} ${text}`.replace(/_/g, ' ') });
     if (kept && found.some((r) => r.id === kept.id)) return [{ ...kept, ad }];
     if (found.length) return found.map((r) => ({ ...r, ad }));
     if (!conv.campaignId) return [];
