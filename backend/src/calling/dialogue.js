@@ -129,6 +129,11 @@ const TIME_WORDS = ['today', 'tomorrow', 'morning', 'afternoon', 'evening', 'nig
 // "no", "wrong number", "she is not here", "I am not ..." - and the same in Telugu / Hindi
 const DENIAL = /^\W*(no+|nope|nah)\b|\bwrong\b|\bnot\s+(me|her|him|here|she|he|that|this)\b|\b(am|is|i\s*m|i'm|he's|she's|it's|this is)\s+not\b|\bisn.?t\b|\bno\W+(wrong|this|i am|she|he)\b|కాదు|లేదు|లేరు|नहीं|नही|\bkaadu\b|\bledu\b|\bleru\b|\bnahi|నో|नो/i;
 const deniesIdentity = (text) => DENIAL.test(String(text || '').trim());
+// the shortlist call's questions that can be left for the recruiter, and what comes after each
+const SHORT_SKIP = {
+  qQual: { what: 'highest qualification', next: 'qRole' }, qRole: { what: 'current role', next: 'qExp' }, qExp: { what: 'experience', next: 'qCtc' },
+  qCtc: { what: 'current salary', next: 'qExpCtc' }, qExpCtc: { what: 'expected salary', next: 'qNotice' },
+};
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -870,6 +875,14 @@ class Dialogue {
   unheard() {
     const st = this.st;
     st.unheard += 1;
+    // ONE ANSWER NOT CAUGHT DOES NOT END THE CALL (founder 2026-12-28: "make it work better" - a test call ended on the first
+    // question): the second time, that question is left for the recruiter and the next one is asked. Three left = a bad line.
+    const skip = this.purpose === 'Shortlist Notification' && this.language === 'English' && SHORT_SKIP[st.step];
+    if (skip && st.unheard >= 2 && (st.notHeard || []).length < 2) {
+      st.notHeard = [...(st.notHeard || []), skip.what]; st.unheard = 0; st.tries = 0;
+      const r = this.ask(skip.next);
+      return { ...r, say: `No problem, our recruiter will confirm that with you. ${r.say}` };
+    }
     if (st.unheard >= 3) return this.close(this.fallback(), 'could not hear the person clearly', this.P.audioClose);
     // one short word is what the listener gets wrong on a phone line ("yes" written "Come here"): a few words are asked for
     if (st.step === 'identity' && this.language === 'English') return { say: this.again('Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
@@ -1277,6 +1290,7 @@ class Dialogue {
   summaryText() {
     const st = this.st;
     const bits = [`AI call (${this.purpose}, ${this.language}).`];
+    if (st.notHeard && st.notHeard.length) bits.push(`Not heard on the call, please ask: ${st.notHeard.join(', ')}.`);
     if (st.wrong) bits.push('Wrong person on the line. No details were shared.');
     else if (!st.identity) bits.push('The person did not confirm their name. No details were shared.');
     else bits.push('Name confirmed.');

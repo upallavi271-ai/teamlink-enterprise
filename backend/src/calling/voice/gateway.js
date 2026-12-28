@@ -74,7 +74,13 @@ const SECOND_MS = Math.min(8000, Math.max(1500, num(process.env.AI_VOICE_SECOND_
 const SURE_FILLER_MS = Math.max(1500, num(process.env.AI_VOICE_SURE_FILLER_MS, 3000));
 const late = (p, ms, fallback) => Promise.race([Promise.resolve(p), new Promise((r) => { setTimeout(() => r(fallback), ms); })]);
 const FILLERS = { English: 'Okay.', Telugu: 'సరే.', Hindi: 'ठीक है।' };
-const OPEN_STEPS = ['qExp', 'qLoc', 'qCtc', 'qExpCtc', 'qNotice', 'later_when', 'resched_time', 'why_not'];
+// what is likely said to "your qualification?" / "your role?", for Whisper's prompt (a test call: "B.Pharm" came out "Be fix!")
+const STEP_HINT = {
+  qLoc: CITY_HINT,
+  qQual: ' B.Tech, B.E, B.Pharmacy, B.Sc, B.Com, B.A, MBA, MCA, M.Tech, M.Sc, diploma, degree, intermediate.',
+  qRole: ' engineer, manager, executive, team leader, teacher, lecturer, accountant, recruiter, sales, developer, fresher, student.',
+};
+const OPEN_STEPS = ['qQual', 'qRole', 'qExp', 'qLoc', 'qCtc', 'qExpCtc', 'qNotice', 'later_when', 'resched_time', 'why_not'];
 // Whisper's known made-up lines on noise / non-English sound (Bag of Hallucinations, arXiv 2501.11378, + our own calls): believed
 // only when Whisper was really sure (a real "Thank you." is said with a high logprob)
 const MADE_UP = /^(thank you( (so much|very much|for watching|for listening))?|thanks for watching|please subscribe|subscribe|bye( bye)?|you|my god[ ,a-z]*|oh my god|i'm sorry|so|okay so|music|applause|silence|the end|amen|hmm+|uh+|um+)[.!? ]*$/i;
@@ -412,7 +418,8 @@ function handle(sock, engines, opts = {}) {
   async function heard(pcmIn) {
     if (ended || !d) return;
     const pcm = louder(pcmIn);
-    if (busy) { pending = pcm; return; } // keep only the latest sentence said while we were still thinking
+    // said while we were still thinking: all of it is kept, in order (only the latest was kept, so the answer itself could be lost)
+    if (busy) { pending = pending ? Buffer.concat([pending, pcm]).subarray(-A.RATE * 2 * 15) : pcm; return; }
     busy = true;
     let fillT = null; let sureT = null; let over = false; let filled = false; // the short "okay" while thinking (FILLER_MS), and "this turn is finished"
     try {
@@ -423,7 +430,7 @@ function handle(sock, engines, opts = {}) {
       const cur = d.language;
       // the words AND Whisper's sureness ({ text, conf }); an engine without sttEx gives words only (conf null)
       // the question just asked, for Whisper's prompt (English calls): a short "yes" is heard far better knowing it (2026-10-29)
-      const ask = cur === 'English' ? `${String(d.st.lastAsk || '')}${d.st.step === 'qLoc' ? CITY_HINT : ''}` : '';
+      const ask = cur === 'English' ? `${String(d.st.lastAsk || '')}${STEP_HINT[d.st.step] || ''}` : '';
       // an OPEN answer (which city, how many years, notice period, when to call) is heard by the more exact English model
       // English only: no other language is listened for, and the name check ("yes" was written "Come here") gets the exact model too
       const only = englishOnly() && cur === 'English' && !d.scriptName;
