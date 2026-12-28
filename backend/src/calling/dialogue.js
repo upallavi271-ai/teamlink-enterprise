@@ -778,6 +778,11 @@ class Dialogue {
   // means yes - so the next thing is "is this job interesting?", not the intro again (2026-11-03: "interest undha 2 times").
   answered(say, aboutJob = false) {
     if (aboutJob && this.st.step === 'intro' && S.screenLike(this.purpose)) { this.st.step = 'interest'; this.st.tries = 0; }
+    // the interest question is not repeated after every answer (2026-12-28: "would you like this job?" again and again)
+    if (['interest', 'sl_interest'].includes(this.st.step)) {
+      this.st.asked = (this.st.asked || 0) + 1;
+      return { say: this.speak(say, this.st.asked === 1 ? this.P.askMore : this.P.goOn), done: false };
+    }
     return { say: this.again(say), done: false };
   }
 

@@ -6,6 +6,21 @@
 // ---------------------------------------------------------------------------
 const FRAME_SECONDS = 0.02;
 
+// The server during one call: its load against its processors, how long this app stopped at worst, and the share of one
+// processor the app itself used. Load above the processor count = other programs crowd the voice; a long stop with a low load =
+// the app's own work holds it up.
+function watchLoad() {
+  const os = require('os'); // eslint-disable-line global-require
+  const h = require('perf_hooks').monitorEventLoopDelay({ resolution: 10 }); h.enable(); // eslint-disable-line global-require
+  const at = Date.now(); const cpu = process.cpuUsage(); let out = null;
+  return () => {
+    if (out) return out;
+    h.disable(); const used = process.cpuUsage(cpu); const ms = Math.max(1, Date.now() - at);
+    out = { load: os.loadavg()[0], cores: os.cpus().length, stopMs: Math.round(h.max / 1e6), appCpu: Math.round((used.user + used.system) / 10 / ms) };
+    return out;
+  };
+}
+
 function create() {
   return { sentences: 0, failed: 0, errors: [], cut: 0, heard: 0, keys: 0, firstMs: null, started: Date.now() };
 }
@@ -18,6 +33,7 @@ function note(st, framesSent, theyEnded, pace = {}) {
     `Sounds from their side: ${st.heard}. Assistant stopped by them: ${st.cut} times.`,
     pace.late ? `Sending fell behind ${pace.late} times (worst ${pace.worstMs} ms): the server was too busy, the voice breaks.` : 'The voice was sent on time, without gaps from the server.',
     `Keys pressed: ${st.keys}.`,
+    ...(pace.cores ? [`Server load ${pace.load.toFixed(1)} on ${pace.cores} processors; the app stopped for ${pace.stopMs} ms at worst and used ${pace.appCpu}% of one processor.`] : []),
     theyEnded ? 'The call was ended from their side.' : 'TeamLink ended the call.',
   ];
   if (st.errors.length) bits.push(`Voice errors: ${st.errors.join('; ')}.`);
@@ -32,4 +48,4 @@ async function save(callId, text) {
     newId('aie'), callId, `voice:${callId}:${Date.now()}`, 'voice', 'voice', text, new Date().toISOString());
 }
 
-module.exports = { create, note, save };
+module.exports = { watchLoad, create, note, save };

@@ -42,7 +42,7 @@ const talk = async (r, lang = 'Telugu', knowledge = []) => {
 
   let d = await talk(req('Assistant Professor — Anatomy'));
   let r = await d.hear('సాలరీ ఎంత?');
-  ok(/లక్ష|1\.2 lakh/.test(r.say) && r.say.endsWith(S.phrases('Telugu').interestQ), 'A1 "సాలరీ ఎంత?" -> the pay from the ATS, then the question again', r.say);
+  ok(/లక్ష|1\.2 lakh/.test(r.say) && r.say.endsWith(S.phrases('Telugu').askMore), 'A1 "సాలరీ ఎంత?" -> the pay from the ATS, then the question again', r.say);
   r = await d.hear('టైమింగ్స్ ఏంటి?');
   ok(/6 days a week/.test(r.say) && /9 to 4/.test(r.say), 'A2 "టైమింగ్స్ ఏంటి?" -> "6 days a week, 9 to 4" from the description', r.say);
   r = await d.hear('ఎప్పుడు జాయిన్ అవ్వాలి?');

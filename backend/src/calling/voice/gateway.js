@@ -319,6 +319,7 @@ const englishOnly = () => process.env.AI_VOICE_ENGLISH_ONLY === '1';
 // Paced by the clock, not by the timer count: Windows timers fire every ~16 ms, so "one frame per tick" came out uneven
 // and crackled on the line. Every 5 ms it sends exactly the frames that are due since playback began.
 const LATE_FRAMES = 5; // 100 ms behind
+const LEAD_FRAMES = Math.max(0, Math.min(15, Number(process.env.AI_VOICE_LEAD_FRAMES ?? 6) || 0)); // 6 frames = 120 ms
 class Speaker {
   constructor(sock) { this.sock = sock; this.queue = []; this.timer = null; this.onIdle = null; this.sent = 0; this.t0 = 0; this.done = 0; this.quietSince = Date.now(); this.late = 0; this.worstMs = 0; }
   get busy() { return this.queue.length > 0; }
@@ -329,9 +330,10 @@ class Speaker {
     if (!this.timer) { this.t0 = Date.now(); this.done = 0; this.timer = setInterval(() => this.tick(), 5); }
   }
   tick() {
-    const due = Math.floor((Date.now() - this.t0) / A.FRAME_MS) + 1 - this.done;
+    // LEAD_FRAMES ahead of the clock: a short stall of the app then leaves the line something to play (2026-12-28: breaking voice)
+    const due = Math.floor((Date.now() - this.t0) / A.FRAME_MS) + 1 + LEAD_FRAMES - this.done;
     // the server was too busy to send on time: the line gets a hole and then a burst = a breaking voice (voice report)
-    if (due >= LATE_FRAMES && this.done > 0) { this.late += 1; this.worstMs = Math.max(this.worstMs, due * A.FRAME_MS); }
+    if (due - LEAD_FRAMES >= LATE_FRAMES && this.done > 0) { this.late += 1; this.worstMs = Math.max(this.worstMs, (due - LEAD_FRAMES) * A.FRAME_MS); }
     for (let k = 0; k < due && this.queue.length; k += 1) {
       const f = this.queue.shift(); this.done += 1;
       if (!this.sock.destroyed) { this.sock.write(A.encode(A.KIND.AUDIO, f)); this.sent += 1; }
@@ -370,10 +372,11 @@ function handle(sock, engines, opts = {}) {
   const keepTurns = () => (row && d ? require('../outcomes').saveTurns(row.id, d.transcript()).catch(() => false) : Promise.resolve(false)); // eslint-disable-line global-require
   // the result is saved exactly once: at the assistant's own goodbye, or when the line drops (even during that goodbye)
   const VR = require('./voiceReport'); const report = VR.create(); // eslint-disable-line global-require
+  const load = VR.watchLoad(); // how busy the server was during this call
   const save = (why) => {
     if (saved || !row || !d) return null;
     saved = true;
-    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', speaker)).catch((e) => log('voice report not saved:', e.message));
+    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', { late: speaker.late, worstMs: speaker.worstMs, ...load() })).catch((e) => log('voice report not saved:', e.message));
     return finish(row, d, why).catch((e) => log('finish failed:', e.message));
   };
   const hangup = () => { if (!sock.destroyed) { sock.write(A.encode(A.KIND.HANGUP)); sock.end(); } };
