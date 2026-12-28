@@ -278,16 +278,20 @@ async function sendText(conv, text, { user = null, ai: byAi = true } = {}) {
   if (!body) return { ok: false, error: 'Nothing to send.' };
   // "typing..." is seen before the answer (founder 2026-12-07); the wait runs while the checks below are made, so it costs no extra time (2026-12-22)
   const typingSeen = byAi && !user && conv.id ? require('./typing').hold(conv.id) : null; // eslint-disable-line global-require
-  if (await isBlocked(conv.e164)) return { ok: false, code: 'OPTED_OUT', error: 'This person asked us to stop. Nothing can be sent.' };
-  if (!(await windowOpen(conv))) return { ok: false, code: 'OUTSIDE_24H', error: 'More than 24 hours since their last message: only an approved template can go now.' };
+  const startedAt = Date.now();
+  const [stopped, open] = await Promise.all([isBlocked(conv.e164), windowOpen(conv)]);
+  if (stopped) return { ok: false, code: 'OPTED_OUT', error: 'This person asked us to stop. Nothing can be sent.' };
+  if (!open) return { ok: false, code: 'OUTSIDE_24H', error: 'More than 24 hours since their last message: only an approved template can go now.' };
   if (typingSeen) await typingSeen;
   const actor = user ? user.id : conv.ownerUserId || null;
   // founder 2026-12-18: a message the chatbot sends carries the name of the person who ran the campaign ("Ravi (AI chatbot)"); no owner = "AI assistant"
   const name = user ? user.name : (byAi && conv.ownerName ? `${String(conv.ownerName).slice(0, 60)} (AI chatbot)` : AI_NAME);
+  const sendAt = Date.now();
   const res = await require('../utils/messaging').send('WhatsApp', { // eslint-disable-line global-require
     to: `+${conv.e164}`, kind: 'text', text: body, vars: [body], actorUserId: actor, skipCreditGuard: byAi && !user, ...(conv.numberId ? { numberId: conv.numberId, automatic: true } : {}),
     meta: { purpose: byAi ? 'ai_agent' : 'chat', template: byAi ? AI_NAME : 'Chat', personName: conv.name, audience: conv.candidateId ? 'candidates' : undefined, personId: conv.candidateId || undefined },
   });
+  if (byAi) console.log(`[omni-wa] timing: before send ${sendAt - startedAt} ms, WhatsApp send ${Date.now() - sendAt} ms${conv.lastInboundAt ? `, ${Date.now() - Number(conv.lastInboundAt)} ms after their message` : ''}`); // eslint-disable-line no-console
   if (!res.ok) return { ok: false, error: clip(res.error || 'WhatsApp did not take the message.', 200) };
   const now = Date.now();
   await S.run('INSERT OR IGNORE INTO "OmniWaMessage" (id, e164, convId, direction, body, status, providerMessageId, aiGenerated, candidateId, requirementId, campaignId, senderUserId, senderName, numberId, at, createdAt) VALUES (?,?,?,\'OUT\',?,\'sent\',?,?,?,?,?,?,?,?,?,?)',
@@ -796,10 +800,12 @@ async function runTurnInner(row, defaults, now = Date.now()) {
   if (await require('../crm/salesAgent').handles(conv.e164).catch(() => false)) return skip('crm_sales', 'An open CRM lead: the CRM sales assistant answers, not this agent.'); // eslint-disable-line global-require
   // a contact of an AI Marketing client project (not a job seeker) is answered by marketing/clientChat.js in simple words about THEIR work, never by this recruitment agent ("Are you looking for a job?")
   // on an Education number the person is writing about a job, even when the same phone is a contact of an AI Marketing project (founder 2026-12-01: a candidate was sent a client-project link)
-  const eduNumber = await require('./education').isEducationNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
-  const hrNumber = await require('./hrChat').isHrNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
+  const [eduNumber, hrNumber, bdeNumber] = await Promise.all([ // asked together (founder 2026-12-28: faster replies)
+    require('./education').isEducationNumber(conv.numberId).catch(() => false), // eslint-disable-line global-require
+    require('./hrChat').isHrNumber(conv.numberId).catch(() => false), // eslint-disable-line global-require
+    require('./bdeChat').isBdeNumber(conv.numberId), // eslint-disable-line global-require
+  ]);
   // the BDE number is for employers: its own chatbot answers them even when the phone is also an AI Marketing contact (founder 2026-12-26)
-  const bdeNumber = await require('./bdeChat').isBdeNumber(conv.numberId); // eslint-disable-line global-require
   if (!eduNumber && !hrNumber && !bdeNumber && !conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return skip('mk_client', 'A client of an AI Marketing project: the client chat answers, not this recruitment agent.'); // eslint-disable-line global-require
   // a company number an Admin ticked for the automatic plans demo (Plans meeting page): somebody who is not a candidate gets that demo, never the recruitment questions
   if (!conv.candidateId && await require('../marketing/meetingOffer').handles(conv.numberId).catch(() => false)) return skip('mk_demo', 'This number offers the AI Marketing plans demo: the recruitment agent stays quiet for people who are not candidates.'); // eslint-disable-line global-require
@@ -808,12 +814,17 @@ async function runTurnInner(row, defaults, now = Date.now()) {
   if (!(await require('./manufacturingChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
   // ...and the doctor (Medical) number's own list (omniwa/doctorChat.js)
   if (!(await require('./doctorChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
-  // a person of ours is writing to them from Green Start: the AI stays out for 30 minutes after their last message (founder 2026-12-22: read the chat, do not talk over it)
-  // HR number only: it answers candidates even while our team is writing to them (founder 2026-12-26: "aagakunda reply ivvali")
-  const staff = hrNumber ? null : await require('./gsCampaign').staffWrote(conv.e164, conv.numberId, now - 30 * 60000); // eslint-disable-line global-require
-  if (staff) return skip('staff_replying', `Your team is chatting with this person ("${staff.text.slice(0, 80)}"): the AI is waiting.`);
   // ...and the BDE number's own list (omniwa/bdeChat.js)
   if (!(await require('./bdeChat').allowed(conv))) return skip('not_a_test_number'); // eslint-disable-line global-require
+  // a person of ours is writing to them from Green Start: the AI stays out for 30 minutes after their last message (founder 2026-12-22: read the chat, do not talk over it)
+  // HR number only: it answers candidates even while our team is writing to them (founder 2026-12-26: "aagakunda reply ivvali")
+  const ids = new Set(waiting.map((m) => m.id));
+  const [staff, blocked, lastDay] = await Promise.all([
+    hrNumber ? null : require('./gsCampaign').staffWrote(conv.e164, conv.numberId, now - 30 * 60000), // eslint-disable-line global-require
+    isBlocked(conv.e164),
+    S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND at >= ? ORDER BY at DESC LIMIT 60', conv.id, now - 86400000),
+  ]);
+  if (staff) return skip('staff_replying', `Your team is chatting with this person ("${staff.text.slice(0, 80)}"): the AI is waiting.`);
   // somebody who said no and writes again ("Yes", a question) is talking again; "bye" / "thanks" ends it; STOP is the isBlocked check below
   if (conv.mode === 'ai' && ((conv.state === 'needs_human' && !STAYS_WITH_PEOPLE.test(conv.handoffReason || '')) || (conv.state === 'not_interested' && !T.isClosing(input)))) {
     await S.run('UPDATE "OmniWaConv" SET state = \'active\', handoffReason = NULL, updatedAt = ? WHERE id = ?', now, conv.id);
@@ -834,10 +845,9 @@ async function runTurnInner(row, defaults, now = Date.now()) {
     }
   }
   if (conv.mode !== 'ai' || conv.state !== 'active') return skip(`${conv.mode}_${conv.state}`, `mode ${conv.mode}, state ${conv.state}`);
-  if (await isBlocked(conv.e164)) return skip('stopped', 'This number asked to stop (or is on a stop list).');
+  if (blocked) return skip('stopped', 'This number asked to stop (or is on a stop list).');
   // a fraud link, or the same long message again: no reply (omniwa/spam.js)
-  const ids = new Set(waiting.map((m) => m.id));
-  const earlier = (await S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND at >= ? ORDER BY at DESC LIMIT 60', conv.id, now - 86400000)).filter((m) => !ids.has(m.id));
+  const earlier = lastDay.filter((m) => !ids.has(m.id));
   const spam = require('./spam').junk(input, earlier.map((m) => m.body)); // eslint-disable-line global-require
   if (spam && spam !== 'nudge') return skip(spam, spam === 'fraud' ? 'Looks like a fraud / unwanted link: not answered.' : spam === 'noise' ? 'Only an emoji: nothing to answer.' : 'The same message again: not answered.');
   const human = await humanSentSince(conv);
