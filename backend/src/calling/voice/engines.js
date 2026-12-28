@@ -210,8 +210,9 @@ function piperTts({ exe, voices, lengthScale = 0.75 }) {
     // TELUGU: steady sound lengths (founder 2026-10-30: "telugu kuda letters ni sagadhisthundhi"). Piper's noise_w (default
     // 0.8) makes each sound's length random - the same sentence came out 8.40-8.77 s, some sounds dragged; at 0.5 it is
     // 8.34-8.38 s every time. AI_VOICE_NOISE_W_TELUGU tunes it; the other voices keep Piper's own setting.
-    const steady = lang === 'Telugu' ? ['--noise_w', String(Number(process.env.AI_VOICE_NOISE_W_TELUGU) > 0 ? Number(process.env.AI_VOICE_NOISE_W_TELUGU) : 0.5)] : [];
-    const p = spawn(exe, ['-m', voices[lang], '--json-input', '--sentence_silence', '0.05', '--length_scale', String(scaleOf(lang)), ...steady], { cwd: path.dirname(exe), windowsHide: true });
+    // ENGLISH too (2026-12-28: "words should not roll"): even sound lengths, and a short pause between sentences
+    const steady = lang === 'Telugu' ? ['--noise_w', String(Number(process.env.AI_VOICE_NOISE_W_TELUGU) > 0 ? Number(process.env.AI_VOICE_NOISE_W_TELUGU) : 0.5)] : lang === 'English' ? ['--noise_w', '0.5'] : [];
+    const p = spawn(exe, ['-m', voices[lang], '--json-input', '--sentence_silence', lang === 'English' ? '0.25' : '0.05', '--length_scale', String(scaleOf(lang)), ...steady], { cwd: path.dirname(exe), windowsHide: true });
     const st = { p, queue: [], dead: false, buf: '' };
     p.stdout.on('data', (d) => {
       st.buf += String(d);
@@ -254,7 +255,7 @@ function fromEnv(env = process.env) {
       // 2026-10-29 "fast ga matladthundhi": English at the voice's own pace, Telugu a little quicker (its voice is slow at 1).
       // AI_VOICE_SPEED_ENGLISH / _TELUGU (0.65 fast ... 1.2 slow); the old single AI_VOICE_SPEED no longer speeds up English.
       lengthScale: {
-        English: Number(env.AI_VOICE_SPEED_ENGLISH) > 0 ? Number(env.AI_VOICE_SPEED_ENGLISH) : 1.12, // a little slower: "voice is not clear" (2026-12-26)
+        English: Number(env.AI_VOICE_SPEED_ENGLISH) > 0 ? Number(env.AI_VOICE_SPEED_ENGLISH) : 1.32, // slower again: "the accent is too fast, speak slowly" (2026-12-28)
         Telugu: Number(env.AI_VOICE_SPEED_TELUGU) > 0 ? Number(env.AI_VOICE_SPEED_TELUGU) : 0.9,
         Hindi: Number(env.AI_VOICE_SPEED_HINDI) > 0 ? Number(env.AI_VOICE_SPEED_HINDI) : 1,
       },
@@ -270,7 +271,7 @@ function fromEnv(env = process.env) {
     name: `free (${usePiper ? 'Piper' : 'VEXYL-TTS'}${hindi ? ' + Kokoro Hindi' : ''} + VEXYL-STT${wh ? ' + Whisper' : ''})`,
     // which voices and settings made a sound: part of the saved-voice key, so a new voice (padmavathi -> maya) is never
     // answered with the old voice's saved audio
-    voiceId: [env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5', 'en-1.12']
+    voiceId: [env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5', 'en-1.32-nw0.5']
       .map((x) => String(x || '').split(/[\/]/).pop()).join('|'),
     tts: (text, lang) => (lang === 'Hindi' && hindi ? hindi(text) : tts(text, lang)),
     // the same voices at full quality, for a screen and not a phone (routes/voiceService.js: the Job Portal's AI video interview) -> { pcm, rate }

@@ -86,6 +86,8 @@ const OPEN_STEPS = ['qQual', 'qRole', 'qExp', 'qLoc', 'qCtc', 'qExpCtc', 'qNotic
 // Whisper's known made-up lines on noise / non-English sound (Bag of Hallucinations, arXiv 2501.11378, + our own calls): believed
 // only when Whisper was really sure (a real "Thank you." is said with a high logprob)
 const MADE_UP = /^(thank you( (so much|very much|for watching|for listening))?|thanks for watching|please subscribe|subscribe|bye( bye)?|you|my god[ ,a-z]*|oh my god|i'm sorry|so|okay so|music|applause|silence|the end|amen|hmm+|uh+|um+)[.!? ]*$/i;
+// what the listener writes for a noise: not answered at all (the assistant was "talking by itself", 2026-12-28)
+const NOISE_LINE = /^(thank you( (so much|very much|for watching|for listening))?|thanks for watching|please subscribe|subscribe|you|so|okay so|there|music|applause|silence|hmm+|uh+|um+)[.!? ]*$/i;
 const MAX_WORDS_PER_SEC = 5; // faster than anyone speaks = text made up, not heard
 function clarityOf(text, conf, seconds) {
   if (!String(text || '').trim()) return 'unclear'; // the line carried speech (the VAD heard it) but no words came out
@@ -361,7 +363,7 @@ function handle(sock, engines, opts = {}) {
   const reader = new A.Reader();
   const speaker = new Speaker(sock);
   let row = null; let d = null; let ended = false; let saved = false; let busy = false; let pending = null; let gen = 0;
-  let lastVoice = Date.now(); let quietTimer = null;
+  let lastVoice = Date.now(); let quietTimer = null; let noise = { step: null, n: 0 };
   let spoken = null; // the Telugu / Hindi this person has spoken in this call
   let lastFillTurn = 0; // the turn the last "okay" filler was said on
   // the talk so far, after every turn (a dropped line or a restart keeps it); never blocks or breaks the call
@@ -629,6 +631,13 @@ function handle(sock, engines, opts = {}) {
         if (pick) { lang = pick[0]; r2 = { text: pick[1], conf: null }; heardAs = 'clear'; found = pick[0]; }
       }
       const { text } = r2;
+      // wait in silence instead of "sorry, I couldn't hear you"; after two in a row for one question it is answered, so the
+      // press-1 help is still reached. After the result, "thank you" is a real goodbye.
+      if (d && !d.scriptName && d.st.step !== 'res_query' && (!String(text).trim() || NOISE_LINE.test(String(text).trim()))) {
+        noise = noise.step === d.st.step ? { step: noise.step, n: noise.n + 1 } : { step: d.st.step, n: 1 };
+        if (noise.n <= 2) { if (DEBUG) debug(`${row.id} "${text}" is a noise: nothing said back`); return; }
+      }
+      noise = { step: null, n: 0 };
       // A SCRIPT CALL ANSWERS ONLY WHAT IT HEARD CLEARLY (founder 2026-11-05: "candidate voice ni clear ga vinaka answer cheyali"): a Telugu / Hindi reply of a word or two that has no real Telugu / Hindi
       // word and means nothing ("సచ్చే", "The model is in the video" written for a sentence that was not caught) is not an answer: the person is asked to say it once more
       // (a NUMBER is an answer: "టూ ఇయర్స్" - "two years" in Telugu letters - has no Telugu word but says 2; founder's test call 2026-11-09)
