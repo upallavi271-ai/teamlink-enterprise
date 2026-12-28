@@ -429,8 +429,9 @@ function handle(sock, engines, opts = {}) {
       const marks = []; const mark = (what) => marks.push(`${what} ${Date.now() - t0}`);
       const cur = d.language;
       // the words AND Whisper's sureness ({ text, conf }); an engine without sttEx gives words only (conf null)
-      // the question just asked, for Whisper's prompt (English calls): a short "yes" is heard far better knowing it (2026-10-29)
-      const ask = cur === 'English' ? `${String(d.st.lastAsk || '')}${STEP_HINT[d.st.step] || ''}` : '';
+      // NEVER THE ASSISTANT'S OWN SENTENCE as Whisper's prompt (test call 2026-12-28: on unclear audio it wrote our words back as
+      // the answer - "Yes, you can talk for two minutes" for a role). Only the likely words of an open answer are given.
+      const ask = cur === 'English' ? (STEP_HINT[d.st.step] || '').trim() : '';
       // an OPEN answer (which city, how many years, notice period, when to call) is heard by the more exact English model
       // English only: no other language is listened for, and the name check ("yes" was written "Come here") gets the exact model too
       const only = englishOnly() && cur === 'English' && !d.scriptName;

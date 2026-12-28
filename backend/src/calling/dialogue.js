@@ -293,10 +293,18 @@ const NUM_WORDS = {
   // and a half (ఒకటిన్నర / डेढ़ / ढाई)
   ఒకటిన్నర: 1.5, రెండున్నర: 2.5, మూడున్నర: 3.5, నాలుగున్నర: 4.5, डेढ़: 1.5, डेढ: 1.5, ढाई: 2.5, साढ़े: null,
 };
+const ALSO_ENGLISH = ['do', 'das', 'char', 'teen', 'edu', 'padi', 'nau', 'saat'];
+const UNITS = ['saal', 'sal', 'year', 'years', 'month', 'months', 'mahine', 'din', 'day', 'days', 'lakh', 'lakhs', 'lpa', 'hazar', 'hazaar', 'thousand', 'k', 'samvatsaralu', 'samvatsaram', 'nelalu', 'rojulu', 'baje'];
 function firstNumber(t) {
   const m = /(\d{1,3}(?:\.\d)?)/.exec(t);
   if (m) return Number(m[1]);
-  for (const w of t.split(' ')) if (Object.prototype.hasOwnProperty.call(NUM_WORDS, w) && NUM_WORDS[w] != null) return NUM_WORDS[w];
+  const all = t.split(' ');
+  for (let i = 0; i < all.length; i += 1) {
+    const w = all[i];
+    // "Do it." was noted as 2 years (test call 2026-12-28): a Hindi / Telugu number spelt like an English word counts only before a unit
+    if (ALSO_ENGLISH.includes(w) && !UNITS.includes(all[i + 1])) continue;
+    if (Object.prototype.hasOwnProperty.call(NUM_WORDS, w) && NUM_WORDS[w] != null) return NUM_WORDS[w];
+  }
   return null;
 }
 // the shortlist and result calls (2026-12-26)
