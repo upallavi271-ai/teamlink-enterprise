@@ -44,7 +44,9 @@ const YES = { English: 'yes', Telugu: 'అవును', Hindi: 'हाँ' };
     d.start();
     let r = await d.hear(YES[lang]);
     ok(r.say.startsWith(S.fill(P.ackName, { first: 'Keerthi' })), `A1 ${lang}: greets them by first name once they confirm`, r.say);
-    await d.hear(YES[lang]); await d.hear(YES[lang]);
+    await d.hear(YES[lang]); r = await d.hear(YES[lang]);
+    // the role and the place first, "okay with this location?", then the rest (founder 2026-12-28; English calls)
+    if (P.locOk) { ok(r.say.endsWith(P.locOk) && !/experience|Salary/.test(r.say), `A0 ${lang}: role and place only, then asks about the location`, r.say); await d.hear(YES[lang]); }
     r = await d.hear(YES[lang]);
     ok(r.say.startsWith(P.ackInterest), `A2 ${lang}: "yes, interested" gets a short reaction before the next question`, r.say);
     r = await d.hear({ English: '3 years', Telugu: '3 ఏళ్ళు', Hindi: '3 साल' }[lang]);
@@ -56,7 +58,7 @@ const YES = { English: 'yes', Telugu: 'అవును', Hindi: 'हाँ' };
     ok(r.say.startsWith(P.ackNoticeNow), `A5 ${lang}: "immediately" -> "so you can join right away"`, r.say);
   }
   const fresher = new Dialogue({ purpose: 'Screening', language: 'English', data });
-  fresher.start(); for (let i = 0; i < 4; i += 1) await fresher.hear('yes'); // eslint-disable-line no-await-in-loop
+  fresher.start(); for (let i = 0; i < 5; i += 1) await fresher.hear('yes'); // eslint-disable-line no-await-in-loop
   let r = await fresher.hear('no experience');
   ok(r.say.startsWith(S.phrases('English').ackFresher), 'A6 no experience -> "Okay, a fresher." (never "0 years")', r.say);
   const withBrain = new Dialogue({ purpose: 'Screening', language: 'English', data, brain: async () => ({ intent: 'answer', language: 'English', experienceYears: 4, location: '', noticeDays: null, noticeText: '', callbackText: '', callbackAt: '', question: '', answeredFromFacts: false, declineReason: '', leadIn: 'Four years, nice.', ms: 3 }) });

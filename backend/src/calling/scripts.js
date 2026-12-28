@@ -59,6 +59,8 @@ const PH = {
     briefType: "It's a {employmentType} job.",
     briefExp: 'They want about {experience} of experience.',
     briefSkills: 'Main skills: {skills}.',
+    roleAt: 'The role is {job}, in {place}.',
+    locOk: 'Are you okay with this location?',
     briefResp: 'The work includes: {responsibilities}.',
     briefSalary: 'Salary range is {salary}.',
     briefSalaryFrom: 'The salary starts from {salary}.',
@@ -958,6 +960,8 @@ function blocks(purpose, language, data, fieldsIn, opts = {}) {
   const expSkills = data.experience && data.skills
     ? fill(P.briefExpSkills, { experience: data.experience, skills: data.skills })
     : [fill(P.briefExp, { experience: data.experience }), fill(P.briefSkills, { skills: data.skills })].filter(Boolean).join(' ');
+  // ROLE AND PLACE FIRST, then "okay with this location?"; the rest only after that (founder 2026-12-28)
+  B.head = data.location ? fill(P.roleAt, { job: data.jobTitle, place: [data.location, clean(data.workMode, 40)].filter(Boolean).join(', ') }) : '';
   const brief = [
     where,
     data.skills ? '' : fill(P.briefNeeds, { needs: String(data.needs || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 3).join(', ') }),
@@ -977,6 +981,7 @@ function blocks(purpose, language, data, fieldsIn, opts = {}) {
   const told = thin ? [extras[0], ...brief, ...extras.slice(1)].filter(Boolean) : brief;
   B.brief = told.length ? told.join(' ') : P.briefNone;
   B.briefFull = thin ? B.brief : [B.brief, ...extras].join(' ');
+  B.rest = (thin ? told.filter((x) => x !== where) : brief.slice(where ? 1 : 0)).join(' ');
   B.news = fill(P.shortNews, { job: data.jobTitle });
   B.slHave = fill(P.slHave, { job: data.jobTitle });
   const R = RESULT[language] || RESULT.English;
@@ -1010,7 +1015,7 @@ function preview(purpose, language, data, fieldsIn, opts = {}) {
   if (screenLike(purpose)) {
     add('convenient', B.convenient);
     add('intro', B.intro);
-    add('brief', B.brief);
+    if (B.head) { add('brief', B.head); add('locOk', P.locOk); add('details', B.rest); } else add('brief', B.brief);
     add('interest', P.interestQ);
     add('qExp', P.qExp);
     add('qLoc', P.qLoc);
@@ -1039,6 +1044,7 @@ function preview(purpose, language, data, fieldsIn, opts = {}) {
     add('qCtc', P.qCtc);
     add('qExpCtc', P.qExpCtc);
     add('have', B.slHave);
+    if (B.head) { add('brief', B.head); add('locOk', P.locOk); add('details', B.rest); }
     add('interest', P.slInterestQ);
     add('close', data.interview ? P.shortYesBooked : P.shortYes);
   } else if (purpose === 'Result Notification') {

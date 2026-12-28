@@ -545,6 +545,7 @@ class Dialogue {
       identity: prefix != null ? this.B.identity : this.P.identityAgain.replace('{name}', S.clean(this.data.name || this.data.firstName)),
       convenient: this.P.convenient,
       intro: this.B.intro,
+      loc_ok: this.P.locOk,
       interest: this.P.interestQ,
       human_offer: this.P.interestMore,
       qExp: this.P.qExp,
@@ -798,12 +799,41 @@ class Dialogue {
   }
   // the position, tied to what they just told us, then "are you interested?"
   pitch() {
+    if (this.mustAskPlace()) return this.askPlace(this.B.slHave);
+    this.st.step = 'sl_interest'; this.st.tries = 0;
     const a = this.st.answers;
     const words = (t) => String(t || '').toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length >= 4 && !['work', 'working', 'role', 'senior', 'junior', 'executive', 'with'].includes(w));
     const job = new Set(words(`${this.data.jobTitle} ${this.data.skills || ''}`));
     const related = a.currentRole && words(a.currentRole).some((w) => job.has(w));
     const link = related ? S.fill(this.P.slRelated, { role: S.clean(a.currentRole, 40) }) : this.P.slCheck;
-    return { say: this.speak(this.B.slHave, this.B.brief === this.P.briefNone ? '' : this.B.brief, link, this.P.slInterestQ), done: false };
+    const told = this.st.locAsked ? this.B.rest : (this.B.brief === this.P.briefNone ? '' : this.B.brief);
+    return { say: this.speak(this.st.locAsked ? '' : this.B.slHave, told, link, this.P.slInterestQ), done: false };
+  }
+
+  // THE JOB IS TOLD IN TWO PARTS (founder 2026-12-28): the role and the place, "are you okay with this location?", and only
+  // then the salary and the rest. A job with no stored place is told in one go, as before.
+  mustAskPlace() { return !!(this.P.locOk && this.B.head && !this.st.locAsked); }
+  askPlace(before) {
+    this.st.locAsked = true; this.st.step = 'loc_ok'; this.st.tries = 0;
+    return { say: this.speak(before, this.B.head, this.P.locOk), done: false };
+  }
+  tellJob() {
+    if (this.mustAskPlace()) return this.askPlace('');
+    this.st.step = 'interest'; this.st.tries = 0;
+    return { say: this.speak(this.st.locAsked ? this.B.rest : this.B.brief, this.P.interestQ), done: false };
+  }
+  on_loc_ok(k) {
+    const st = this.st;
+    const l = this.laterInQuestions(k); if (l) return l;
+    const goOn = () => (this.purpose === 'Shortlist Notification' ? this.pitch() : this.tellJob());
+    if (k.intent === 'yes' || k.goAhead) { st.answers.comfortableWithJob = true; st.tries = 0; return goOn(); }
+    if (k.intent === 'no') {
+      st.answers.comfortableWithJob = false;
+      if (!st.declineReason) st.declineReason = 'Location not suitable';
+      return this.notInterested(); // one polite try, a second no is accepted
+    }
+    if (k.intent === 'maybe' || st.tries >= 1) { st.tries = 0; return goOn(); } // hearing the rest commits to nothing
+    return this.retry(k);
   }
 
   // "B.Tech" / "I am working as an accountant": their words, without the opening phrase
@@ -913,7 +943,7 @@ class Dialogue {
   onMaybe() {
     const st = this.st;
     if (st.step === 'convenient') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
-    if (st.step === 'intro') { st.step = 'interest'; return { say: this.speak(this.B.brief, this.P.interestQ), done: false }; } // hearing about the job commits to nothing
+    if (st.step === 'intro') return this.tellJob(); // hearing about the job commits to nothing
     if (['interest', 'qProceed', 'proceed'].includes(st.step)) {
       st.interest = 'unsure'; st.step = 'human_offer'; st.tries = 0;
       return { say: this.speak(this.P.thatsFine, this.P.interestMore), done: false };
@@ -1079,15 +1109,16 @@ class Dialogue {
     const st = this.st;
     if (k.intent === 'yes' && SAYS_INTEREST.test(String(text || ''))) {
       st.interest = 'yes'; st.tries = 0;
+      if (this.mustAskPlace()) return this.askPlace(this.P.ackInterest);
       this.prefix = [this.prefix, this.P.ackInterest, this.B.brief].filter(Boolean).join(' ');
       return this.ask('qExp');
     }
-    if (k.intent === 'yes') { st.step = 'interest'; return { say: this.speak(this.B.brief, this.P.interestQ), done: false }; }
+    if (k.intent === 'yes') return this.tellJob();
     if (k.intent === 'no') return this.notInterested();
     if (k.intent === 'later') { st.callback = true; st.step = 'later_when'; return { say: this.speak(this.P.laterAsk), done: false }; }
     // still not clear the second time: the person is on the line and talking - tell them about the job (it commits to
     // nothing) instead of ending the call (a real call ended here, 2026-10-30)
-    if (st.tries >= 1) { st.tries = 0; st.step = 'interest'; return { say: this.speak(this.B.brief, this.P.interestQ), done: false }; }
+    if (st.tries >= 1) return this.tellJob();
     return this.retry(k);
   }
 
@@ -1380,6 +1411,6 @@ class Dialogue {
 // the brain intents whose lead-in is spoken before the next question
 const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already_employed', 'human'];
 // the steps whose question is a plain yes / no
-const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
+const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'loc_ok', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
 module.exports = { Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };
