@@ -2478,8 +2478,11 @@ export function teamlinkFrontRouter({ root, express }) {
       const params = [];
       let sql = `select a.*, j.title as job_title, rec.email as recruiter_email, rec.name as recruiter_name
                    from applications a join jobs j on j.id = a.job_id left join recruiters rec on rec.id = a.recruiter_id
-                  where coalesce(a.import_method, '') in ('recruiter_email', '') and a.job_id not like 'tl\\_%'`;
-      // '' = the candidate applied themselves to a portal job that is not a TeamLink requirement: without this no recruiter ever saw them (founder 2026-12-28)
+                  where a.job_id not like 'tl\\_%' and (a.import_method = 'recruiter_email'
+                      or (a.import_method is null and coalesce(a.source, '') not in ('Bulk Import', 'rediscovery', 'teamlink')
+                          and exists (select 1 from candidates c where c.id = a.candidate_id and c.user_id is not null)))`;
+      // the second kind = the candidate applied themselves (they have a sign-in) to a portal job that is not a TeamLink requirement; imports stay out.
+      // Without this no recruiter ever saw them (founder 2026-12-28).
       if (since && !Number.isNaN(since.getTime())) { params.push(since.toISOString()); sql += ` and a.applied_at >= $${params.length}`; }
       params.push(limit);
       sql += ` order by a.applied_at desc limit $${params.length}`;
