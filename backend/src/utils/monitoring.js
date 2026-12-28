@@ -668,6 +668,10 @@ async function employeesById(ids) {
 }
 const LOG_SELECT = { employeeId: true, appName: true, windowTitle: true, startTime: true, endTime: true, durationSeconds: true, isIdle: true, isBreak: true, day: true };
 const within = (access) => (access && access.ids ? { employeeId: { in: access.ids } } : {});
+// Somebody who has left (Exited / Relieved / Terminated) is not on the board: the PC can stay registered for good, and a leaver then showed as Offline / Absent every day
+// (founder 2026-12-28: Leela Usha and Keerthi have exited and still sat on Employee Monitoring). Only the PC list is filtered: a leaver who has activity on a day keeps that day.
+const LEFT_STATUSES = ['Exited', 'Relieved', 'Terminated'];
+const notLeft = { employee: { employmentStatus: { notIn: LEFT_STATUSES } } };
 
 // What a PC is doing now, from its last heartbeat (a heartbeat comes every minute).
 // leaveWaiting: leave applied for today but not approved yet - shown as "Leave pending", never as Offline
@@ -743,7 +747,7 @@ async function liveRows(access = null) {
   await WD.ready().catch(() => {});
   const workingToday = WD.isWorking(today);
   const [devices, leaves, rules] = await Promise.all([
-    prisma.monitoringDevice.findMany({ where: { isActive: true, ...within(access) }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true, employee: { select: { id: true, department: true } } } }),
+    prisma.monitoringDevice.findMany({ where: { isActive: true, ...notLeft, ...within(access) }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true, employee: { select: { id: true, department: true } } } }),
     prisma.leaveRequest.findMany({ where: { status: { in: ['Approved', 'Pending'] }, fromDate: { lte: today }, toDate: { gte: today }, ...within(access) }, select: { employeeId: true, status: true } }),
     overrideIndex(),
   ]);
@@ -778,7 +782,7 @@ async function overview(day, access = null) {
   await WD.ready().catch(() => {});
   const workingDay = WD.isWorking(d);
   const [devices, logs, catOf, leaves, rules] = await Promise.all([
-    prisma.monitoringDevice.findMany({ where: { isActive: true, ...within(access) }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true } }),
+    prisma.monitoringDevice.findMany({ where: { isActive: true, ...notLeft, ...within(access) }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true } }),
     prisma.activityLog.findMany({ where: { day: d, ...within(access) }, select: LOG_SELECT }).then(unmeet),
     categoryIndex(),
     prisma.leaveRequest.findMany({ where: { status: { in: ['Approved', 'Pending'] }, fromDate: { lte: d }, toDate: { gte: d }, ...within(access) }, select: { employeeId: true, status: true } }),
@@ -1419,7 +1423,7 @@ function startSweep() {
 }
 
 module.exports = {
-  isVici, unmeet, BROWSERS, NO_TITLE, LOG_SELECT, // the hourly work report (utils/monitoringHours.js)
+  isVici, unmeet, BROWSERS, NO_TITLE, LOG_SELECT, LEFT_STATUSES, notLeft, // the hourly work report (utils/monitoringHours.js)
   serviceOf, doneOf, deriveSite, itemOf, workDone, historyOf, inBreakNow, weeklyBreakOn, cleanWeeklyBreaks, DEFAULT_WEEKLY_BREAKS,
   liveUpdate, liveRows, liveStatus, absentNow, absentLabel, hrCheckedIn, NO_PC_SIGNAL, workDayOf, gapFill, istTime, hmOf, addDays, validDay, shiftDay, atShift, overrideIndex, effective, saveOverride, listOverrides, removeOverride, latestAgent, needsUpdate, isSuper, isIt, isItIn, canManageDevices, totalsOf, newSetupCode, readSetupCode, endSetupCode, agentSetupFile, agentInstaller, CATEGORIES, DEFAULT_POLICY, AUDIT_ENTITIES, isMonitorAdmin, accessOf, heartbeat, usage, auditRows, dataSecurity, settings, saveSettings, hasConsent, recordConsent, hashToken, deviceOf, registerDevice, misuseList,
   ingest, categoryIndex, overview, employeeDetail, reportRows, uncategorised, pcActivity, purge, startSweep, todayIst, istDay, cleanTitle,

@@ -56,7 +56,7 @@ async function payrollRows(from, to, department, access = null) {
   const within = access && access.ids ? { employeeId: { in: access.ids } } : {};
   const [cfg, idx, devices, logs, leaves, catOf] = await Promise.all([
     M.settings(), M.overrideIndex(),
-    prisma.monitoringDevice.findMany({ where: { ...within }, select: { employeeId: true }, distinct: ['employeeId'] }),
+    prisma.monitoringDevice.findMany({ where: { ...M.notLeft, ...within }, select: { employeeId: true }, distinct: ['employeeId'] }),
     prisma.activityLog.findMany({ where: { day: { gte: a, lte: b }, ...within }, select: { employeeId: true, appName: true, windowTitle: true, startTime: true, endTime: true, durationSeconds: true, isIdle: true, isBreak: true, day: true } }),
     prisma.leaveRequest.findMany({ where: { status: 'Approved', fromDate: { lte: b }, toDate: { gte: a }, ...within }, select: { employeeId: true, fromDate: true, toDate: true } }),
     M.categoryIndex(),
@@ -96,7 +96,7 @@ async function pcAttendance(from, to, access = null, filters = {}) {
   const within = access && access.ids ? { employeeId: { in: access.ids } } : {};
   const [cfg, idx, devices, logs, leaves] = await Promise.all([
     M.settings(), M.overrideIndex(),
-    prisma.monitoringDevice.findMany({ where: { isActive: true, ...within }, select: { employeeId: true, registeredAt: true } }),
+    prisma.monitoringDevice.findMany({ where: { isActive: true, ...M.notLeft, ...within }, select: { employeeId: true, registeredAt: true } }),
     prisma.activityLog.groupBy({ by: ['employeeId', 'day'], where: { day: { gte: a, lte: b }, isIdle: false, isBreak: false, ...within }, _sum: { durationSeconds: true }, _min: { startTime: true }, _max: { endTime: true } }),
     prisma.leaveRequest.findMany({ where: { status: 'Approved', fromDate: { lte: b }, toDate: { gte: a }, ...within }, select: { employeeId: true, fromDate: true, toDate: true } }),
   ]);

@@ -173,7 +173,7 @@ async function hourReport(dayIn, access = null, { employeeId = null, full = fals
   const scopeIds = employeeId ? [employeeId] : (access && access.ids ? access.ids : null);
   const only = scopeIds ? { employeeId: { in: scopeIds } } : {};
   const [devices, rawLogs, over, catOf, leaves, rules] = await Promise.all([
-    prisma.monitoringDevice.findMany({ where: { isActive: true, ...only }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true } }),
+    prisma.monitoringDevice.findMany({ where: { isActive: true, ...M.notLeft, ...only }, select: { employeeId: true, lastSeenAt: true, currentApp: true, currentTitle: true, currentIdle: true, pausedState: true, agentVersion: true } }),
     prisma.activityLog.findMany({ where: { day, ...only }, orderBy: { startTime: 'asc' }, select: M.LOG_SELECT }).then(M.unmeet),
     P.pieces(day, day, scopeIds).catch(() => []),
     M.categoryIndex(),
