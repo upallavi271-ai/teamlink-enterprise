@@ -31,6 +31,10 @@ function rms(frame) {
   return n ? Math.sqrt(sum / n) : 0;
 }
 
+// SURROUNDING VOICES (founder 2026-12-28: "when i lift the call it should not take surrounding voices / sounds")
+const NEAR_SHARE = 0.2; // under a fifth of the caller's own loudness = not the caller
+const NEAR_CAP = 1800; // never ask for more than this, however loud they once were
+
 class Vad {
   // strict(): true while the assistant is speaking - only a real, louder voice counts then (barge-in), not its own echo
   // endMs(): the pause that ends this answer (the gateway: shorter after a yes / no question); default END_MS
@@ -41,6 +45,7 @@ class Vad {
     this.onEnd = onEnd || (() => {});
     this.minLevel = minLevel; // below this a frame is never speech (line hiss)
     this.noise = minLevel / 2;
+    this.voiceRef = 0; // the caller's own loudness (learn); 0 = not known yet
     this.talking = false;
     this.loud = 0;
     this.quietMs = 0;
@@ -50,15 +55,29 @@ class Vad {
     this.win = []; // the last frames while the assistant speaks: voice or not (barge-in window)
   }
 
-  // a voice: above the line's own background (2.5x its learned level), never below minLevel
-  level() { return Math.max(this.minLevel, this.noise * 2.5); }
+  // a voice: above the line's own background (2.5x its learned level), never below minLevel - and, once the caller's own
+  // voice is known, not far below it: other people and sounds around them come in much fainter than the mouth at the phone
+  level() { return Math.max(this.minLevel, this.noise * 2.5, Math.min(NEAR_CAP, this.voiceRef * NEAR_SHARE)); }
+
+  /** how loud the caller's own voice is, from a sentence that was understood */
+  learn(pcm) {
+    const f = [];
+    for (let i = 0; i + 320 <= pcm.length; i += 320) f.push(rms(pcm.subarray(i, i + 320)));
+    if (!f.length) return;
+    f.sort((a, b) => a - b);
+    const loud = f[Math.floor(f.length * 0.9)];
+    this.voiceRef = this.voiceRef ? this.voiceRef * 0.6 + loud * 0.4 : loud;
+  }
+
+  /** nothing heard for a while: perhaps they now speak softly or hold the phone away - be more open again */
+  forget() { this.voiceRef *= 0.5; }
 
   push(frame) {
     if (this.paused) return;
     const e = rms(frame);
     const hard = !this.talking && this.strict();
     // over the assistant a voice must be clearly above the line's own level (its echo comes back on a SIM line)
-    const voiced = e > (hard ? Math.max(this.minLevel * 2.5, this.noise * 5) : this.level());
+    const voiced = e > (hard ? Math.max(this.minLevel * 2.5, this.noise * 5, this.level()) : this.level());
     if (!this.talking) {
       if (!voiced) this.noise = this.noise * 0.95 + e * 0.05; // learn the line's background level while quiet
       this.pre.push(frame);

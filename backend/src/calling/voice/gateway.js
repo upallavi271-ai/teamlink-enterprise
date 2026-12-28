@@ -619,6 +619,7 @@ function handle(sock, engines, opts = {}) {
       }
       // the Telugu / Hindi the person speaks in this call (it wins a later tie)
       if (['Telugu', 'Hindi'].includes(lang) && heardAs === 'clear' && nativeScore(text, lang)) spoken = lang;
+      if (heardAs === 'clear') vad.learn(pcmIn);
       if (opts.onHeard) opts.onHeard(text, lang);
       if (DEBUG) debug(`${row.id} heard [${lang}${found ? ' by sound' : ''}] ${(pcm.length / 16000).toFixed(1)}s in ${Date.now() - t0} ms (${marks.join(', ')}), ${heardAs}: ${text}`);
       gapMarks = `${(pcm.length / 16000).toFixed(1)} s heard, ${marks.join(', ')}, words ready ${Date.now() - t0}`;
@@ -688,6 +689,7 @@ function handle(sock, engines, opts = {}) {
       lastVoice = Date.now(); // one check-in per quiet stretch
       busy = true;
       if (DEBUG) debug(`${row.id} no reply for ${Math.round(SILENCE_MS / 1000)} s`);
+      vad.forget();
       reply('', { heard: 'none' }).catch((e) => log('silence turn failed:', e.message)).finally(() => {
         busy = false;
         if (pending && !ended) { const p = pending; pending = null; heard(p); }
