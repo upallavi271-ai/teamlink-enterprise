@@ -376,7 +376,7 @@ function handle(sock, engines, opts = {}) {
   const save = (why) => {
     if (saved || !row || !d) return null;
     saved = true;
-    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', { late: speaker.late, worstMs: speaker.worstMs, ...load() })).catch((e) => log('voice report not saved:', e.message));
+    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', { late: speaker.late, worstMs: speaker.worstMs, voice: require('./indianVoice').state(), ...load() })).catch((e) => log('voice report not saved:', e.message));
     return finish(row, d, why).catch((e) => log('finish failed:', e.message));
   };
   const hangup = () => { if (!sock.destroyed) { sock.write(A.encode(A.KIND.HANGUP)); sock.end(); } };

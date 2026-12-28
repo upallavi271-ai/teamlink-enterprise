@@ -200,7 +200,8 @@ function piperTts({ exe, voices, lengthScale = 0.75 }) {
   const procs = {}; // lang -> [process state] (up to POOL, started when the others are busy)
   // the least busy running process of the voice; a new one while all are busy and the pool is not full
   function procFor(lang) {
-    const list = (procs[lang] = (procs[lang] || []).filter((x) => !x.dead));
+    const key = voices[lang]; // by model file: a voice switched on later (indianVoice.js) gets its own processes
+    const list = (procs[key] = (procs[key] || []).filter((x) => !x.dead));
     const idle = list.find((x) => x.queue.length === 0);
     if (idle) return idle;
     if (list.length < POOL) { const st = spawnOne(lang); list.push(st); return st; }
@@ -248,10 +249,13 @@ function piperTts({ exe, voices, lengthScale = 0.75 }) {
 function fromEnv(env = process.env) {
   const key = env.AI_VOICE_KEY || '';
   const usePiper = (env.AI_VOICE_TTS || (env.AI_VOICE_PIPER_EXE ? 'piper' : 'vexyl')) === 'piper';
+  const piperVoices = { Telugu: env.AI_VOICE_PIPER_TELUGU, English: env.AI_VOICE_PIPER_ENGLISH, Hindi: env.AI_VOICE_PIPER_HINDI };
+  // the Indian English voice, fetched in the background (indianVoice.js); only where Piper is really installed
+  if (usePiper && env.AI_VOICE_INDIAN !== '0' && env.AI_VOICE_PIPER_EXE && require('fs').existsSync(env.AI_VOICE_PIPER_EXE)) require('./indianVoice').use(piperVoices, env.AI_VOICE_PIPER_EXE); // eslint-disable-line global-require
   const tts = usePiper
     ? piperTts({
       exe: env.AI_VOICE_PIPER_EXE,
-      voices: { Telugu: env.AI_VOICE_PIPER_TELUGU, English: env.AI_VOICE_PIPER_ENGLISH, Hindi: env.AI_VOICE_PIPER_HINDI },
+      voices: piperVoices,
       // 2026-10-29 "fast ga matladthundhi": English at the voice's own pace, Telugu a little quicker (its voice is slow at 1).
       // AI_VOICE_SPEED_ENGLISH / _TELUGU (0.65 fast ... 1.2 slow); the old single AI_VOICE_SPEED no longer speeds up English.
       lengthScale: {
@@ -271,8 +275,8 @@ function fromEnv(env = process.env) {
     name: `free (${usePiper ? 'Piper' : 'VEXYL-TTS'}${hindi ? ' + Kokoro Hindi' : ''} + VEXYL-STT${wh ? ' + Whisper' : ''})`,
     // which voices and settings made a sound: part of the saved-voice key, so a new voice (padmavathi -> maya) is never
     // answered with the old voice's saved audio
-    voiceId: [env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5', 'en-1.32-nw0.5']
-      .map((x) => String(x || '').split(/[\/]/).pop()).join('|'),
+    get voiceId() { return [piperVoices.English !== env.AI_VOICE_PIPER_ENGLISH ? 'en-IN' : '', env.AI_VOICE_PIPER_TELUGU, env.AI_VOICE_PIPER_ENGLISH, env.AI_VOICE_PIPER_HINDI, env.AI_VOICE_HINDI, env.AI_VOICE_SPEED_TELUGU, env.AI_VOICE_SPEED_ENGLISH, env.AI_VOICE_SPEED_HINDI, env.AI_VOICE_NOISE_W_TELUGU, 'nw-te-0.5', 'en-1.32-nw0.5']
+      .map((x) => String(x || '').split(/[\/]/).pop()).join('|'); },
     tts: (text, lang) => (lang === 'Hindi' && hindi ? hindi(text) : tts(text, lang)),
     // the same voices at full quality, for a screen and not a phone (routes/voiceService.js: the Job Portal's AI video interview) -> { pcm, rate }
     ttsWide: async (text, lang) => (usePiper && !(lang === 'Hindi' && hindi) ? tts(text, lang, 'native') : { pcm: await (lang === 'Hindi' && hindi ? hindi(text) : tts(text, lang)), rate: 8000 }),

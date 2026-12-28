@@ -33,6 +33,7 @@ function note(st, framesSent, theyEnded, pace = {}) {
     `Sounds from their side: ${st.heard}. Assistant stopped by them: ${st.cut} times.`,
     pace.late ? `Sending fell behind ${pace.late} times (worst ${pace.worstMs} ms): the server was too busy, the voice breaks.` : 'The voice was sent on time, without gaps from the server.',
     `Keys pressed: ${st.keys}.`,
+    ...(pace.voice && pace.voice !== 'off' ? [`Indian English voice: ${pace.voice}.`] : []),
     ...(pace.cores ? [`Server load ${pace.load.toFixed(1)} on ${pace.cores} processors; the app stopped for ${pace.stopMs} ms at worst and used ${pace.appCpu}% of one processor.`] : []),
     theyEnded ? 'The call was ended from their side.' : 'TeamLink ended the call.',
   ];

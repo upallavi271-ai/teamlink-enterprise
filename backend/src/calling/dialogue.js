@@ -150,6 +150,17 @@ function firstLanguage(en, te, hi) {
   return null;
 }
 
+// WHAT A SENTENCE ALREADY SAYS, whatever else it asks (2026-12-28: "are you working?" again after "I am working")
+const NO_MORE = /^\s*(no|nothing)\b[\s,.]*(okay|ok|thank|that'?s (all|it)|$)|\bno (more |other )?(questions?|doubts?)\b/i;
+function saysOwn(text) {
+  const t = String(text || '');
+  return {
+    interested: /\b(i am|i'm|im)\s+(very |also |really )?interested\b|\binterested in (this|the) (job|role|position)\b/i.test(t) && !/\bnot\s+(very |really )?interested\b/i.test(t),
+    locOk: /\b(ok|okay|fine|comfortable)\b[^.?]{0,25}\b(location|hyderabad)\b|\blocation\b[^.?]{0,15}\b(ok|okay|fine)\b/i.test(t) && !/\bnot\b/i.test(t),
+    working: /\b(i am|i'm|currently)\b[^.?]{0,30}\bworking\b|\bserving\b[^.?]{0,15}\bnotice\b/i.test(t) && !/\bnot\s+(currently |presently )?working\b|\blooking\b/i.test(t),
+  };
+}
+
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -525,7 +536,8 @@ class Dialogue {
 
   speak(...parts) {
     if (this.prefix) { parts.unshift(this.prefix); this.prefix = ''; } // e.g. the brain's short lead-in, once, before the next sentence
-    const text = this.oneOkay(this.oneSorry(this.guard(parts.filter(Boolean).join(' '))));
+    // a job description's own commas and full stops are not said twice ("segments and, geographies.,")
+    const text = this.oneOkay(this.oneSorry(this.guard(parts.filter(Boolean).join(' ')))).replace(/\band,\s+/gi, 'and ').replace(/\.\s*,/g, ',').replace(/\.{2,}/g, '.');
     this.st.transcript.push({ who: 'assistant', text: text.slice(0, 600) });
     this.st.lastAsk = text;
     return text;
@@ -675,6 +687,12 @@ class Dialogue {
     // silence is never yes, no, interest or consent: "are you still there?", then a polite end
     if (k.intent === 'silence') return this.silent();
     st.unheard = 0; st.silent = 0;
+    // "no, okay, thank you" after "you can ask me anything else" = no more questions, not "not interested"
+    if (['interest', 'sl_interest'].includes(st.step) && st.asked && NO_MORE.test(text)) {
+      this.prefix = '';
+      if (!st.saidInterested) return { say: this.speak(this.P.interestQ), done: false };
+      return this[`on_${st.step}`]({ intent: 'yes', human: k.human }, text);
+    }
     if (k.intent === 'stop') { st.stop = true; return this.finish(this.speak(this.P.closeStop), 'stop'); }
     // the person cannot hear the assistant: check the line before anything else is said
     if (k.intent === 'cant_hear' && st.step !== 'audio_check') {
@@ -736,6 +754,17 @@ class Dialogue {
     if (st.step === 'identity' && A.topicOf(text).includes('who')) { turn.understood = 'question'; return { say: this.speak(A.answer(this, text).say, this.B.identity), done: false }; }
     if (st.step === 'identity') return this.onIdentity(k);
     if (st.step === 'audio_check') return this.on_audio_check(k);
+    const said = saysOwn(text);
+    if (said.working && st.answers.currentlyWorking == null) st.answers.currentlyWorking = true;
+    if (said.interested) st.saidInterested = true;
+    if (st.answers.experienceYears == null && /experience/i.test(text)) { const y = b && b.experienceYears >= 0 ? b.experienceYears : readYears(text); if (y != null) st.answers.experienceYears = y; }
+    const atInterest = ['interest', 'sl_interest'].includes(st.step);
+    // "I'm interested / the location is fine, but may I know ...": the question is answered and their yes is taken
+    if ((atInterest && said.interested) || (st.step === 'loc_ok' && said.locOk)) {
+      const qa = A.looksQuestion(text) || (b && b.intent === 'question') ? A.answer(this, text) : null;
+      if (qa) { this.prefix = qa.say; if (qa.unknown && st.pending.length < 5) st.pending.push(S.clean(text, 200)); }
+      return this[`on_${st.step}`]({ intent: 'yes', human: k.human }, text);
+    }
     // a QUESTION, answered by the brain from the verified facts only - or "I don't have confirmed information, the team
     // will check" and the question is kept for the recruiter (pending clarification). Then the same question again.
     if (b && b.intent === 'question' && st.step !== 'why_not') {
@@ -783,6 +812,10 @@ class Dialogue {
       this.st.asked = (this.st.asked || 0) + 1;
       return { say: this.speak(say, this.st.asked === 1 ? this.P.askMore : this.P.goOn), done: false };
     }
+    // already answered in the same breath: the next question, not this one again
+    const a = this.st.answers;
+    const done = { qExp: a.experienceYears != null, qWorking: a.currentlyWorking != null, qNotice: !!a.noticePeriodText, qLoc: !!a.currentLocation }[this.st.step];
+    if (done) { this.prefix = say; return this.ask(this.st.step); }
     return { say: this.again(say), done: false };
   }
 
@@ -1452,4 +1485,4 @@ const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already
 // the steps whose question is a plain yes / no
 const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'loc_ok', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
-module.exports = { firstLanguage, answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };
+module.exports = { saysOwn, firstLanguage, answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };
