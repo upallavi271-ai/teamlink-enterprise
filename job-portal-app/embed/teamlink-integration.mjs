@@ -1045,8 +1045,8 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     let rows = await withUser(SYSTEM, async (c) => (await c.query(
       `with who as (
-         /* every recruiter sees every recruiter's counts (founder 2026-12-26); BDE and the rest stay apart. "open" = whose lists of names may be opened:
-            their own, a team lead their team's, the Admin everyone's */
+         /* WHO SEES WHOSE (founder 2026-12-28, replaces 12-26): only the Admin sees everyone; a team lead their own team; a recruiter
+            only their own imports and job mail. "open" = that same set. */
          select r.*, ($1 = '' or r.id = $1
              or exists (select 1 from recruiters l
                          where l.id = $1 and (l.is_team_lead or exists (select 1 from recruiters x where lower(x.tl_email) = lower(l.email)))
@@ -1079,7 +1079,7 @@ export function teamlinkFrontRouter({ root, express }) {
               coalesce(f.merged,0) as merged, coalesce(f.skipped,0) as skipped, f.last_import,
               coalesce(mm.shine,0) as shine, coalesce(mm.naukri,0) as naukri, y.reasons, w.open
          from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id left join why y on y.recruiter_id = w.id
-        where ($1 <> '' and w.open) or $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0
+        where case when $1 <> '' then w.open else $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0 end
         order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), null])).rows);
     /* The Admin's table lists the people HRMS has today; everybody else's imports are one "Others" line, so the totals above never change
        with who has left or with TeamLink being slow to answer (founder 2026-12-26: "40k undali, 39k enduku"). */
