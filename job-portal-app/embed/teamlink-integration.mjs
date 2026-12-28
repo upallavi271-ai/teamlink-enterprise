@@ -1033,9 +1033,9 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
     const { withUser } = await portal();
-    // the Admin's table is the people HRMS has today (TeamLink answers); without an answer, everyone who has imported
+    // who is working here today (HRMS, TeamLink answers) - for the Admin's table and a team lead's
     let present = null;
-    if (!me && pushSecret()) {
+    if (pushSecret()) {
       try {
         const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/present-staff`, {
           headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(6000),
@@ -1081,17 +1081,12 @@ export function teamlinkFrontRouter({ root, express }) {
          from who w left join files f on f.recruiter_id = w.id left join mail mm on mm.recruiter_id = w.id left join sent st on st.recruiter_id = w.id left join why y on y.recruiter_id = w.id
         where case when $1 <> '' then w.open else $4::text[] is not null or f.files > 0 or mm.shine > 0 or mm.naukri > 0 end
         order by coalesce(f.rows_read,0) + coalesce(mm.shine,0) + coalesce(mm.naukri,0) desc, w.name`, [me, day(req.query.from), day(req.query.to), null])).rows);
-    /* The Admin's table lists the people HRMS has today; everybody else's imports are one "Others" line, so the totals above never change
-       with who has left or with TeamLink being slow to answer (founder 2026-12-26: "40k undali, 39k enduku"). */
-    if (!me && present) {
-      const here = []; const gone = [];
-      for (const x of rows) (present.includes(String(x.email || '').toLowerCase()) ? here : gone).push(x);
-      if (gone.length) {
-        const sum = { id: '_others', name: 'Others (not in HRMS now)', email: '', open: true, other: true, reasons: {} };
-        for (const k of ['sent', 'files', 'rows_read', 'created', 'merged', 'skipped', 'shine', 'naukri']) sum[k] = gone.reduce((t, x) => t + (Number(x[k]) || 0), 0);
-        here.push(sum);
-      }
-      rows = here;
+    /* PEOPLE WHO HAVE LEFT are listed only when they have something to show in the chosen dates (imports, job mail, sent to the ATS),
+       under their own name - so the totals never change; one with nothing is left out (founder 2026-12-28, "present employees only;
+       past ones only if they imported"). Without HRMS's answer the table shows everyone, as before. */
+    if (present) {
+      rows = rows.filter((x) => x.id === me || present.includes(String(x.email || '').toLowerCase())
+        || ['files', 'shine', 'naukri', 'sent'].some((k) => Number(x[k]) > 0));
     }
     // joined this month: TeamLink's own figures (only it knows who joined), cut to the people in this table
     let joined = null;
