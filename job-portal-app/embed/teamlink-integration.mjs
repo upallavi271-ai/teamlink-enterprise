@@ -2478,7 +2478,8 @@ export function teamlinkFrontRouter({ root, express }) {
       const params = [];
       let sql = `select a.*, j.title as job_title, rec.email as recruiter_email, rec.name as recruiter_name
                    from applications a join jobs j on j.id = a.job_id left join recruiters rec on rec.id = a.recruiter_id
-                  where a.import_method = 'recruiter_email' and a.job_id not like 'tl\\_%'`;
+                  where coalesce(a.import_method, '') in ('recruiter_email', '') and a.job_id not like 'tl\\_%'`;
+      // '' = the candidate applied themselves to a portal job that is not a TeamLink requirement: without this no recruiter ever saw them (founder 2026-12-28)
       if (since && !Number.isNaN(since.getTime())) { params.push(since.toISOString()); sql += ` and a.applied_at >= $${params.length}`; }
       params.push(limit);
       sql += ` order by a.applied_at desc limit $${params.length}`;
@@ -2486,7 +2487,7 @@ export function teamlinkFrontRouter({ root, express }) {
       for (const row of (await c.query(sql, params)).rows) {
         const s = await shapeApplication(c, row);
         if (!s) continue; // eslint-disable-line no-continue
-        s.event = 'application.mail';
+        s.event = row.import_method === 'recruiter_email' ? 'application.mail' : 'application.self';
         s.application.recruiterEmail = row.recruiter_email || null;
         s.application.recruiterName = row.recruiter_name || null;
         if (s.application.resume) s.application.resume.path = `/api/integrations/teamlink/mail-applications/${encodeURIComponent(row.id)}/resume`;

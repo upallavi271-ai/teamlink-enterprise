@@ -122,7 +122,7 @@ async function pull({ sinceDays = 60 } = {}) {
         continue; // eslint-disable-line no-continue
       }
       // eslint-disable-next-line no-await-in-loop
-      const r = await ingestApplication({ ...a, requirementId: req.id, ownerUserId: ctx.userId || undefined, viaMail: true })
+      const r = await ingestApplication({ ...a, requirementId: req.id, ownerUserId: ctx.userId || undefined, viaMail: a.event !== 'application.self' })
         .catch((e) => ({ status: 500, body: { error: e.message } }));
       if (r.status === 201) out.added += 1;
       else if (r.status === 200) out.already += 1;
