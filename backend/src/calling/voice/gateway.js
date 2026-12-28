@@ -55,8 +55,10 @@ const NOISE_MS = Math.max(0, num(process.env.AI_VOICE_NOISE_MS, 150)); // less r
 const MIN_LEVEL = Math.min(800, Math.max(100, num(process.env.AI_VOICE_MIN_LEVEL, 220)));
 // "Bangalore" was heard as "Bang the law" (2026-10-30 test): at "which city?" Whisper is told the usual answers
 const CITY_HINT = ' Hyderabad, Secunderabad, Bangalore, Chennai, Vijayawada, Visakhapatnam, Warangal, Guntur, Kakinada, Tirupati, Nellore, Karimnagar, Pune, Mumbai, Delhi, Kolkata.';
+// 2026-12-28 ("my response is not recorded correctly"): 600 ms cut a yes / no answer at a small pause, and only a piece was
+// heard - 900 ms now (0.3 s slower to reply).
 // how long a pause ends the answer (founder 2026-11-02: "conversation lo gap theeskuntundhi"): 750 / 1150 ms -> 600 / 950 ms
-const END_YESNO_MS = Math.min(2000, Math.max(400, num(process.env.AI_VOICE_END_YESNO_MS, 600)));
+const END_YESNO_MS = Math.min(2000, Math.max(400, num(process.env.AI_VOICE_END_YESNO_MS, 900)));
 const END_SCRIPT_MS = Math.min(3000, Math.max(600, num(process.env.AI_VOICE_END_SCRIPT_MS, 1500))); // a script call (Omni-Channel, AI Voice): the pause that ends an answer
 const SHORT_END_MS = Math.min(2000, Math.max(500, num(process.env.AI_VOICE_END_SHORT_MS, 850))); // a script call: after a short reply
 const MID_END_MS = Math.min(2500, Math.max(600, num(process.env.AI_VOICE_END_MID_MS, 1150)));

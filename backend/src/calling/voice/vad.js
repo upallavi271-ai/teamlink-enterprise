@@ -22,7 +22,7 @@ const BARGE_NEED = 14; // 280 ms of voice inside it
 const END_MS = Math.min(2000, Math.max(400, Number(process.env.AI_VOICE_END_MS) || 800));
 const MIN_MS = 250; // shorter than this = a click / a cough
 const MAX_MS = 12000;
-const PRE_MS = 200; // keep a little audio from just before the start (the first sound of the word)
+const PRE_MS = 300; // (200 until 2026-12-28) // keep a little audio from just before the start (the first sound of the word)
 const BARGE_PRE_FRAMES = 1000 / 20; // over the assistant: a full second before the voice was believed (2026-10-29)
 
 function rms(frame) {
