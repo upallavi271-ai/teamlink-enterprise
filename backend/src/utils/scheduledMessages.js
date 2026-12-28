@@ -451,7 +451,18 @@ function feedbackUtility(g, ctx) {
   const role = ctx && ctx.requirement && ctx.requirement !== 'the role' ? ctx.requirement : 'the role you applied for';
   return { name: FEEDBACK_TPL, language: 'en_US', vars: [(ctx && ctx.name) || 'there', role], fallback: true };
 }
-const utilityFor = (g, ctx) => interviewUtility(g, ctx) || selectionUtility(g, ctx) || feedbackUtility(g, ctx);
+
+// THE "INTERVIEW COMPLETED FOLLOW-UP" OUTSIDE THE 24-HOUR WINDOW (2026-12-28: one was refused on 27 Dec, 131049): the same cause again. UTILITY template
+// tl_interview_followup ("Hi {{1}}, this is a follow-up on your interview for the position of {{2}}. Please reply and tell us how the interview went..."):
+// first name, role. Sent to Meta from the template screen, so en_US. `fallback`: until Meta approves it the message goes the old way.
+const FOLLOWUP_TPL = 'tl_interview_followup';
+function followupUtility(g, ctx) {
+  const s = g && g.schedule;
+  if (!s || s.trigger !== 'interview_followup') return null;
+  const role = ctx && ctx.requirement && ctx.requirement !== 'the role' ? ctx.requirement : 'the role you applied for';
+  return { name: FOLLOWUP_TPL, language: 'en_US', vars: [(ctx && ctx.name) || 'there', role], fallback: true };
+}
+const utilityFor = (g, ctx) => interviewUtility(g, ctx) || selectionUtility(g, ctx) || feedbackUtility(g, ctx) || followupUtility(g, ctx);
 
 // is this row part of a schedule an ATS trigger made (not one a person scheduled by hand)?
 function autoSchedule(g) { return !!(g && g.schedule && g.schedule.trigger); }
