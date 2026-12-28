@@ -93,10 +93,10 @@ admin.post('/test-connection', requirePerm(null, 'administration', 'Integrations
 admin.get('/assumptions', requirePerm(null, 'administration', 'Integrations', 'view'), (req, res) => res.json({ rows: X.ASSUMPTIONS }));
 
 // How much Claude is used - by the AI phone calls, the Omni-Channel bot, the Assistant and the Agent - who used how much, how fast it answers, the limits and a limit
-// to set (founder 2026-12-26). Read from the AI call log only (utils/mktb/gov.js claudeReport); nothing is sent to Anthropic. ?month=YYYY-MM (default: this month).
+// to set (founder 2026-12-26). Read from the AI call log only (utils/mktb/gov.js claudeReport); nothing is sent to Anthropic. ?week=YYYY-MM-DD (any day of the wanted week; default: this week, Monday to Sunday, Indian time).
 admin.get('/claude-usage', requirePerm(null, 'administration', 'Integrations', 'view'), async (req, res) => {
   try {
-    const report = await require('../utils/mktb/gov').claudeReport({ month: req.query.month });
+    const report = await require('../utils/mktb/gov').claudeReport({ week: req.query.week });
     let status = null;
     try { status = await require('../utils/ai').claudeInfo('calling'); } catch { status = null; }
     let openai = false;

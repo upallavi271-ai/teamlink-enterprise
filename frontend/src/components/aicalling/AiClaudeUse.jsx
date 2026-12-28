@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import Combo from '../Combo.jsx';
 import { errorOf, when } from './aiCallingShared.js';
@@ -14,15 +14,6 @@ const sec = (ms) => (ms == null ? '-' : `${(ms / 1000).toFixed(1)} s`);
 const WRAP = { overflowX: 'auto' }; // the tables are wide: they scroll inside the box instead of running past it
 const SHORT = { calling: 'AI calls', omni: 'Omni bot', ask: 'Assistant (Ask)', do: 'Agent (Do)', other: 'Other' };
 
-function monthOptions() {
-  const out = [];
-  const now = new Date();
-  for (let i = 0; i < 6; i += 1) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    out.push({ value: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, label: `${d.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}${i === 0 ? ' (this month)' : ''}` });
-  }
-  return out;
-}
 
 function Where({ f }) {
   const didNot = f.key === 'calling' ? f.failed : f.backup;
@@ -43,20 +34,19 @@ function Where({ f }) {
 }
 
 export default function AiClaudeUse() {
-  const [month, setMonth] = useState('');
+  const [week, setWeek] = useState(''); // '' = this week; else the Monday (YYYY-MM-DD) of the week the person picked (the server lists the last 8 weeks)
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const months = useMemo(monthOptions, []);
 
-  const load = useCallback((m) => {
+  const load = useCallback((w) => {
     setBusy(true); setErr('');
-    api.get('/ai-calling/admin/claude-usage', { params: m ? { month: m } : {} })
+    api.get('/ai-calling/admin/claude-usage', { params: w ? { week: w } : {} })
       .then((r) => setData(r.data))
       .catch((e) => setErr(errorOf(e, 'Could not load the Claude usage.')))
       .finally(() => setBusy(false));
   }, []);
-  useEffect(() => { load(month); }, [load, month]);
+  useEffect(() => { load(week); }, [load, week]);
 
   const st = data && data.status;
   const callFeature = data && data.features.find((f) => f.key === 'calling');
@@ -72,16 +62,18 @@ export default function AiClaudeUse() {
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <h3 style={{ fontSize: 14, margin: 0 }}>Claude use: AI calls, Omni-Channel bot, Assistant and Agent</h3>
         {brain && <span className={`status ${brain.cls}`}>{brain.cls === 'active' ? 'Claude on calls' : 'Claude not on calls'}</span>}
-        <span style={{ marginLeft: 'auto', minWidth: 210 }}>
-          <Combo value={month || months[0].value} onChange={(e) => setMonth(e.target.value === months[0].value ? '' : e.target.value)}>
-            {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </Combo>
+        <span style={{ marginLeft: 'auto', minWidth: 250 }}>
+          {data && data.weekOptions && data.weekOptions.length > 0 && (
+            <Combo value={week || data.weekOptions[0].week} onChange={(e) => setWeek(e.target.value === data.weekOptions[0].week ? '' : e.target.value)}>
+              {data.weekOptions.map((w) => <option key={w.week} value={w.week}>{w.label}</option>)}
+            </Combo>
+          )}
         </span>
-        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => load(month)}>{busy ? 'Loading…' : 'Refresh'}</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => load(week)}>{busy ? 'Loading…' : 'Refresh'}</button>
       </div>
       <div className="small-muted" style={{ margin: '4px 0 10px' }}>
         Counted from the tokens Claude itself reported for each answer (input + output). The cost in US$ is an estimate from Anthropic&apos;s published prices; the exact credit balance is only in the Claude Console.
-        The limits are set in Administration &gt; Integrations &gt; AI Assistant (Anthropic Claude) &gt; Configure (0 = no limit).
+        The limits are WEEKLY (Monday 00:00 to Sunday night, Indian time; they start again every Monday) and are set in Administration &gt; Integrations &gt; AI Assistant (Anthropic Claude) &gt; Configure (0 = no limit).
       </div>
       {err && <div className="error-text" role="alert">{err}</div>}
       {!data && !err && <div className="small-muted">Loading…</div>}
@@ -97,7 +89,7 @@ export default function AiClaudeUse() {
           {data.limits && (
             <div className="table-wrap" style={{ ...WRAP, marginBottom: 10 }}>
               <table className="table">
-                <thead><tr><th>Monthly token limit</th><th>Set now</th><th>Used so far</th><th>Used</th><th>Expected by month end</th><th>{`Limit to set (expected + ${data.headroomPercent}%)`}</th></tr></thead>
+                <thead><tr><th>Weekly token limit</th><th>Set now</th><th>Used so far</th><th>Used</th><th>Expected by Sunday night</th><th>Last week</th><th>{`Limit to set (the higher of the two + ${data.headroomPercent}%)`}</th></tr></thead>
                 <tbody>
                   {[['All Claude use', data.limits.total, data.total], ['Omni-Channel bot', data.limits.omni, data.features.find((f) => f.key === 'omni')], ['AI phone calls', data.limits.calling, callFeature]].map(([label, l, f]) => (
                     <tr key={label}>
@@ -106,6 +98,7 @@ export default function AiClaudeUse() {
                       <td>{fmt(l.used)}</td>
                       <td>{l.pct == null ? '-' : <span className={l.pct >= 100 ? 'red-text' : ''}>{`${l.pct}%`}</span>}</td>
                       <td>{f && f.tokens ? fmt(f.projectedTokens) : '-'}</td>
+                      <td>{f && f.lastWeekTokens ? fmt(f.lastWeekTokens) : '-'}</td>
                       <td>{f && f.suggestedLimit ? <b>{fmt(f.suggestedLimit)}</b> : '-'}</td>
                     </tr>
                   ))}
@@ -117,13 +110,13 @@ export default function AiClaudeUse() {
           <h4 style={{ margin: '10px 0 4px', fontSize: 13 }}>Where Claude is used</h4>
           <div className="table-wrap" style={WRAP}>
             <table className="table">
-              <thead><tr><th>Where</th><th>Answers</th><th>In</th><th>Out</th><th>Total tokens</th><th>Cost (est.)</th><th>Speed (typical / slowest 10%)</th><th>Claude did not answer</th><th>Month end (expected)</th><th>Limit to set</th></tr></thead>
+              <thead><tr><th>Where</th><th>Answers</th><th>In</th><th>Out</th><th>Total tokens</th><th>Cost (est.)</th><th>Speed (typical / slowest 10%)</th><th>Claude did not answer</th><th>Week end (expected)</th><th>Limit to set (weekly)</th></tr></thead>
               <tbody>{data.features.filter((f) => f.key !== 'other' || f.calls > 0).map((f) => <Where key={f.key} f={f} />)}</tbody>
             </table>
           </div>
 
           <h4 style={{ margin: '12px 0 4px', fontSize: 13 }}>Who used Claude (most tokens first)</h4>
-          {data.people.length === 0 ? <div className="small-muted">Nothing has been logged in this month yet.</div> : (
+          {data.people.length === 0 ? <div className="small-muted">Nothing has been logged in this week yet.</div> : (
             <div className="table-wrap" style={WRAP}>
               <table className="table">
                 <thead><tr><th>Person</th><th>Role</th><th>AI calls</th><th>Omni bot chats</th><th>Assistant</th><th>Agent</th><th>Total tokens</th><th>Share</th><th>Estimated cost</th><th>Last used</th></tr></thead>
@@ -173,7 +166,7 @@ export default function AiClaudeUse() {
             </div>
           )}
           <div className="small-muted" style={{ marginTop: 6 }}>
-            An AI call answer that was cut off because it was too slow is logged without tokens (Anthropic does not report them), so those few are not counted. Months run from the 1st at 00:00 UTC, the same as the limits. Days are Indian days.
+            An AI call answer that was cut off because it was too slow is logged without tokens (Anthropic does not report them), so those few are not counted. Weeks run from Monday 00:00 to Sunday night, Indian time, the same as the limits. Days are Indian days.
           </div>
         </>
       )}

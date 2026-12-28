@@ -4,12 +4,12 @@
  * English; report in the AI Calling administration how much Claude uses for AI calling and for the Omni-Channel agent, who used how much, which recruiter used it most;
  * if it is too much I will raise the limit a little above what it uses").
  *
- *   - utils/aiAgent.js   purpose 'calling': its own model ("AI Calling model", default Haiku 5.5) and monthly token limit; Test asks that model too
+ *   - utils/aiAgent.js   purpose 'calling': its own model ("AI Calling model", default Haiku 5.5) and weekly token limit; Test asks that model too
  *   - utils/ai.js        claudeBlocker('calling'): key / credits / the call limit / the all-Claude limit; claudeInfo('calling')
  *   - calling/brain.js   Claude FIRST, then the OpenAI key, then the script; masks the candidate's words; one AI call log row per answer under the recruiter who started the
  *                        call (tokens, speed, failures); a refused key / unknown model rests 60 s; a slow answer is given up
  *   - utils/mktb/gov.js  withOwner (Omni bot answers logged under the chat's recruiter, never counted against that login's own AI credits), claudeReport (who, where, day by day,
- *                        speed, limits, expected month end, the limit to set)
+ *                        speed, limits, expected week end, the limit to set)
  *   - routes/aiCalling.js GET /admin/claude-usage; the AI Calling admin page shows it
  * SANDBOX ONLY: a COPY of the sandbox database, in this process; the only network use is a stand-in "Anthropic" server on 127.0.0.1.
  *   TEST_SOURCE_DB=<path to a current-schema sandbox.db> node scripts/ai-calling-claude-brain-test.js
@@ -114,11 +114,11 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const cAsk = await A.agentConfig('assistant');
   const cNone = await A.agentConfig();
   check('2 the Assistant keeps its own model; a caller with no purpose is still refused, and the refusal now names the phone-call brain', cAsk.model === 'claude-opus-5' && cNone.reserved === true && /phone-call brain/.test(cNone.reason), { cAsk: cAsk.model, cNone });
-  await putCard({ 'AI Calling model': 'claude-sonnet-5-5', 'Monthly token limit (AI Calling)': '1500000' });
+  await putCard({ 'AI Calling model': 'claude-sonnet-5-5', 'Weekly token limit (AI Calling)': '1500000' });
   const c1 = await A.agentConfig('calling');
-  check('3 the card\'s "AI Calling model" and "Monthly token limit (AI Calling)" are read (the limit as a plain number, not a secret)', c1.model === 'claude-sonnet-5-5' && c1.callingTokenLimit === 1500000 && IS.isSecretField('ai-claude', 'Monthly token limit (AI Calling)') === false && IS.isSecretField('ai-claude', 'AI Calling model') === false, { c1 });
+  check('3 the card\'s "AI Calling model" and "Weekly token limit (AI Calling)" are read (the limit as a plain number, not a secret)', c1.model === 'claude-sonnet-5-5' && c1.callingTokenLimit === 1500000 && IS.isSecretField('ai-claude', 'Weekly token limit (AI Calling)') === false && IS.isSecretField('ai-claude', 'AI Calling model') === false, { c1 });
   const catalog = read('utils/adminCatalog.js');
-  check('4 both new boxes are on the Claude card of the Integrations screen, and its text says AI calls use Claude', /\['AI Calling model', 'claude-haiku-5-5'\]/.test(catalog) && /\['Monthly token limit \(AI Calling\)', '0'\]/.test(catalog) && /brain of AI phone calls/.test(catalog));
+  check('4 both new boxes are on the Claude card of the Integrations screen, and its text says AI calls use Claude', /\['AI Calling model', 'claude-haiku-5-5'\]/.test(catalog) && /\['Weekly token limit \(AI Calling\)', '0'\]/.test(catalog) && /brain of AI phone calls/.test(catalog));
   await putCard({});
 
   // ===== B. the brain =====================================================================================================================
@@ -185,15 +185,15 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   await putCard({}); A.resetClient(); brain.resetChannel();
 
   // limits
-  await putCard({ 'Monthly token limit (AI Calling)': '1000' });
+  await putCard({ 'Weekly token limit (AI Calling)': '1000' });
   await clear(); await add({ purpose: CALLING, i: 900, o: 200 }); gov.resetTokenCache();
   const b1 = await AI.claudeBlocker('calling');
   const b2 = await AI.claudeBlocker('assistant');
-  check('19 the AI Calling monthly limit used up blocks AI calls only (the Assistant is not blocked)', b1 && /AI Calling monthly token limit, 1,000, is used up/.test(b1.why) && b2 === null, { b1, b2 });
+  check('19 the AI Calling weekly limit used up blocks AI calls only (the Assistant is not blocked)', b1 && /AI Calling weekly token limit, 1,000, is used up/.test(b1.why) && b2 === null, { b1, b2 });
   check('20 with the limit used up the brain is off (no OpenAI key): channel() is empty and think() gives nothing without any request', (await brain.channel()) === null && (await brain.think(dlg(), 'ok')) === null);
-  await putCard({ 'Monthly token limit (all Claude use)': '1000' }); await clear(); await add({ purpose: 'AI Assistant (Ask)', i: 1500, o: 0 }); gov.resetTokenCache();
+  await putCard({ 'Weekly token limit (all Claude use)': '1000' }); await clear(); await add({ purpose: 'AI Assistant (Ask)', i: 1500, o: 0 }); gov.resetTokenCache();
   const b3 = await AI.claudeBlocker('calling');
-  check('21 the all-Claude limit blocks AI calls too', b3 && /monthly token limit for Claude/.test(b3.why), b3);
+  check('21 the all-Claude limit blocks AI calls too', b3 && /weekly token limit for Claude/.test(b3.why), b3);
   const info = await AI.claudeInfo('calling');
   check('22 claudeInfo("calling") says so and carries the numbers for the screen', info.ready === false && info.model === 'claude-haiku-5-5' && info.tokensUsed === 1500 && info.callingTokensUsed === 0 && info.tokenLimit === 1000, info);
 
@@ -264,8 +264,8 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   // ===== E. the report =========================================================================================================================
   await clear();
   const now = Date.now();
-  const first = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).getTime();
-  const mAt = (min) => new Date(Math.max(first + 60000, now - min * 60000)).toISOString(); // inside this month even on the 1st
+  const first = new Date(gov.weekStartIso()).getTime(); // Monday 00:00 IST of this week
+  const mAt = (min) => new Date(Math.max(first + 60000, now - min * 60000)).toISOString(); // inside this week even early on a Monday
   // AI calls: Asha 3 phone calls (6 answers), Ravi 1 phone call (2 answers), one automatic call (1 answer); ms 100..800 for the speed check
   const A_ = { userId: 'u-asha', userName: 'Asha Reddy', role: 'RECRUITER' }; const R_ = { userId: 'u-ravi', userName: 'Ravi Kumar', role: 'TL' };
   for (let k = 0; k < 6; k += 1) await add({ at: mAt(10 + k), purpose: CALLING, ...A_, path: `ai-call:c${(k % 3) + 1}`, i: 2000, o: 100, ms: 100 * (k + 1) });
@@ -280,13 +280,13 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   await add({ at: mAt(70), purpose: 'AI Assistant (Ask)', model: 'claude-opus-5', ...R_, i: 3000, o: 400, ms: 2400 });
   await add({ at: mAt(71), purpose: 'AI Assistant', model: 'claude-opus-5', ...R_, i: 3000, o: 400, ms: 2600 });
   await add({ at: mAt(72), purpose: 'AI Agent (Do)', model: 'claude-opus-5', ...A_, i: 1000, o: 100, ms: 1300 });
-  // last month
-  const prevAt = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 15, 8)).toISOString();
+  // last week
+  const prevAt = new Date(first - 3 * 864e5).toISOString(); // last Friday, 00:00 IST
   await add({ at: prevAt, purpose: CALLING, ...A_, path: 'ai-call:old', i: 5000, o: 500 });
-  await putCard({ 'Monthly token limit (all Claude use)': '1000000', 'Monthly token limit (Omni bot)': '30000', 'Monthly token limit (AI Calling)': '15000' });
+  await putCard({ 'Weekly token limit (all Claude use)': '1000000', 'Weekly token limit (Omni bot)': '30000', 'Weekly token limit (AI Calling)': '15000' });
   const rep = await gov.claudeReport({});
   const f = Object.fromEntries(rep.features.map((x) => [x.key, x]));
-  check('37 the report: five lines in a fixed order, this month', rep.features.map((x) => x.key).join() === 'calling,omni,ask,do,other' && rep.period.current === true && rep.period.month === new Date().toISOString().slice(0, 7), { keys: rep.features.map((x) => x.key), period: rep.period });
+  check('37 the report: five lines in a fixed order, this week (Monday to Sunday, Indian time), and 8 weeks to pick from', rep.features.map((x) => x.key).join() === 'calling,omni,ask,do,other' && rep.period.current === true && rep.period.from === gov.weekStartIso() && rep.period.daysInPeriod === 7 && rep.weekOptions.length === 8 && /\(this week\)/.test(rep.weekOptions[0].label) && rep.weekOptions[0].week === rep.period.week, { keys: rep.features.map((x) => x.key), period: rep.period, weeks: rep.weekOptions });
   check('38 AI calls: 9 answers, 18,900 tokens, 6 phone calls (c1..c5 and Ravi\'s c4 = 5 distinct), 2 that gave nothing, one of them too slow', f.calling.calls === 9 && f.calling.tokens === 9 * 2100 && f.calling.phoneCalls === 5 && f.calling.failed === 2 && f.calling.tooSlow === 1 && f.calling.models.join() === 'claude-haiku-5-5', f.calling);
   check('39 Omni bot: 10 Claude answers, 3 answered by the backup instead', f.omni.calls === 10 && f.omni.tokens === 10 * 2340 && f.omni.backup === 3, f.omni);
   check('40 Assistant (both spellings of its purpose) and Agent', f.ask.calls === 2 && f.ask.tokens === 6800 && f.do.calls === 1 && f.do.tokens === 1100 && f.other.calls === 0, { ask: f.ask, do: f.do });
@@ -300,22 +300,36 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
     && Math.abs(pp['Asha Reddy'].sharePct - Math.round((pp['Asha Reddy'].tokens / sumTokens) * 1000) / 10) < 0.01, pp['Asha Reddy']);
   check('45 Ravi: 1 phone call, the Assistant twice; the automatic call has no login', pp['Ravi Kumar'].phoneCalls === 1 && pp['Ravi Kumar'].features.ask.calls === 2 && pp['Automatic call'].userId === null && pp['Automatic call'].features.calling.calls === 1, { ravi: pp['Ravi Kumar'], auto: pp['Automatic call'] });
   check('46 days: today\'s row holds the same total, split by line', rep.days.length >= 1 && rep.days.reduce((n, d) => n + d.tokens, 0) === sumTokens && rep.days.every((d) => /^\d{4}-\d\d-\d\d$/.test(d.day)), rep.days.map((d) => `${d.day}:${d.tokens}`));
-  check('47 limits (this month only): used and percent per limit, from the same numbers', rep.limits.total.limit === 1000000 && rep.limits.total.used === sumTokens && rep.limits.omni.limit === 30000 && rep.limits.omni.used === f.omni.tokens && rep.limits.omni.pct === Math.round((f.omni.tokens / 30000) * 1000) / 10 && rep.limits.calling.limit === 15000 && rep.limits.calling.pct > 100, rep.limits);
+  check('47 limits (this week only): used and percent per limit, from the same numbers', rep.limits.total.limit === 1000000 && rep.limits.total.used === sumTokens && rep.limits.omni.limit === 30000 && rep.limits.omni.used === f.omni.tokens && rep.limits.omni.pct === Math.round((f.omni.tokens / 30000) * 1000) / 10 && rep.limits.calling.limit === 15000 && rep.limits.calling.pct > 100, rep.limits);
   const stepOf = (n) => (n >= 10e6 ? 1e6 : n >= 1e6 ? 5e5 : 1e5);
-  const want = f.calling.projectedTokens * 1.2;
-  check('48 expected month end = tokens so far spread over the whole month; the limit to set = that + 20%, rounded up to a round number', f.calling.projectedTokens === Math.round((f.calling.tokens / rep.period.daysElapsed) * rep.period.daysInMonth) && f.calling.suggestedLimit >= want && f.calling.suggestedLimit - want < stepOf(want) && f.calling.suggestedLimit % stepOf(want) === 0 && rep.headroomPercent === 20, { calling: f.calling, want });
+  const want = Math.max(f.calling.projectedTokens, f.calling.lastWeekTokens) * 1.2;
+  check('48 expected week end = tokens so far spread over the whole week; the limit to set = the higher of that and what last week really used, + 20%, rounded up to a round number', f.calling.projectedTokens === Math.round((f.calling.tokens / rep.period.daysElapsed) * 7) && f.calling.lastWeekTokens === 5500 && rep.total.lastWeekTokens === 5500 && f.calling.suggestedLimit >= want && f.calling.suggestedLimit - want < stepOf(want) && f.calling.suggestedLimit % stepOf(want) === 0 && rep.headroomPercent === 20, { calling: f.calling, want });
   check('49 nothing used = no suggestion', f.other.suggestedLimit === null && f.other.tokens === 0);
-  check('50 a Claude answer from the first days of the month carries a plain "rough guess" note only while fewer than 5 days have passed', (rep.period.daysElapsed < 5) === (typeof rep.projectionNote === 'string'), { d: rep.period.daysElapsed, note: rep.projectionNote });
-  const prevMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
-  const rep2 = await gov.claudeReport({ month: prevMonth });
+  check('50 a Claude answer from the first days of the week carries a plain "rough guess" note only while fewer than 3 days have passed', (rep.period.daysElapsed < 3) === (typeof rep.projectionNote === 'string'), { d: rep.period.daysElapsed, note: rep.projectionNote });
+  const lastWeekDay = prevAt.slice(0, 10); // a day inside last week
+  const rep2 = await gov.claudeReport({ week: lastWeekDay });
   const f2 = Object.fromEntries(rep2.features.map((x) => [x.key, x]));
-  check('51 last month: only its rows, no limits block, "expected" = what was used', rep2.period.current === false && rep2.limits === null && f2.calling.calls === 1 && f2.calling.tokens === 5500 && f2.omni.calls === 0 && f2.calling.projectedTokens === 5500 && rep2.total.tokens === 5500, { period: rep2.period, calling: f2.calling });
-  const rep3 = await gov.claudeReport({ month: 'garbage' });
-  const rep4 = await gov.claudeReport({ month: '2999-01' });
-  check('52 an invalid or future month falls back to this month', rep3.period.current === true && rep4.period.current === true);
+  check('51 last week: only its rows, no limits block, "expected" = what was used', rep2.period.current === false && rep2.limits === null && f2.calling.calls === 1 && f2.calling.tokens === 5500 && f2.omni.calls === 0 && f2.calling.projectedTokens === 5500 && rep2.total.tokens === 5500, { period: rep2.period, calling: f2.calling });
+  const rep3 = await gov.claudeReport({ week: 'garbage' });
+  const rep4 = await gov.claudeReport({ week: '2999-01-05' });
+  check('52 an invalid or future week falls back to this week', rep3.period.current === true && rep4.period.current === true);
   const prices = require('../src/utils/claudePrices');
   const cost = prices.costUsd('claude-haiku-5-5', 9 * 2000, 9 * 100) + prices.costUsd('claude-sonnet-5-5', 10 * 2200, 10 * 140) + 2 * prices.costUsd('claude-opus-5', 3000, 400) + prices.costUsd('claude-opus-5', 1000, 100);
   check('53 the estimated cost is added up per model from the published prices (Haiku is far cheaper than Sonnet)', Math.abs(rep.total.estUsd - cost) < 0.011 && f.calling.estUsd < f.omni.estUsd, { got: rep.total.estUsd, want: cost, calling: f.calling.estUsd, omni: f.omni.estUsd });
+
+  // ===== E2. the limits are WEEKLY: Monday 00:00 IST to the next Monday 00:00 IST (founder 2026-12-28: "its not monthly, its weekly") ==============
+  check('W1 weekStartIso: Monday 11:00 IST, Sunday 23:59 IST and Monday 00:00 IST sharp fall in the right Indian week', gov.weekStartIso(new Date('2026-12-28T05:30:00Z')) === '2026-12-27T18:30:00.000Z' && gov.weekStartIso(new Date('2026-12-27T18:29:00Z')) === '2026-12-20T18:30:00.000Z' && gov.weekStartIso(new Date('2026-12-27T18:30:00Z')) === '2026-12-27T18:30:00.000Z');
+  await clear();
+  const wFirst = new Date(gov.weekStartIso()).getTime();
+  await add({ at: new Date(wFirst - 3600e3).toISOString(), purpose: CALLING, ...A_, path: 'ai-call:w-old', i: 5000, o: 0 }); // last Sunday 23:30 IST: last week
+  await add({ at: new Date(wFirst + 60e3).toISOString(), purpose: CALLING, ...A_, path: 'ai-call:w-new', i: 700, o: 0 }); // Monday 00:01 IST: this week
+  gov.resetTokenCache();
+  const wUsed = await gov.claudeTokens();
+  check('W2 the tokens the limits are checked against count only this week (what was used before Monday 00:00 IST is not counted)', wUsed.total === 700 && wUsed.calling === 700 && wUsed.omni === 0, wUsed);
+  const wRep = await gov.claudeReport({ week: '2026-12-23' }); // a Wednesday of 21-27 Dec 2026
+  check('W3 a picked week is the whole Monday-to-Sunday week that holds the date, in Indian time', wRep.period.week === '2026-12-21' && wRep.period.from === '2026-12-20T18:30:00.000Z' && wRep.period.to === '2026-12-27T18:30:00.000Z' && wRep.period.current === false && /21 Dec/.test(wRep.period.label) && /27 Dec 2026/.test(wRep.period.label), wRep.period);
+  check('W4 the picker lists 8 weeks, newest first, every one starting on a Monday', wRep.weekOptions.length === 8 && wRep.weekOptions.every((w) => new Date(`${w.week}T00:00:00Z`).getUTCDay() === 1) && wRep.weekOptions[0].week > wRep.weekOptions[7].week, wRep.weekOptions.map((w) => w.week));
+  check('W5 the three limit boxes on the card are weekly everywhere: card, messages, report and the other screens', !/onthly token limit/.test(read('utils/adminCatalog.js') + read('utils/aiAgent.js') + read('utils/ai.js') + read('utils/integrationStore.js') + read('utils/mktb/gov.js')) && !/onthly token limit/.test(front('components/aicalling/AiClaudeUse.jsx') + front('components/mktb/AiGovernance.jsx') + front('components/omni/pages/WaAiSettingsPage.jsx')) && /Used this week/.test(front('components/omni/pages/WaAiSettingsPage.jsx')));
 
   // ===== F. the route and the screen ===========================================================================================================
   const router = require('../src/routes/aiCalling');
@@ -328,7 +342,7 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const ui = front('components/aicalling/AiClaudeUse.jsx');
   const admin = front('components/aicalling/AiCallingAdmin.jsx');
   check('56 the AI Calling administration shows the report (before the OpenAI backup box) and the box reads the new route', /import AiClaudeUse from '\.\/AiClaudeUse\.jsx';/.test(admin) && /<AiClaudeUse \/>\s*<AiBrainOpenAI \/>/.test(admin) && /ai-calling\/admin\/claude-usage/.test(ui));
-  check('57 the box shows where Claude is used, who used it, day by day, the limits and the limit to set', /Where Claude is used/.test(ui) && /Who used Claude/.test(ui) && /Day by day/.test(ui) && /Monthly token limit/.test(ui) && /Limit to set|limit to set/.test(ui) && /data\.headroomPercent/.test(ui));
+  check('57 the box shows where Claude is used, who used it, day by day, the limits and the limit to set', /Where Claude is used/.test(ui) && /Who used Claude/.test(ui) && /Day by day/.test(ui) && /Weekly token limit/.test(ui) && /Limit to set|limit to set/.test(ui) && /data\.headroomPercent/.test(ui));
   check('58 the OpenAI box says it is now the backup, not the main brain', /Backup AI brain: OpenAI key/.test(front('components/aicalling/AiBrainOpenAI.jsx')) && !/exactly as before/.test(front('components/aicalling/AiBrainOpenAI.jsx')));
 
   // the old behaviour that must not change

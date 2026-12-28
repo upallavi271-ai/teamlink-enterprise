@@ -131,10 +131,10 @@ function ClaudeTotals({ c }) {
         { key: 'usd', label: 'Estimated cost', value: `US$${c.estUsd.toFixed(2)}${c.unpriced ? ' (a model without a price is not counted)' : ''}` },
         ...(c.credits ? [{ key: 'cr', label: 'Of the monthly credits', value: `US$${c.credits} · about ${c.usedPercent}% used` }] : []),
         { key: 'loc', label: 'Answered by the backup instead', value: String(c.localInstead) },
-        { key: 'tl', label: 'Monthly token limit (all Claude use)', value: c.tokenLimit ? `${fmt(c.tokensUsed)} of ${fmt(c.tokenLimit)} used (${c.tokenLimitPercent}%)` : `none set · ${fmt(c.tokensUsed)} used` },
-        { key: 'ol', label: 'Monthly token limit (Omni bot)', value: c.omniTokenLimit ? `${fmt(c.omniTokensUsed)} of ${fmt(c.omniTokenLimit)} used (${c.omniTokenLimitPercent}%)` : `none set · ${fmt(c.omniTokensUsed)} used` },
+        { key: 'tl', label: 'Weekly token limit (all Claude use)', value: c.tokenLimit ? `${fmt(c.tokensUsed)} of ${fmt(c.tokenLimit)} used (${c.tokenLimitPercent}%)` : `none set · ${fmt(c.tokensUsed)} used` },
+        { key: 'ol', label: 'Weekly token limit (Omni bot)', value: c.omniTokenLimit ? `${fmt(c.omniTokensUsed)} of ${fmt(c.omniTokenLimit)} used (${c.omniTokenLimitPercent}%)` : `none set · ${fmt(c.omniTokensUsed)} used` },
       ]} />
-      <div className="small-muted">The limits are set on Administration → Integrations → AI Assistant (Anthropic Claude). When one is used up, the backup answers until the next month; raise or clear it there.</div>
+      <div className="small-muted">The limits are set on Administration → Integrations → AI Assistant (Anthropic Claude). When one is used up, the backup answers until next Monday; raise or clear it there.</div>
       {c.models.length > 0 && <ul className="mkb-list">{c.models.map((m) => <li key={m.model}><span>{m.model}</span><span className="small-muted">{`${fmt(m.calls)} calls · ${fmt(m.inTokens)} in / ${fmt(m.outTokens)} out${m.estUsd != null ? ` · about US$${m.estUsd.toFixed(2)}` : ' · no price known'}`}</span></li>)}</ul>}
       {c.lastLocalInstead && <div className="small-muted">{`Last time the backup answered instead: ${when(c.lastLocalInstead.at)} - ${c.lastLocalInstead.why}`}</div>}
       {!c.calls && <Empty>No Claude calls yet this month.</Empty>}

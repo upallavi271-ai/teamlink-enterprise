@@ -238,7 +238,7 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   check('41 the screen shows Where Claude is used / Who uses Claude / Day by day, and a name filters the log', /Where Claude is used/.test(jsx) && /Who uses Claude this month/.test(jsx) && /Day by day/.test(jsx) && /userId=/.test(jsx));
 
 
-  // ---- 2026-12-21: the Omni-Channel WhatsApp AI bot uses Claude too; monthly token limits; the backup answers when Claude cannot ----
+  // ---- 2026-12-21: the Omni-Channel WhatsApp AI bot uses Claude too; weekly token limits; the backup answers when Claude cannot ----
   const omniOpts = (extra = {}) => ({ surface: 'omni', timeoutMs: 120000, model: 'qwen3:4b', localFallback: async (sys, h, o) => { localCalls.push('omni-backup'); if (o.meta) o.meta.provider = 'groq'; return { reply: 'from the backup' }; }, ...extra });
   // 42 the key and the model of the bot
   const om = await agentLib.agentConfig('omni');
@@ -264,14 +264,14 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const o2b = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts({ localFallback: undefined }));
   check('49 omni without a backup chain: the local model (Ollama) answers, as for the Assistant', o2b.summary === 'from local' && localCalls.join() === 'json', { o2b, l: localCalls });
 
-  // 50-53 monthly token limits (the log of this month already holds far more than 1,000 Claude tokens, and some of it is the bot's)
+  // 50-53 weekly token limits (the log of this month already holds far more than 1,000 Claude tokens, and some of it is the bot's)
   gov.resetTokenCache();
   const used = await gov.claudeTokens();
   check('50 claudeTokens: this month\'s Claude tokens in all and by the bot (local answers not counted)', used.total > 10000 && used.omni >= 920 && used.omni < used.total, used);
   fresh(); PROVIDERS.limits = { tokenLimit: 1000, omniTokenLimit: 0 };
   const o3 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
   const row51 = await lastRow();
-  check('51 all-Claude monthly limit used up: the bot goes to the backup, Claude is not called, the reason is logged', o3.reply === 'from the backup' && !claudeCalls.length && /monthly token limit for Claude, 1,000, is used up/.test(row51.error || ''), { o3, c: claudeCalls.length, err: row51.error });
+  check('51 all-Claude monthly limit used up: the bot goes to the backup, Claude is not called, the reason is logged', o3.reply === 'from the backup' && !claudeCalls.length && /weekly token limit for Claude, 1,000, is used up/.test(row51.error || ''), { o3, c: claudeCalls.length, err: row51.error });
   fresh();
   const a3 = await AI.chat('You answer from the facts.', hist, { surface: 'assistant', timeoutMs: 30000 });
   check('52 ... and the Assistant is held by the all-Claude limit too (the local model answers)', /local model/.test(a3) && !claudeCalls.length, { a3 });
@@ -279,14 +279,14 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const o4 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
   const row53 = await lastRow();
   const a4 = await AI.chat('You answer from the facts.', hist, { surface: 'assistant', timeoutMs: 30000 });
-  check('53 the bot\'s own limit stops only the bot: the backup answers it, Claude still answers the Assistant', o4.reply === 'from the backup' && /Omni-Channel bot's monthly token limit, 5, is used up/.test(row53.error || '') && /Claude says/.test(a4) && claudeCalls.length === 1, { o4, row: row53.error, a4 });
+  check('53 the bot\'s own limit stops only the bot: the backup answers it, Claude still answers the Assistant', o4.reply === 'from the backup' && /Omni-Channel bot's weekly token limit, 5, is used up/.test(row53.error || '') && /Claude says/.test(a4) && claudeCalls.length === 1, { o4, row: row53.error, a4 });
   fresh(); PROVIDERS.limits = { tokenLimit: 100000000, omniTokenLimit: 100000000 };
   const o5 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
   check('54 limits far above the use: Claude answers the bot again', o5.summary === 'from claude' && claudeCalls.length === 1 && !localCalls.length, { o5 });
   fresh(); PROVIDERS.limits = { tokenLimit: 0, omniTokenLimit: 5 };
   const info = await AI.claudeInfo('omni');
   const infoOk = await AI.claudeInfo('assistant');
-  check('55 claudeInfo (the Omni settings screen): omni is not ready with the reason and the numbers; the Assistant is ready', info.ready === false && /monthly token limit/.test(info.why) && info.omniTokenLimit === 0 && infoOk.ready === true && infoOk.model, { info, infoOk });
+  check('55 claudeInfo (the Omni settings screen): omni is not ready with the reason and the numbers; the Assistant is ready', info.ready === false && /weekly token limit/.test(info.why) && info.omniTokenLimit === 0 && infoOk.ready === true && infoOk.model, { info, infoOk });
   delete PROVIDERS.limits; gov.resetTokenCache();
 
   // 56 the summary and the screens
@@ -296,8 +296,8 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   check('57 omniwa/agent.js asks every model step as surface "omni" with the fast-AI-then-local chain as the backup', /surface: 'omni', localFallback: fastThenLocal/.test(agentSrc) && /async function fastThenLocal/.test(agentSrc));
   const cat = read('utils/adminCatalog.js');
   const store = read('utils/integrationStore.js');
-  check('58 the Claude card has the Omni bot model and the two monthly token limits, and the limits are not treated as secrets', /'Omni bot model'/.test(cat) && /'Monthly token limit \(all Claude use\)'/.test(cat) && /'Monthly token limit \(Omni bot\)'/.test(cat) && /NOT_SECRET[\s\S]*Monthly token limit \(all Claude use\)/.test(store));
-  check('59 the screens: Omni AI settings page shows Claude/backup and the usage card shows both limits', /Claude \(\{claude\.model\}\) answers first/.test(fs.readFileSync(path.resolve(__dirname, '..', '..', 'frontend', 'src', 'components', 'omni', 'pages', 'WaAiSettingsPage.jsx'), 'utf8')) && /Monthly token limit \(Omni bot\)/.test(jsx));
+  check('58 the Claude card has the Omni bot model and the two weekly token limits, and the limits are not treated as secrets', /'Omni bot model'/.test(cat) && /'Weekly token limit \(all Claude use\)'/.test(cat) && /'Weekly token limit \(Omni bot\)'/.test(cat) && /NOT_SECRET[\s\S]*Weekly token limit \(all Claude use\)/.test(store));
+  check('59 the screens: Omni AI settings page shows Claude/backup and the usage card shows both limits', /Claude \(\{claude\.model\}\) answers first/.test(fs.readFileSync(path.resolve(__dirname, '..', '..', 'frontend', 'src', 'components', 'omni', 'pages', 'WaAiSettingsPage.jsx'), 'utf8')) && /Weekly token limit \(Omni bot\)/.test(jsx));
   check('60 routes/omniWa.js settings returns the Claude status', /claude: await ai\.claudeInfo\('omni'\)/.test(read('routes/omniWa.js')));
 
 

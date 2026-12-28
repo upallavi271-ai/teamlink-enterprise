@@ -104,6 +104,15 @@ function context(opts = {}) {
 }
 
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+// The Claude token limits are WEEKLY (founder 2026-12-28: "its not monthly, its weekly"). A week is the Indian week: Monday 00:00 IST to the next Monday 00:00 IST.
+// weekStartIso() -> the start of the week that holds `now`, as the UTC ISO text the call log uses (Sunday 18:30 UTC).
+const IST_MS = 5.5 * 3600 * 1000;
+const DAY_MS = 864e5;
+const weekStartIso = (now = new Date()) => {
+  const t = new Date(now.getTime() + IST_MS);
+  const back = (t.getUTCDay() + 6) % 7; // Monday = 0
+  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - back) - IST_MS).toISOString();
+};
 async function usedThisMonth(userId) {
   if (!userId) return 0;
   const [r] = await S.q('SELECT COUNT(*) AS n FROM "AiCallLog" WHERE "userId" = ? AND "at" >= ? AND "outcome" = \'ok\' AND "purpose" NOT IN (?, ?)', userId, monthStart(), ...BOT_PURPOSES);
@@ -117,12 +126,12 @@ async function checkLimit(userId) {
   return used >= limit ? `This login has used its ${limit} AI calls for this month. The built-in rules answer until next month (Admin can raise the limit in AI governance).` : null;
 }
 
-// Tokens Claude has used this month (in + out, every Claude call incl. one that was then refused), in all and by the Omni-Channel bot: what the monthly token
+// Tokens Claude has used THIS WEEK (Monday 00:00 IST on; in + out, every Claude call incl. one that was then refused), in all, by the Omni-Channel bot and by AI calls: what the weekly token
 // limits on the Integrations > AI Assistant card are checked against (utils/ai.js claudeBlocker). Kept for 15 s and dropped whenever a Claude call is logged.
 let tokenCache = null;
 async function claudeTokens() {
   if (tokenCache && Date.now() - tokenCache.at < 15000) return tokenCache.value;
-  const rows = await S.q('SELECT "purpose", SUM(COALESCE("inTokens",0) + COALESCE("outTokens",0)) AS t FROM "AiCallLog" WHERE "at" >= ? AND "provider" = \'claude\' GROUP BY "purpose"', monthStart());
+  const rows = await S.q('SELECT "purpose", SUM(COALESCE("inTokens",0) + COALESCE("outTokens",0)) AS t FROM "AiCallLog" WHERE "at" >= ? AND "provider" = \'claude\' GROUP BY "purpose"', weekStartIso());
   const value = { total: 0, omni: 0, calling: 0 };
   rows.forEach((r) => { const t = S.num(r.t); value.total += t; if (r.purpose === OMNI_PURPOSE) value.omni += t; if (r.purpose === CALLING_PURPOSE) value.calling += t; });
   tokenCache = { at: Date.now(), value };
@@ -217,7 +226,7 @@ async function claudeUsage(since) {
     return { model: r.model || '-', calls: n, inTokens: i, outTokens: o, estUsd: cost == null ? null : Math.round(cost * 10000) / 10000, priced: p ? `US$${p.input} in / US$${p.output} out per million tokens` : null };
   });
   const credits = Number(await S.setting('ai.claudeCreditsUsd')) || 0;
-  // the monthly token limits of the Integrations card, and how much of them is used (0 = no limit)
+  // the weekly token limits of the Integrations card, and how much of them is used THIS WEEK (0 = no limit)
   let limits = { tokenLimit: 0, omniTokenLimit: 0 };
   try { limits = await require('../aiAgent').agentConfig('status'); } catch { /* shown as no limit */ } // eslint-disable-line global-require
   const used = await claudeTokens();
@@ -257,8 +266,8 @@ async function claudeUsage(since) {
 }
 // ---- Claude use report for Administration > Integrations > AI Calling (founder 2026-12-26) -----------------------------------------------------------
 // "How much does Claude use for AI calling and for the Omni-Channel agent, who used how much, which recruiter used it most, and is it too much - tell me and
-// I will raise the limit a little above what it uses." Read from the call log only (never the text), one month at a time. The month runs from the 1st 00:00 UTC,
-// exactly like the monthly token limits that are checked against it (utils/ai.js claudeBlocker).
+// I will raise the limit a little above what it uses." Read from the call log only (never the text), one week at a time (founder 2026-12-28: "its not monthly, its weekly").
+// A week runs from Monday 00:00 to the next Monday 00:00, Indian time, exactly like the weekly token limits that are checked against it (utils/ai.js claudeBlocker).
 const FEATURES = [
   { key: 'calling', purpose: CALLING_PURPOSE, label: 'AI phone calls (the call brain)' },
   { key: 'omni', purpose: OMNI_PURPOSE, label: 'Omni-Channel WhatsApp AI bot' },
@@ -268,21 +277,43 @@ const FEATURES = [
 ];
 const ASK_PURPOSES = [SURFACE_PURPOSE.assistant, 'AI Assistant']; // the panel's Ask mode, before 21 Dec 2026 logged as "AI Assistant"
 const featureOf = (purpose) => { const p = String(purpose || ''); if (ASK_PURPOSES.includes(p)) return 'ask'; const f = FEATURES.find((x) => x.purpose === p); return f ? f.key : 'other'; };
-const HEADROOM = 1.2; // the suggested limit is the month's expected use plus 20%
+const HEADROOM = 1.2; // the suggested limit is the week's expected use (or what last week really used, if more) plus 20%
 const niceUp = (n) => { const step = n >= 10e6 ? 1e6 : n >= 1e6 ? 5e5 : 1e5; return Math.ceil(n / step) * step; };
-function periodOf(month, now = new Date()) {
-  const m = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
-  let y = now.getUTCFullYear(); let mo = now.getUTCMonth();
-  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) >= 2020 && Number(m[1]) <= y) { y = Number(m[1]); mo = Number(m[2]) - 1; }
-  const from = new Date(Date.UTC(y, mo, 1)); const to = new Date(Date.UTC(y, mo + 1, 1));
+const istDate = (d) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10); // the Indian calendar date of a moment
+// week = any Indian date YYYY-MM-DD inside the wanted week (empty / unreadable / in the future = this week) -> the Monday-to-Sunday week that holds it
+function periodOf(week, now = new Date()) {
+  let from = new Date(weekStartIso(now));
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(week || ''));
+  if (m && Number(m[1]) >= 2020) {
+    const pick = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) - IST_MS); // noon IST of that date
+    if (!Number.isNaN(pick.getTime()) && pick <= now) from = new Date(weekStartIso(pick));
+  }
+  const to = new Date(from.getTime() + 7 * DAY_MS);
   const current = now >= from && now < to;
-  const daysInMonth = Math.round((to - from) / 864e5);
-  const daysElapsed = current ? Math.max(1, (now - from) / 864e5) : daysInMonth;
-  return { month: `${y}-${String(mo + 1).padStart(2, '0')}`, label: from.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }), from: from.toISOString(), to: to.toISOString(), current, daysInMonth, daysElapsed: Math.round(daysElapsed * 10) / 10 };
+  const daysElapsed = current ? Math.max(1, (now - from) / DAY_MS) : 7;
+  const dayText = (d, withYear) => new Date(d.getTime() + IST_MS).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  return { week: istDate(from), label: `${dayText(from)} - ${dayText(new Date(to.getTime() - DAY_MS), true)}`, from: from.toISOString(), to: to.toISOString(), current, daysInPeriod: 7, daysElapsed: Math.round(daysElapsed * 10) / 10 };
 }
-async function claudeReport({ month = null } = {}) {
+// the last 8 weeks for the picker of the report: [{ week: 'YYYY-MM-DD' (the Monday), label }]
+function weekOptions(now = new Date(), n = 8) {
+  const out = [];
+  for (let i = 0; i < n; i += 1) {
+    const from = new Date(new Date(weekStartIso(now)).getTime() - i * 7 * DAY_MS);
+    const P = periodOf(istDate(from), now);
+    out.push({ week: P.week, label: `${P.label}${i === 0 ? ' (this week)' : ''}` });
+  }
+  return out;
+}
+async function claudeReport({ week = null } = {}) {
   const { costUsd } = require('../claudePrices'); // eslint-disable-line global-require
-  const P = periodOf(month);
+  const P = periodOf(week);
+  // the week before this one, for the limit to set: a Monday's few hours say little, so the suggestion never goes below what last week really used
+  const lastWeek = {};
+  if (P.current) {
+    const prev = await S.q('SELECT "purpose", SUM(COALESCE("inTokens",0) + COALESCE("outTokens",0)) AS t FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "provider" = \'claude\' GROUP BY "purpose"', new Date(new Date(P.from).getTime() - 7 * DAY_MS).toISOString(), P.from);
+    prev.forEach((r) => { const k = featureOf(r.purpose); lastWeek[k] = (lastWeek[k] || 0) + S.num(r.t); });
+  }
+  const lastWeekTotal = Object.values(lastWeek).reduce((a, b) => a + b, 0);
   const rows = await S.q(`SELECT "userId","userName","role","purpose","model", substr(datetime("at",'+330 minutes'),1,10) AS day, COUNT(*) AS n,
     SUM("inTokens") AS i, SUM("outTokens") AS o, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "at" < ? AND "provider" = 'claude'
     GROUP BY "userId","userName","role","purpose","model",day`, P.from, P.to);
@@ -331,7 +362,7 @@ async function claudeReport({ month = null } = {}) {
   const backupBy = {};
   backups.forEach((r) => { const k = featureOf(r.purpose); backupBy[k] = (backupBy[k] || 0) + S.num(r.n); });
   const fin = (g) => ({ calls: g.calls, inTokens: g.inTokens, outTokens: g.outTokens, tokens: g.inTokens + g.outTokens, avgTokens: g.calls ? Math.round((g.inTokens + g.outTokens) / g.calls) : 0, estUsd: Math.round(g.usd * 100) / 100, unpriced: g.unpriced, lastAt: g.lastAt });
-  const project = (tokens) => (P.current ? Math.round((tokens / P.daysElapsed) * P.daysInMonth) : tokens);
+  const project = (tokens) => (P.current ? Math.round((tokens / P.daysElapsed) * 7) : tokens);
   const features = [];
   for (const f of FEATURES) {
     const g = feat[f.key] || grow();
@@ -339,7 +370,7 @@ async function claudeReport({ month = null } = {}) {
     const sp = f.key === 'other' ? { avgMs: null, p50Ms: null, p90Ms: null } : await speed(f.key === 'ask' ? ASK_PURPOSES : [f.purpose]); // eslint-disable-line no-await-in-loop
     const projected = project(base.tokens);
     features.push({
-      key: f.key, label: f.label, purpose: f.purpose, ...base, ...sp, models: [...g.models], projectedTokens: projected, suggestedLimit: base.tokens ? niceUp(projected * HEADROOM) : null,
+      key: f.key, label: f.label, purpose: f.purpose, ...base, ...sp, models: [...g.models], projectedTokens: projected, lastWeekTokens: lastWeek[f.key] || 0, suggestedLimit: (base.tokens || lastWeek[f.key]) ? niceUp(Math.max(projected, lastWeek[f.key] || 0) * HEADROOM) : null,
       failed: (failBy[f.key] || {}).failed || 0, tooSlow: (failBy[f.key] || {}).tooSlow || 0, backup: backupBy[f.key] || 0,
       ...(f.key === 'calling' ? { phoneCalls: S.num(phone && phone.n), lastFailure: lastFail ? { at: lastFail.at, why: String(lastFail.error || '').slice(0, 200) } : null } : {}),
     });
@@ -358,9 +389,9 @@ async function claudeReport({ month = null } = {}) {
     .sort((a, b) => b.tokens - a.tokens).slice(0, 100);
   const daysOut = Object.entries(days).map(([day, d]) => ({ day, ...fin(d), byFeature: d.byFeature })).sort((a, b) => (a.day < b.day ? 1 : -1));
   return {
-    period: P, features, total: { ...totalBase, projectedTokens: totalProjected, suggestedLimit: totalBase.tokens ? niceUp(totalProjected * HEADROOM) : null }, limits, people: peopleOut, days: daysOut,
+    period: P, weekOptions: weekOptions(), features, total: { ...totalBase, projectedTokens: totalProjected, lastWeekTokens: lastWeekTotal, suggestedLimit: (totalBase.tokens || lastWeekTotal) ? niceUp(Math.max(totalProjected, lastWeekTotal) * HEADROOM) : null }, limits, people: peopleOut, days: daysOut,
     headroomPercent: Math.round((HEADROOM - 1) * 100),
-    projectionNote: P.current && P.daysElapsed < 5 ? `Only ${P.daysElapsed} day(s) of this month have passed, so the month-end figures are a rough guess.` : null,
+    projectionNote: P.current && P.daysElapsed < 3 ? `Only ${P.daysElapsed} day(s) of this week have passed, so the week-end figures are a rough guess (the limit to set also looks at last week).` : null,
   };
 }
 async function summary() {
@@ -503,7 +534,7 @@ const PLEDGE = [
 ];
 
 module.exports = {
-  requestContext, runAs, withOwner, wrap, log, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache, claudeRecentOmni,
+  requestContext, runAs, withOwner, wrap, log, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, weekStartIso, resetTokenCache, claudeRecentOmni,
   claudeReport, periodOf, CALLING_PURPOSE, OMNI_PURPOSE,
   addFlag, flags, closeFlag, FLAG_KINDS, addReview, reviews, decideReview, pairedFairness, audit, audits, PLEDGE,
 };

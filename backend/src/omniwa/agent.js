@@ -227,7 +227,7 @@ async function unblock(e164, user, reason) {
 // A free-plan limit (Groq 429 when several chats come at once) asks for a few seconds' wait: up to 20 s for the fast AI is still far quicker than the local model's ~45 s (founder 2026-12-08)
 const FAST_DEADLINE_MS = 20000;
 // CLAUDE FIRST (founder 2026-12-21: "connect the agent to the Omni-Channel AI bot too, token based, and when the tokens run out Ollama as the backup"). Every model step of a chat
-// is asked as ai.chatJson surface 'omni': while Claude is ready (key saved, channel on, credits left, the monthly token limit of the Integrations > AI Assistant card not used up)
+// is asked as ai.chatJson surface 'omni': while Claude is ready (key saved, channel on, credits left, the weekly token limit of the Integrations > AI Assistant card not used up)
 // Claude answers; when it is not, or it errors or is slow (20 s), utils/ai.js calls fastThenLocal() below - exactly what answered before Claude was connected: the free fast AI,
 // then the local model (Ollama). The reason Claude was not used, and the tokens it used, are in the AI call log as "Omni-Channel AI bot".
 async function fastThenLocal(system, history, opts = {}) {

@@ -14,7 +14,7 @@
 //
 // WHO THINKS (founder 2026-12-26: "AI calling should use Claude as its brain too, in Telugu, Hindi and Indian English the way Indians really talk"):
 //   1. CLAUDE first - the Claude channel (Administration > Integrations > AI Assistant, utils/aiAgent.js, purpose 'calling'): its own model ("AI Calling model",
-//      default Haiku 5.5, the fastest) and its own monthly token limit. Only while Claude is ready for calls (key, credits, limits: utils/ai.js claudeBlocker('calling')).
+//      default Haiku 5.5, the fastest) and its own weekly token limit. Only while Claude is ready for calls (key, credits, limits: utils/ai.js claudeBlocker('calling')).
 //   2. the OpenAI key saved in Integrations > AI Calling (utils/openaiCalling.js), when Claude is not ready - the same question, JSON shape and checks.
 //   3. nobody: the fixed script goes on. The brain only makes a call better, never stops one.
 // Every Claude answer is written to the AI call log under the recruiter who started the call (path 'ai-call:<call id>'), so Administration > Integrations > AI Calling

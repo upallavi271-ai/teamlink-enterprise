@@ -379,7 +379,7 @@ const useClaude = (opts = {}) => (opts.provider === 'claude' ? true : (opts.prov
 // ONLY THE AI ASSISTANT (Ask), THE AI AGENT (Do), THE OMNI-CHANNEL AI BOT AND THE BRAIN OF AI PHONE CALLS USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else";
 // 2026-12-21: "connect the Omni-Channel AI bot too"; 2026-12-26: "AI calling should use Claude as its brain too"). Their calls say opts.surface = 'assistant' | 'agent' | 'omni';
 // the phone-call brain (calling/brain.js) asks claudeBlocker('calling') and sends its own structured request. While Claude is ready (key saved, channel
-// on, key not refused, credits left, monthly token limit not used up) they go to Claude; when it is not, they use the backup instead of an error: the server's
+// on, key not refused, credits left, weekly token limit not used up) they go to Claude; when it is not, they use the backup instead of an error: the server's
 // own provider (the local model), or for the Omni bot opts.localFallback (the free fast AI first, then the local model - the way it answered before).
 // Every other call keeps the server's own provider, and an explicit opts.provider = 'claude' from a feature that is not one of these is refused
 // (utils/aiAgent.js CLAUDE_PURPOSES). AI_ASSISTANT_CLAUDE=off in backend/.env puts them back on the server's own provider.
@@ -389,7 +389,7 @@ const purposeOf = (opts) => (isSurface(opts.surface) ? opts.surface : (opts.prov
 const assistantClaudeOff = () => /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''));
 const inr = (n) => Number(n || 0).toLocaleString('en-IN');
 // null = Claude is ready for this surface; otherwise { why, quiet }: the plain reason it is not (no key, channel off, key refused, no credits left,
-// the monthly token limit used up). quiet = Claude was never set up on this site, so the backup is the normal state and is not recorded as "instead of Claude".
+// the weekly token limit used up). quiet = Claude was never set up on this site, so the backup is the normal state and is not recorded as "instead of Claude".
 async function claudeBlocker(surface) {
   let cfg = null;
   if (!(TEST && TEST.claude)) {
@@ -398,15 +398,15 @@ async function claudeBlocker(surface) {
     if (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey)) return { why: 'Anthropic refused the key', quiet: false };
     if (require('./aiAgent').creditHeld(cfg.apiKey)) return { why: 'no credits left', quiet: false }; // eslint-disable-line global-require
   }
-  // Monthly token limits (Integrations > AI Assistant card, 0 = none): one for all Claude use, one for the Omni-Channel bot alone and one for AI phone calls alone, so a
+  // Weekly token limits (Integrations > AI Assistant card, 0 = none): one for all Claude use, one for the Omni-Channel bot alone and one for AI phone calls alone, so a
   // busy bot or a calling day cannot use up what the Assistant and the Agent need. Counted from the AI call log (utils/mktb/gov.js claudeTokens). A limit that cannot be read is no limit.
   const lim = TEST && TEST.limits ? TEST.limits : cfg;
   if (lim && (lim.tokenLimit || (surface === 'omni' && lim.omniTokenLimit) || (surface === 'calling' && lim.callingTokenLimit))) {
     let used = null;
     try { used = await require('./mktb/gov').claudeTokens(); } catch { used = null; } // eslint-disable-line global-require
-    if (used && lim.tokenLimit && used.total >= lim.tokenLimit) return { why: `the monthly token limit for Claude, ${inr(lim.tokenLimit)}, is used up`, quiet: false };
-    if (used && surface === 'omni' && lim.omniTokenLimit && used.omni >= lim.omniTokenLimit) return { why: `the Omni-Channel bot's monthly token limit, ${inr(lim.omniTokenLimit)}, is used up`, quiet: false };
-    if (used && surface === 'calling' && lim.callingTokenLimit && used.calling >= lim.callingTokenLimit) return { why: `the AI Calling monthly token limit, ${inr(lim.callingTokenLimit)}, is used up`, quiet: false };
+    if (used && lim.tokenLimit && used.total >= lim.tokenLimit) return { why: `the weekly token limit for Claude, ${inr(lim.tokenLimit)}, is used up`, quiet: false };
+    if (used && surface === 'omni' && lim.omniTokenLimit && used.omni >= lim.omniTokenLimit) return { why: `the Omni-Channel bot's weekly token limit, ${inr(lim.omniTokenLimit)}, is used up`, quiet: false };
+    if (used && surface === 'calling' && lim.callingTokenLimit && used.calling >= lim.callingTokenLimit) return { why: `the AI Calling weekly token limit, ${inr(lim.callingTokenLimit)}, is used up`, quiet: false };
   }
   return null;
 }
