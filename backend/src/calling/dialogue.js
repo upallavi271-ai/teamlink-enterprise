@@ -134,6 +134,7 @@ const SHORT_SKIP = {
   qQual: { what: 'highest qualification', next: 'qRole' }, qRole: { what: 'current role', next: 'qExp' }, qExp: { what: 'experience', next: 'qCtc' },
   qCtc: { what: 'current salary', next: 'qExpCtc' }, qExpCtc: { what: 'expected salary', next: 'qNotice' },
 };
+const PLAIN_YES = /^(yes|yeah|yep|yup)([\s,.!?]+(yes|yeah|speaking|i am|i am speaking|that's fine|that is fine|sure|okay|ok|tell me|go ahead|sir|madam))*[\s.!?]*$/i;
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -612,7 +613,10 @@ class Dialogue {
       const q = S.clean(text, 200); if (q && st.pending.length < 5 && !st.pending.includes(q)) st.pending.push(q);
       return this.answered(this.P.noInfo);
     }
-    if (heardAs === 'unclear') { turn.understood = 'not_clear'; return this.unheard(); }
+    // A PLAIN "YES" IS TAKEN even when the listener was not sure of it (test calls 2026-12-28: "Yes." and "Yeah, that's fine." were
+    // written correctly, thrown away, and the call ended). Only a yes, only to a yes / no question - a doubtful "no" is asked again.
+    const plainYes = ['identity', 'convenient'].includes(st.step) && PLAIN_YES.test(String(text).trim());
+    if (heardAs === 'unclear' && !plainYes) { turn.understood = 'not_clear'; return this.unheard(); }
     // 1. the person's language: from this sentence on, every answer is in it
     const lg = this.autoLanguage ? detectLanguage(text) : null;
     // A LANGUAGE SWITCH IS NOT ANNOUNCED (founder 2026-10-30: "sare telugu lo matladkundham ani cheppakunda, direct
