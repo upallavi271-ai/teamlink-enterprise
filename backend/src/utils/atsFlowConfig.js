@@ -394,13 +394,12 @@ const slabText = (slabs) => (Array.isArray(slabs) ? slabs.map((s, i) => (s.upTo 
 
 // THE FEE OF ONE JOINING, from the client's agreement. override = a commission % set for this joining (the Joined popup).
 // -> { feeType, amount (null = waits for the CTC), feePercent (null on a fixed fee), basis (words for the audit / notes) }
-// The fee a percentage of the annual CTC comes to. The agreements' "8.33%" means ONE MONTH'S SALARY, so it is worked out as
-// CTC / 12 (founder 2026-12-02: ₹4,80,000 gives ₹40,000, not ₹39,984); every other percentage is plain CTC x % / 100.
-const ONE_MONTH_PCT = 8.33;
+// The fee a percentage of the annual CTC comes to, in whole rupees: CTC x % / 100 for every percentage, 8.33% included
+// (founder 2026-12-28: 6,00,000 at 8.33% is 49,980 before GST; this replaces the 2026-12-02 "8.33% = CTC / 12" rule).
 function feeOfCtc(ctc, pct) {
   const c = Number(ctc); const p = Number(pct);
   if (!(c > 0) || !(p > 0)) return 0;
-  return Math.abs(p - ONE_MONTH_PCT) < 0.005 ? Math.round(c / 12) : Math.round((c * p) / 100);
+  return Math.round((c * p) / 100);
 }
 
 function feeFor(client, ctc, { slabs = null, override = null } = {}) {
@@ -419,7 +418,7 @@ function feeFor(client, ctc, { slabs = null, override = null } = {}) {
     if (pct == null) return { feeType: 'SLAB', feePercent: null, amount: null, basis: `Slab fee (${slabText(slabs)}): waits for the CTC` };
     return { feeType: 'SLAB', feePercent: pct, amount: feeOfCtc(ctc, pct), basis: `Slab fee: ${pct}% for a CTC of ₹${Number(ctc).toLocaleString('en-IN')} (${slabText(slabs)})` };
   }
-  return { feeType: 'PERCENT_CTC', feePercent: agreed, amount: hasCtc ? feeOfCtc(ctc, agreed) : null, basis: `${agreed}% of CTC${Math.abs(Number(agreed) - ONE_MONTH_PCT) < 0.005 ? " (one month's salary)" : ''}` };
+  return { feeType: 'PERCENT_CTC', feePercent: agreed, amount: hasCtc ? feeOfCtc(ctc, agreed) : null, basis: `${agreed}% of CTC` };
 }
 
 module.exports = {

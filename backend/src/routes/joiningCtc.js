@@ -51,7 +51,8 @@ function lockedWhy(inv) {
 // a percentage invoice follows the CTC; a flat-fee one keeps its amount
 const isPercent = (inv) => !!inv && inv.feePercent != null && inv.offeredCtc != null && Number(inv.offeredCtc) > 0
   && (Math.abs(Math.round((Number(inv.offeredCtc) * Number(inv.feePercent)) / 100) - Number(inv.amount)) <= 2
-    || Math.abs(require('../utils/atsFlowConfig').feeOfCtc(inv.offeredCtc, inv.feePercent) - Number(inv.amount)) <= 2); // eslint-disable-line global-require
+    // an 8.33% invoice raised as CTC / 12 (the rule until 2026-12-28) is still a percentage invoice
+    || (Math.abs(Number(inv.feePercent) - 8.33) < 0.005 && Math.abs(Math.round(Number(inv.offeredCtc) / 12) - Number(inv.amount)) <= 2));
 
 router.get('/:applicationId', async (req, res, next) => {
   try {

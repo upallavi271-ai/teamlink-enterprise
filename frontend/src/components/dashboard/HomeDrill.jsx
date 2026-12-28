@@ -268,10 +268,9 @@ function feeLines(c) {
   if (!c) return null;
   if (c.waits) return null;
   // the fee % always in words (founder 2026-12-08: "8.33 ahh entha aneydhi kuda clear ga visible avvali"); a monthly salary says so
-  const one = c.feePercent != null && Math.abs(Number(c.feePercent) - 8.33) < 0.01;
   return [
     [c.monthlySalary ? `Yearly salary (${inr(c.monthlySalary)} a month × 12)` : 'Yearly salary (CTC)', c.ctc ? inr(c.ctc) : '—', false, c.ctc],
-    [c.feePercent != null ? `Fee ${pctTxt(c.feePercent)} of yearly salary${one ? ' (1 month)' : ''}` : `Fee${c.basis ? ` (${c.basis})` : ''}`, inr(c.fee), false, c.fee],
+    [c.feePercent != null ? `Fee ${pctTxt(c.feePercent)} of yearly salary` : `Fee${c.basis ? ` (${c.basis})` : ''}`, inr(c.fee), false, c.fee],
     [`+ GST ${pctTxt(c.gstPercent || 0)}`, inr(c.gst), false, c.gst],
     ['Invoice total', inr(c.gross), true, c.gross],
     [c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)}` : '– TDS', c.tdsPercent ? `– ${inr(c.tds)}` : 'none', false, c.tds],
