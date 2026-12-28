@@ -224,6 +224,12 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
   const [msg, setMsg] = useState('');
   const [file, setFile] = useState(null); // the proof chosen with a new entry
   const [fileKey, setFileKey] = useState(0);
+  const [editing, setEditing] = useState(null); // the id of the entry being changed in the form above
+  function edit(x) {
+    setMsg(''); setEditing(x.id);
+    setForm({ date: String(x.date).slice(0, 10), text: x.text || '', amount: String(x.amount) });
+  }
+  function cancelEdit() { setEditing(null); setForm({ date: '', text: '', amount: '' }); setFile(null); setFileKey((k) => k + 1); setMsg(''); }
   const proofUrl = (x) => (x.billId ? `/office-expenses/${x.billId}/proof` : `${path}/${x.id}/proof`);
   async function attach(x, f) {
     if (!f) return;
@@ -243,13 +249,13 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
   async function add(e) {
     e.preventDefault(); setMsg('');
     let entry;
-    try { entry = (await api.post(path, form)).data.entry; setForm({ date: '', text: '', amount: '' }); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); return; }
+    try { entry = (await (editing ? api.patch(`${path}/${editing}`, form) : api.post(path, form))).data.entry; setForm({ date: '', text: '', amount: '' }); setEditing(null); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); return; }
     if (file) { await attach(entry, file); setFile(null); setFileKey((k) => k + 1); } else await reload();
   }
   async function remove(x) {
     if (!window.confirm(`Delete this ${noun} (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
     setMsg('');
-    try { await api.delete(`${path}/${x.id}`); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not delete.'); }
+    try { await api.delete(`${path}/${x.id}`); if (editing === x.id) cancelEdit(); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not delete.'); }
   }
   return (
     <Modal title={title} onClose={onClose}>
@@ -267,7 +273,8 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Proof (PDF / JPG / PNG)
           <input key={fileKey} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setFile((e.target.files && e.target.files[0]) || null)} aria-label="Proof" />
         </label>
-        <button type="submit" className="btn btn-primary btn-sm">Add</button>
+        <button type="submit" className="btn btn-primary btn-sm">{editing ? 'Save changes' : 'Add'}</button>
+        {editing && <button type="button" className="btn btn-sm" onClick={cancelEdit}>Cancel</button>}
       </form>
       {msg && <div className="error-text" style={{ margin: '0 0 8px' }}>{msg}</div>}
       {!entries.length ? <p className="small-muted">Nothing typed yet.</p> : (
@@ -285,7 +292,7 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
                       <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(x, e.target.files && e.target.files[0]); e.target.value = ''; }} />
                     </label>
                   </td>
-                  <td>{x.auto ? <span className="small-muted">automatic</span> : <button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button>}</td>
+                  <td>{x.auto ? <span className="small-muted">automatic</span> : <span style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn btn-sm" onClick={() => edit(x)}>Edit</button>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span>}</td>
                 </tr>
               ))}
             </tbody>

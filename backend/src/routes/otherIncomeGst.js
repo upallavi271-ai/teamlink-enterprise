@@ -36,6 +36,16 @@ async function paidFromExpenses() {
   }));
 }
 
+// The typed date, details and GST amount -> { date, text, amount } | { error }
+function fields(body) {
+  const b = body || {};
+  const date = String(b.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: 'Pick the date.' };
+  const amount = Number(String(b.amount == null ? '' : b.amount).replace(/,/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e12) return { error: 'Type the GST amount (more than 0).' };
+  return { date, text: String(b.text || '').trim().slice(0, 300), amount: Math.round(amount * 100) / 100 };
+}
+
 function make(KEY, LABEL) {
   const router = express.Router();
   router.use(requireAuth);
@@ -58,15 +68,12 @@ function make(KEY, LABEL) {
   });
 
   router.post('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
-    const b = req.body || {};
-    const date = String(b.date || '').slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return res.status(400).json({ error: 'Pick the date.' });
-    const amount = Number(String(b.amount == null ? '' : b.amount).replace(/,/g, ''));
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e12) return res.status(400).json({ error: 'Type the GST amount (more than 0).' });
-    const text = String(b.text || '').trim().slice(0, 300);
+    const f = fields(req.body);
+    if (f.error) return res.status(400).json({ error: f.error });
+    const { date, text, amount } = f;
     const out = await change((list) => {
       if (list.length >= MAX) return { error: `The list holds ${MAX} entries.` };
-      const entry = { id: crypto.randomUUID(), date, text, amount: Math.round(amount * 100) / 100, by: who(req), createdAt: new Date().toISOString() };
+      const entry = { id: crypto.randomUUID(), date, text, amount, by: who(req), createdAt: new Date().toISOString() };
       return { list: [...list, entry], entry };
     });
     if (out.error) return res.status(400).json({ error: out.error });
@@ -101,6 +108,23 @@ function make(KEY, LABEL) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(entry.proof.name)}"`);
     return res.sendFile(full);
+  });
+
+  // Change a typed entry (founder 2026-12-28). Its proof stays.
+  router.patch('/:id', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+    const f = fields(req.body);
+    if (f.error) return res.status(400).json({ error: f.error });
+    let old = null;
+    const out = await change((list) => {
+      old = list.find((n) => n.id === req.params.id) || null;
+      if (!old) return { error: 'That entry is no longer there.' };
+      const entry = { ...old, ...f, editedBy: who(req), editedAt: new Date().toISOString() };
+      return { list: list.map((n) => (n.id === old.id ? entry : n)), entry };
+    });
+    if (out.error) return res.status(404).json({ error: out.error });
+    const say = (n) => `${n.date} ${String(n.text).slice(0, 80)} GST ${n.amount}`;
+    await logAudit({ userId: req.user.id, action: `${LABEL} changed`, entity: 'AppSetting', entityId: KEY, fromValue: say(old), toValue: say(out.entry) }).catch(() => null);
+    return res.json({ entry: out.entry });
   });
 
   router.delete('/:id', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
