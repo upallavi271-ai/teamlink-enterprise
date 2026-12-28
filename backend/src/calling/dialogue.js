@@ -923,6 +923,8 @@ class Dialogue {
   }
 
   // Speech that was not heard reliably: ask again; the second time say the line is breaking; the third time end politely.
+  asksYesNo() { return YES_NO_STEPS.includes(this.st.step); }
+
   unheard() {
     const st = this.st;
     st.unheard += 1;
@@ -936,7 +938,9 @@ class Dialogue {
     }
     if (st.unheard >= 3) return this.close(this.fallback(), 'could not hear the person clearly', this.P.audioClose);
     // one short word is what the listener gets wrong on a phone line ("yes" written "Come here"): a few words are asked for
-    if (st.step === 'identity' && this.language === 'English') return { say: this.again('Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
+    if (st.step === 'identity' && this.language === 'English') return { say: this.again(this.keypad ? 'Sorry, I did not catch that. You can say yes, or press 1 on your phone.' : 'Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
+    // on a phone call a key is heard for certain, whatever the line does to the voice (founder 2026-12-28)
+    if (this.keypad && this.language === 'English' && this.asksYesNo()) return { say: this.again(`${this.P.notClear} You can also press 1 for yes, or 2 for no.`), done: false };
     return { say: this.again(st.unheard === 1 ? this.P.notClear : this.P.breaking), done: false };
   }
 

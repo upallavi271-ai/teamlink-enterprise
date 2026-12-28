@@ -33,6 +33,9 @@ function wavToPcm(buf) {
 // 16-bit mono PCM, linear resampling (enough for speech on a phone line)
 // Going DOWN (Piper 22 kHz / Kokoro 24 kHz -> 8 kHz phone) needs a low-pass first, or the high sounds fold back as a
 // harsh hiss on the line (heard on the first real calls, 2026-10-28): windowed-sinc filter at ~3.6 kHz. Going up: linear.
+// The filter's weights are worked out ONCE per position, not for every sample: working them out each time held the whole
+// process for ~140 ms per 5 s sentence, the voice on a live call waited and broke (call report 2026-12-28: "sending fell behind").
+const TAPS = new Map(); // `${from}>${to}` -> [by position]: { w: Float64Array, sum }
 function resample(pcm, from, to) {
   if (from === to) return pcm;
   const n = Math.floor(pcm.length / 2); const m = Math.max(1, Math.floor((n * to) / from));
@@ -40,14 +43,17 @@ function resample(pcm, from, to) {
   if (from > to) {
     const ratio = from / to; const fc = (0.45 * to) / from; const half = Math.ceil(8 * ratio);
     const x = new Float32Array(n); for (let i = 0; i < n; i += 1) x[i] = pcm.readInt16LE(i * 2);
+    let bank = TAPS.get(`${from}>${to}`); if (!bank) { bank = []; TAPS.set(`${from}>${to}`, bank); }
     for (let i = 0; i < m; i += 1) {
-      const c = i * ratio; const c0 = Math.floor(c); let acc = 0; let wsum = 0;
-      for (let k = c0 - half + 1; k <= c0 + half; k += 1) {
-        if (k >= 0 && k < n) {
-          const d = k - c; const t = 2 * fc * d;
-          const w = (t === 0 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1)));
-          acc += x[k] * w; wsum += w;
-        }
+      const c0 = Math.floor((i * from) / to); const phase = (i * from) % to; let acc = 0; let wsum = 0;
+      let tap = bank[phase];
+      if (!tap) {
+        tap = new Float64Array(2 * half);
+        for (let j = 0; j < 2 * half; j += 1) { const d = j - half + 1 - phase / to; const t = 2 * fc * d; tap[j] = (t === 0 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1))); }
+        bank[phase] = tap;
+      }
+      for (let j = 0, k = c0 - half + 1; j < 2 * half; j += 1, k += 1) {
+        if (k >= 0 && k < n) { acc += x[k] * tap[j]; wsum += tap[j]; }
       }
       out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(wsum ? acc / wsum : 0))), i * 2);
     }

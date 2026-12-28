@@ -688,7 +688,7 @@ function handle(sock, engines, opts = {}) {
     if (!d) { hangup(); return; }
     // ENGLISH ONLY (founder 2026-12-26: "switched to hindi in middle of the call, only english lang u keep"): a phone call never
     // changes language. AI_VOICE_ENGLISH_ONLY=0 goes back to following the person. A team's own agent script keeps its languages.
-    if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); }
+    if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); d.keypad = true; }
     audio = require('./callAudio').recorder(row, log); // eslint-disable-line global-require
     // the short "okay" of this call's language, ready before the first answer (also when nothing was prepared while ringing)
     if (FILLER_MS && FILLERS[d.language]) voiceOf(engines, FILLERS[d.language], d.language, false).catch(() => {});
@@ -718,10 +718,24 @@ function handle(sock, engines, opts = {}) {
     }, 500);
   }
 
+  // 1 = yes, 2 = no on a yes / no question: taken at once, the assistant stops talking
+  function pressed(k) {
+    if (ended || busy || !d) return;
+    report.keys += 1; lastVoice = Date.now();
+    if (!['1', '2'].includes(k) || !d.asksYesNo || !d.asksYesNo()) return;
+    gen += 1; speaker.stop(); vad.reset(); interrupted = null; pending = null; busy = true;
+    if (DEBUG && row) debug(`${row.id} key ${k}`);
+    reply(k === '1' ? 'yes' : 'no', { heard: 'clear' }).catch((e) => log('key turn failed:', e.message)).finally(() => {
+      busy = false;
+      if (pending && !ended) { const p = pending; pending = null; heard(p, pendingOver); }
+    });
+  }
+
   sock.on('data', (chunk) => {
     for (const m of reader.feed(chunk)) {
       if (m.kind === A.KIND.UUID) begin(A.uuidText(m.payload)).catch((e) => { log('start failed:', e.message); hangup(); });
       else if (m.kind === A.KIND.AUDIO) { for (let i = 0; i + A.FRAME_BYTES <= m.payload.length; i += A.FRAME_BYTES) vad.push(m.payload.subarray(i, i + A.FRAME_BYTES)); }
+      else if (m.kind === A.KIND.DTMF) pressed(String.fromCharCode(m.payload[0] || 0));
       else if (m.kind === A.KIND.HANGUP) sock.end();
     }
   });
