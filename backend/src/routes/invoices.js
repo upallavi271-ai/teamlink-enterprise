@@ -528,7 +528,7 @@ async function placementFacts(invoices, hier) {
   const byCand = new Map();
   apps.forEach((a) => byCand.set(a.candidateId, [...(byCand.get(a.candidateId) || []), a]));
   await JRULE.refresh(); // a person who left after joining keeps their invoice, tagged "Left after joining" (utils/joinedRule.js)
-  return (inv) => {
+  const facts = (inv) => {
     const list = byCand.get(inv.candidateId) || [];
     const exact = inv.requirementId ? list.find((a) => a.requirementId === inv.requirementId) : null;
     const sameClient = list.filter((a) => a.requirement?.clientId === inv.clientId);
@@ -572,6 +572,26 @@ async function placementFacts(invoices, hier) {
       // joined, then left (the joining record says Dropped): the invoice stays as it is; only the tag changes
       leftAfterJoining: !!(app && (app.stage === 'JOINED' || app.stage === 'HIRED') && JRULE.droppedNow(app.id)),
     };
+  };
+  if (!hier) return facts;
+  // no recruiter on the invoice's own application: the recruiter of the ATS record the team worked (utils/twinRecruiter.js)
+  const wanted = invoices.filter((inv) => inv.candidateId && inv.clientId).map((inv) => ({ inv, fx: facts(inv) }))
+    .filter((x) => x.fx.who && !x.fx.who.recruiterKey)
+    .map((x) => ({ key: x.inv.id, clientId: x.inv.clientId, candidateId: x.inv.candidateId, name: x.inv.candidate?.name, ownAppId: x.fx.app?.id }));
+  if (!wanted.length) return facts;
+  const pool = await prisma.application.findMany({
+    where: { requirement: { clientId: { in: [...new Set(wanted.map((w) => w.clientId))] } } },
+    select: { id: true, candidateId: true, stage: true, joiningDate: true, candidate: { select: { name: true } }, requirement: { select: { ...REQ_ATTR_SELECT, clientId: true } } },
+  });
+  const { pickTwins } = require('../utils/twinRecruiter'); // eslint-disable-line global-require
+  const near = pool.filter((p) => wanted.some((w) => w.clientId === p.requirement.clientId));
+  const workedTwin = await attributionData(near.map((p) => p.id));
+  const twins = pickTwins(wanted, near, (p) => attributeApplication({ ...p, ...(workedTwin.get(p.id) || {}) }, hier, p.requirement.department));
+  return (inv) => {
+    const fx = facts(inv);
+    const t = twins.get(inv.id);
+    if (!t || !fx.who || fx.who.recruiterKey) return fx;
+    return { ...fx, unattributed: null, who: { ...fx.who, recruiterKey: t.recruiterKey, recruiterName: t.recruiterName, tlKey: fx.who.tlKey || t.tlKey, tlName: fx.who.tlName || t.tlName, seat: fx.who.seat || t.seat } };
   };
 }
 
