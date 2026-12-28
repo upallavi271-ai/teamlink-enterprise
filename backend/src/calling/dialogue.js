@@ -370,7 +370,10 @@ function readNotice(text) {
 // the words around a city name in an answer ("मैं हैदराबाद में रहता हूँ", "నేను హైదరాబాద్‌లో ఉంటాను"): dropped, the city kept
 const PLACE_FILLER = new Set(['i', 'am', 'live', 'living', 'stay', 'staying', 'currently', 'now', 'right', 'my', 'city', 'is', 'mai', 'main', 'mein', 'rehta', 'rehti', 'hoon', 'hu', 'hai',
   'मैं', 'में', 'मे', 'रहता', 'रहती', 'रहते', 'हूँ', 'हूं', 'हैं', 'है', 'अभी', 'मेरा', 'शहर', 'से', 'నేను', 'లో', 'ఉంటాను', 'ఉన్నాను', 'ఉంటున్నాను', 'ప్రస్తుతం', 'ఇప్పుడు', 'మా', 'ఊరు', 'nenu', 'lo', 'untanu', 'unnanu']);
+// what the listener writes for a noise or a faint sound is never a city ("Thank you bud." was saved as one, 2026-12-28)
+const NOT_A_PLACE = /\b(thank|thanks|you|bye|hello|okay|ok|sorry|sir|madam|yes|yeah|no)\b/i;
 function readPlace(text) {
+  if (NOT_A_PLACE.test(String(text || '')) && !/\b(in|at|from|near)\s+\w/i.test(String(text || '')) && !knownCityIn(text)) return null;
   const raw = String(text || '').normalize('NFKC').replace(/[^\p{L}\p{M}\s.-]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!raw) return null;
   const m = /\b(?:in|at|from|near|live in|staying in|based in)\s+(.{2,40})$/i.exec(raw);
@@ -389,6 +392,9 @@ function readTime(text) {
   const keep = words.filter((w, i) => isTime(w) && !(/^(am|pm)$/i.test(w) && !/\d/.test(words[i - 1] || ''))); // "I am busy": not a time
   return (keep.length && keep.length < words.length ? keep.join(' ') : t).slice(0, 120);
 }
+
+// ...unless a known city is in the same reply ("Yes sir, Hyderabad")
+function knownCityIn(text) { return String(text || '').split(/[\s,.!?]+/).some((w) => w.length >= 4 && knownPlace(w)); }
 
 // --- the result, validated -----------------------------------------------------------------------------------------------
 const str = (v, max) => (v == null ? undefined : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) || undefined);
