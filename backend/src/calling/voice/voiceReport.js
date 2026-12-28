@@ -10,12 +10,13 @@ function create() {
   return { sentences: 0, failed: 0, errors: [], cut: 0, heard: 0, firstMs: null, started: Date.now() };
 }
 
-function note(st, framesSent, theyEnded) {
+function note(st, framesSent, theyEnded, pace = {}) {
   const secs = Math.round(framesSent * FRAME_SECONDS);
   const made = st.sentences - st.failed;
   const bits = [
     `Assistant voice: ${made} of ${st.sentences} sentences made, ${secs} s sent to the phone line${st.firstMs == null ? '' : ` (first sound after ${(st.firstMs / 1000).toFixed(1)} s)`}.`,
     `Sounds from their side: ${st.heard}. Assistant stopped by them: ${st.cut} times.`,
+    pace.late ? `Sending fell behind ${pace.late} times (worst ${pace.worstMs} ms): the server was too busy, the voice breaks.` : 'The voice was sent on time, without gaps from the server.',
     theyEnded ? 'The call was ended from their side.' : 'TeamLink ended the call.',
   ];
   if (st.errors.length) bits.push(`Voice errors: ${st.errors.join('; ')}.`);

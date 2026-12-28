@@ -313,8 +313,9 @@ const englishOnly = () => process.env.AI_VOICE_ENGLISH_ONLY !== '0';
 // Plays PCM to Asterisk at real-time pace (20 ms frames). stop() = silence at once (barge-in).
 // Paced by the clock, not by the timer count: Windows timers fire every ~16 ms, so "one frame per tick" came out uneven
 // and crackled on the line. Every 5 ms it sends exactly the frames that are due since playback began.
+const LATE_FRAMES = 5; // 100 ms behind
 class Speaker {
-  constructor(sock) { this.sock = sock; this.queue = []; this.timer = null; this.onIdle = null; this.sent = 0; this.t0 = 0; this.done = 0; this.quietSince = Date.now(); }
+  constructor(sock) { this.sock = sock; this.queue = []; this.timer = null; this.onIdle = null; this.sent = 0; this.t0 = 0; this.done = 0; this.quietSince = Date.now(); this.late = 0; this.worstMs = 0; }
   get busy() { return this.queue.length > 0; }
   add(pcm) {
     for (let i = 0; i < pcm.length; i += A.FRAME_BYTES) {
@@ -324,6 +325,8 @@ class Speaker {
   }
   tick() {
     const due = Math.floor((Date.now() - this.t0) / A.FRAME_MS) + 1 - this.done;
+    // the server was too busy to send on time: the line gets a hole and then a burst = a breaking voice (voice report)
+    if (due >= LATE_FRAMES && this.done > 0) { this.late += 1; this.worstMs = Math.max(this.worstMs, due * A.FRAME_MS); }
     for (let k = 0; k < due && this.queue.length; k += 1) {
       const f = this.queue.shift(); this.done += 1;
       if (!this.sock.destroyed) { this.sock.write(A.encode(A.KIND.AUDIO, f)); this.sent += 1; }
@@ -365,7 +368,7 @@ function handle(sock, engines, opts = {}) {
   const save = (why) => {
     if (saved || !row || !d) return null;
     saved = true;
-    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up')).catch((e) => log('voice report not saved:', e.message));
+    VR.save(row.id, VR.note(report, speaker.sent, why === 'the person hung up', speaker)).catch((e) => log('voice report not saved:', e.message));
     return finish(row, d, why).catch((e) => log('finish failed:', e.message));
   };
   const hangup = () => { if (!sock.destroyed) { sock.write(A.encode(A.KIND.HANGUP)); sock.end(); } };

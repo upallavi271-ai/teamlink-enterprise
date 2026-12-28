@@ -32,8 +32,10 @@ function rms(frame) {
 }
 
 // SURROUNDING VOICES (founder 2026-12-28: "when i lift the call it should not take surrounding voices / sounds")
-const NEAR_SHARE = 0.2; // under a fifth of the caller's own loudness = not the caller
-const NEAR_CAP = 1800; // never ask for more than this, however loud they once were
+// ...but gently: at a fifth (cap 1800) a caller who answered softly after a loud "hello" was at risk of not being heard at
+// all (test call 2026-12-28: "it is not taking my response"). Only what is very faint beside their voice is left out.
+const NEAR_SHARE = 0.1; // under a tenth of the caller's own loudness = not the caller
+const NEAR_CAP = 700; // never ask for more than this, however loud they once were
 
 class Vad {
   // strict(): true while the assistant is speaking - only a real, louder voice counts then (barge-in), not its own echo
