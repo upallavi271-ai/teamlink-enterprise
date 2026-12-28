@@ -2111,9 +2111,27 @@ router.get('/integrations/job-portal/logs', requirePerm(null, 'administration', 
 // Sync — for the Job Portal this really re-counts what has come across from
 // the public careers site and writes a log row. No external API is called.
 router.post('/integrations/job-portal/sync', requirePerm(null, 'administration', 'Integrations', 'configure'), async (req, res) => {
+  const bridge = require('../utils/jobPortalBridge');
+  // A full sync takes minutes and a browser request is cut off after 60 s. The run goes on in the background, one at a time (a second press joins it); this answer
+  // waits ~35 s for its result and otherwise says "running" - the Health card shows it and updates by itself.
+  const r = await bridge.runManualSync(req.user.name, () => jobPortalSyncNow(req.user));
+  if (r.running) {
+    const at = new Date(r.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+    return res.json({
+      ok: true, running: true, joined: r.joined, startedAt: r.startedAt,
+      message: r.joined
+        ? `A sync that ${r.actor} started at ${at} is still running. It takes a few minutes; nothing needs to be pressed again.`
+        : 'The sync has started. It takes a few minutes, so this page does not wait for it; nothing is lost if you leave. The Job Portal card on the Health tab shows when it is finished.',
+    });
+  }
+  if (r.error) return res.status(500).json({ error: `The Job Portal sync could not finish: ${String((r.error && r.error.message) || r.error).slice(0, 300)}` });
+  return res.json(r.value);
+});
+
+async function jobPortalSyncNow(user) {
   // The real two-way sync with the Job Portal app first (utils/jobPortalBridge.js),
   // then the counts below re-read what has come across.
-  const portal = await require('../utils/jobPortalBridge').fullSync({ actor: req.user.name });
+  const portal = await require('../utils/jobPortalBridge').fullSync({ actor: user.name });
   const stats = await jobPortalStats();
   const synced = stats.candidates + stats.applications;
   const row = await integrationRow('jobportal');
@@ -2129,13 +2147,13 @@ router.post('/integrations/job-portal/sync', requirePerm(null, 'administration',
     data: { entity: 'Candidates', status: 'Success', reason: `${stats.candidates} candidate(s), ${stats.applications} application(s) read from the Job Portal` },
   });
   await recordEvent('jobportal', {
- action: 'Sync Now', by: req.user.name,
+ action: 'Sync Now', by: user.name,
       result: stats.failed ? 'Completed with errors' : 'Completed',
       synced, failed: stats.failed, entities: (SYNC_ENTITIES.jobportal || []).join(', '),
     });
-  await logAudit({ userId: req.user.id, action: 'Integration sync', entity: 'Integration', entityId: 'jobportal', toValue: `${synced} synced / ${stats.failed} failed` });
-  res.json({ ok: true, synced, failed: stats.failed, previousState: row.state, portal });
-});
+  await logAudit({ userId: user.id, action: 'Integration sync', entity: 'Integration', entityId: 'jobportal', toValue: `${synced} synced / ${stats.failed} failed` });
+  return { ok: true, synced, failed: stats.failed, previousState: row.state, portal };
+}
 
 router.post('/integrations/job-portal/log/:id/retry', requirePerm(null, 'administration', 'Integrations', 'configure'), async (req, res) => {
   const entry = await prisma.syncLog.findUnique({ where: { id: req.params.id } });

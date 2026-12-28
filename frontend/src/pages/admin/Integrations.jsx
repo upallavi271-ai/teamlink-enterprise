@@ -841,7 +841,7 @@ function JobPortalTab({ jp, stats, run }) {
             <div className="kv"><span className="k">Sync direction</span><span>Both ways — a requirement published in ATS is on the portal within seconds; closing it takes it off</span></div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 190 }}>
-            <button className="btn btn-primary btn-sm" onClick={() => run(() => api.post('/admin/integrations/job-portal/sync'), (r) => (r.data.portal && !r.data.portal.ok
+            <button className="btn btn-primary btn-sm" onClick={() => run(() => api.post('/admin/integrations/job-portal/sync'), (r) => (r.data.running ? r.data.message : r.data.portal && !r.data.portal.ok
               ? `Job Portal check failed: ${r.data.portal.error}`
               : `Synced.${r.data.portal ? ` ${r.data.portal.jobs} requirement(s) on the portal now, ${r.data.portal.created || 0} new application(s) brought in.` : ''}`))}>Sync now</button>
             <a className="btn btn-sm" href={`${portalUrl}/`} target="_blank" rel="noreferrer">Open Job Portal ↗</a>

@@ -27,6 +27,7 @@ const prisma = require('../db');
 const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { isSandbox } = require('../utils/sandbox');
+const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -35,6 +36,7 @@ const VIEW = requirePerm(null, 'administration', 'Integrations', 'view');
 const CONFIGURE = requirePerm(null, 'administration', 'Integrations', 'configure');
 
 const clean = (t) => String(t || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const istStamp = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // ---- Job Portal -------------------------------------------------------------
 // The sync log mixes whole RUNS that could not start ("Job Portal sync
@@ -72,7 +74,8 @@ async function jobPortalCard() {
   const [lastGood, failedRows, failedJobs, lastRun] = await Promise.all([
     prisma.syncLog.findFirst({ where: { entity: 'Requirements', status: 'Success', reason: { startsWith: 'Job Portal sync' } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     prisma.syncLog.findMany({ where: { status: 'Failed' }, select: { entity: true, reason: true, recordRef: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
-    prisma.requirement.findMany({ where: { portalPublished: true, portalSyncStatus: 'Failed' }, select: { id: true, reqCode: true, title: true } }),
+    // only a LIVE requirement can be "not on the portal yet": a closed one is not meant to be there (28 Dec 2026: REQ-0736, closed, kept this card red)
+    prisma.requirement.findMany({ where: { portalPublished: true, portalSyncStatus: 'Failed', status: { in: REQUIREMENT_LIVE_STATUSES } }, select: { id: true, reqCode: true, title: true } }),
     prisma.syncLog.findFirst({ where: { entity: 'Requirements', reason: { startsWith: 'Job Portal sync' } }, orderBy: { createdAt: 'desc' }, select: { status: true, reason: true, createdAt: true } }),
   ]);
   const since = lastGood ? lastGood.createdAt : null;
@@ -116,7 +119,7 @@ async function jobPortalCard() {
   else if (!cfg.configured) { status = 'Not set up'; tone = 'orange'; message = 'The Job Portal keys are not set on this server, so nothing is synced.'; }
   else if (lastFailed) { status = 'Problem'; tone = 'red'; message = `The last sync did not work: ${portalCause(lastRun.reason).text}`; }
   else if (failedJobs.length) { status = 'Problem'; tone = 'red'; message = `${failedJobs.length} requirement${failedJobs.length === 1 ? ' is' : 's are'} not on the Job Portal yet.`; }
-  else { status = 'Working'; tone = 'green'; message = 'Requirements and applications are syncing.'; }
+  else { status = 'Working'; tone = 'green'; message = `Requirements and applications are syncing.${since ? ` Last good sync: ${istStamp(since)}.` : ''}`; }
   return {
     id: 'jobportal',
     name: 'Job Portal sync',
@@ -127,6 +130,9 @@ async function jobPortalCard() {
     failedSinceLastGood: open.length,
     lastGoodAt: since,
     lastRunAt: lastRun ? lastRun.createdAt : null,
+    // the last run in words, and a sync that is going on right now (started from Sync now / Try sync now and still running in the background)
+    lastRun: lastRun ? { at: lastRun.createdAt, ok: lastRun.status === 'Success', text: clean(lastRun.reason).slice(0, 260) } : null,
+    running: bridge.manualSyncRunning ? bridge.manualSyncRunning() : null,
     jobsNotOnPortal: failedJobs.map((j) => ({ id: j.id, reqCode: j.reqCode, title: j.title })),
     groups: [...groups.values()].sort((a, b) => b.count - a.count),
     lostData: false,
@@ -356,4 +362,5 @@ router.post('/email/retry', CONFIGURE, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.jobPortalCard = jobPortalCard; // test seam (scripts/job-portal-card-test.js)
 module.exports = router;

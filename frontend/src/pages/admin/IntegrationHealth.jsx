@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import StatusChip from '../../components/ui/StatusChip.jsx';
@@ -28,6 +28,19 @@ export default function IntegrationHealthPanel() {
     .then((r) => { setData(r.data); setError(''); })
     .catch((e) => setError(e.response?.data?.error || 'Could not check the connections.'));
   useEffect(() => { load(); }, []);
+
+  // a Job Portal sync started from "Try sync now" goes on in the background for a few minutes: look again every 10 s until it has finished
+  const portalCard = data && data.items.find((i) => i.id === 'jobportal');
+  const syncing = !!(portalCard && portalCard.running);
+  const wasSyncing = useRef(false);
+  useEffect(() => {
+    if (syncing) { wasSyncing.current = true; const t = setInterval(load, 10000); return () => clearInterval(t); }
+    if (wasSyncing.current) {
+      wasSyncing.current = false;
+      setNotes((n) => ({ ...n, jobportal: { ok: true, text: 'The sync has finished. The card above shows how it went.' } }));
+    }
+    return undefined;
+  }, [syncing]);
 
   async function retry(item) {
     const r = item.retry;
@@ -69,12 +82,17 @@ export default function IntegrationHealthPanel() {
               <StatusChip tone={TONE[it.tone] || 'grey'}>{it.status}</StatusChip>
             </div>
             <p className="ihealth-msg">{it.message}</p>
+            {it.id === 'jobportal' && it.running && (
+              <div className="notice blue" role="status">{`A sync started ${when(it.running.startedAt)} (by ${it.running.actor}) is running. It takes a few minutes; this card updates by itself.`}</div>
+            )}
+            {it.id === 'jobportal' && it.lastRun && <div className="small-muted">{`Last sync run ${when(it.lastRun.at)}: ${it.lastRun.text}`}</div>}
 
             {it.id === 'jobportal' && it.failedTotal > 0 && (
               <div className="ihealth-sub">
                 <div className="ihealth-count">
-                  {`${plural(it.failedTotal, 'failed try', 'failed tries')} in the log`}
-                  {it.lastGoodAt ? ` · ${it.failedSinceLastGood} since the last good sync (${when(it.lastGoodAt)})` : ' · no good sync yet'}
+                  {it.lastGoodAt && it.failedSinceLastGood === 0 && it.lastRun && it.lastRun.ok
+                    ? `${plural(it.failedTotal, 'old failed try', 'old failed tries')} in the log - all from before the last good sync (${when(it.lastGoodAt)}). Nothing is failing now.`
+                    : `${plural(it.failedTotal, 'failed try', 'failed tries')} in the log${it.lastGoodAt ? ` · ${it.failedSinceLastGood} since the last good sync (${when(it.lastGoodAt)})` : ' · no good sync yet'}`}
                 </div>
                 <ul className="ihealth-groups">
                   {it.groups.map((g) => (
@@ -127,8 +145,8 @@ export default function IntegrationHealthPanel() {
             )}
 
             {it.retry && (
-              <button type="button" className="btn btn-sm" disabled={busy === it.id} onClick={() => retry(it)}>
-                {busy === it.id ? 'Working…' : it.retry.label}
+              <button type="button" className="btn btn-sm" disabled={busy === it.id || !!it.running} onClick={() => retry(it)}>
+                {busy === it.id ? 'Working…' : (it.running ? 'Sync running…' : it.retry.label)}
               </button>
             )}
             {notes[it.id] && <div className={notes[it.id].ok ? 'ihealth-ok' : 'error-text'} role="status">{notes[it.id].text}</div>}

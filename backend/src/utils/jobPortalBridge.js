@@ -178,8 +178,9 @@ async function pushRequirement(requirementId) {
     const payload = jobPayload(r);
     await portalFetch(`/integrations/teamlink/jobs/${encodeURIComponent(r.id)}`, { method: 'PUT', body: payload });
     if (r.portalPublished) {
-      // Closed there because "Job Portal" is unticked on the job: not a failure.
-      const to = payload.status === 'open' ? 'Synced' : (portalTicked(r) ? 'Failed' : 'Not Synced');
+      // Not open there - the requirement is closed / filled (not live), or "Job Portal" is unticked on it: that is not a failure. "Failed" is only for a push the
+      // portal refused or did not answer (28 Dec 2026: a CLOSED requirement was marked Failed on every sync and kept the Health card red for two months).
+      const to = payload.status === 'open' ? 'Synced' : 'Not Synced';
       if (r.portalSyncStatus !== to) {
         await prisma.requirement.update({ where: { id: r.id }, data: { portalSyncStatus: to } });
       }
@@ -680,6 +681,16 @@ async function pushStagesNow({ pullDays = 90, fetchFn = portalFetch } = {}) {
   }
 }
 
+// A requirement that is still ticked "published" but is no longer live (closed, filled ...) is not on offer on the portal. It is "Not Synced", never "Failed": the
+// Health card, the ATS home and the Control Tower count every "Failed" as a problem to fix, and there is nothing to fix on a closed requirement.
+// Rows that already say so are left alone, so a sync does not touch their "last updated" time every hour.
+async function markNotLive(requirementIds = null) {
+  return prisma.requirement.updateMany({
+    where: { portalPublished: true, status: { notIn: REQUIREMENT_LIVE_STATUSES }, portalSyncStatus: { not: 'Not Synced' }, ...(requirementIds ? { id: { in: requirementIds } } : {}) },
+    data: { portalSyncStatus: 'Not Synced' },
+  });
+}
+
 async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system' } = {}) {
   const started = new Date();
   const out = { ok: true, jobs: 0, closed: 0, pruned: 0, failed: 0, pulled: 0, created: 0, stageUpdates: 0, aiInterviews: 0, errors: [], error: null };
@@ -740,11 +751,8 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
       await prisma.requirementPosting.updateMany({ where: { requirementId: { in: scope(okIds) }, source: 'jobportal', status: 'Failed' }, data: { status: 'Posted', errorMessage: null, postedAt: new Date(), lastTriedAt: new Date() } }).catch(() => {});
     }
     if (badIds.length) await prisma.requirement.updateMany({ where: { id: { in: scope(badIds) } }, data: { portalSyncStatus: 'Failed' } });
-    // Published but no longer live: it cannot be on offer, so it is not "Synced".
-    await prisma.requirement.updateMany({
-      where: { portalPublished: true, status: { notIn: REQUIREMENT_LIVE_STATUSES }, ...(requirementIds ? { id: { in: requirementIds } } : {}) },
-      data: { portalSyncStatus: 'Failed' },
-    });
+    // Published but no longer live: it cannot be on offer, so it is not "Synced" - and it is not "Failed" either.
+    await markNotLive(requirementIds);
 
     await pullApplications(out, pullDays, portalFetch);
     // Naukri / Shine responses read from the recruiters' mailboxes (portal jobs of their own) -> ATS applications (utils/mailImports.js)
@@ -888,7 +896,30 @@ async function ping() {
   }
 }
 
+// ONE MANUAL SYNC AT A TIME. A full sync (every requirement + the newest 2000 portal applications) takes about 4 minutes, but a browser request is cut off after
+// 60 s ("TeamLink took too long to answer", 28 Dec 2026 - the sync had worked, only its answer was cut, and two presses started two runs at once). The Sync now /
+// Try sync now buttons start the run through here: a second press joins the run that is already going, and a button waits only waitMs for the result; a slower
+// run goes on in the background (it writes its own log row) and the screen is told "running".
+let manualRun = null;
+function manualSyncRunning() { return manualRun ? { startedAt: manualRun.startedAt, actor: manualRun.actor } : null; }
+async function runManualSync(actor, work, waitMs = Number(process.env.JOB_PORTAL_SYNC_WAIT_MS) || 35000) {
+  const joined = !!manualRun;
+  if (!manualRun) {
+    const m = { startedAt: new Date(), actor, promise: null };
+    m.promise = Promise.resolve().then(work).then((value) => ({ value }), (error) => ({ error })).finally(() => { if (manualRun === m) manualRun = null; });
+    manualRun = m;
+  }
+  const m = manualRun;
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), waitMs); });
+  const got = await Promise.race([m.promise, late]);
+  clearTimeout(timer);
+  if (!got) return { running: true, joined, startedAt: m.startedAt, actor: m.actor };
+  return { done: true, joined, ...got };
+}
+
 module.exports = {
+  markNotLive, runManualSync, manualSyncRunning,
   jobPayload,
   pollShortlisted,
   portalUrl, portalJobId, jobUrl, secretMatches, pushRequirement, ingestApplication, fullSync, syncAiInterview,
