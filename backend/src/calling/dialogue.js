@@ -138,6 +138,18 @@ const PLAIN_YES = /^(yes|yeah|yep|yup)([\s,.!?]+(yes|yeah|speaking|i am|i am spe
 // WHAT THEY SAID WHILE THE ASSISTANT WAS STILL ASKING (test call 2026-12-28: "before i answer it only repeats the same sentence"):
 // only a yes or a no answers it. A "hello", a half word or a noise is let go - the sentence is not started all over again.
 const answersOverUs = (text) => /^(yes|yeah|yep|yup|no|wrong)\b/i.test(String(text || '').trim()) || /\b(i am|i'm) speaking\b|^speaking\b|not interested|don't call/i.test(String(text || ''));
+// THE CALL'S LANGUAGE IS THE ONE THEY ANSWER THE FIRST QUESTION IN (founder 2026-12-28: "yes ante english, avunu ante telugu,
+// haan ante hindi - and for every sentence, not only the first"). The same short sound heard by all three listeners:
+function firstLanguage(en, te, hi) {
+  const e = String(en || '').trim(); const t = String(te || '').trim(); const h = String(hi || '').trim();
+  const eYes = /^(yes|yep|yup)\b|\bspeaking\b|\bi am\b|\bthat'?s me\b/i.test(e);
+  if (/అవును|అవునండి|చెప్పండి|నేనే|మాట్లాడుతున్న/.test(t)) return { lang: 'Telugu', text: t };
+  if (!eYes && /(^|\s)(हाँ|हां|हा जी|जी|बोलिए|बोलिये|बोलो)(?=$|[\s,.।!?])|बोल रह/.test(h)) return { lang: 'Hindi', text: h };
+  if (eYes || /^(yeah|ya|speaking)\b/i.test(e)) return { lang: 'English', text: e };
+  if (/^(ఆ|హా|ఆఁ)(?=$|[\s,.!?])/.test(t)) return { lang: 'Telugu', text: t };
+  return null;
+}
+
 // ("am" / "pm" alone is not a time: "I am busy")
 const timeLike = (text) => { const t = norm(text); return /\d/.test(t) || has(t, TIME_WORDS.filter((w) => w !== 'am' && w !== 'pm')); };
 
@@ -622,7 +634,9 @@ class Dialogue {
     const plainYes = ['identity', 'convenient'].includes(st.step) && PLAIN_YES.test(String(text).trim());
     if (heardAs === 'unclear' && !plainYes) { turn.understood = 'not_clear'; return this.unheard(); }
     // 1. the person's language: from this sentence on, every answer is in it
-    const lg = this.autoLanguage ? detectLanguage(text) : null;
+    // once the first answer has set the language, only an asked-for change ("Telugu lo matladandi") moves it - never a guess
+    let lg = this.autoLanguage ? detectLanguage(text) : null;
+    if (lg && this.st.langLocked && !(LANG_NAMES.some(([, re]) => re.test(text)) && (lg.only || LANG_ASK.test(text)))) lg = null;
     // A LANGUAGE SWITCH IS NOT ANNOUNCED (founder 2026-10-30: "sare telugu lo matladkundham ani cheppakunda, direct
     // conversation"): the next sentence is simply in their language, like a person who speaks both would do.
     // (2026-11-03 "tone kuda okate maintain cheyali": once they spoke Telugu / Hindi, only a real English sentence - 6+ words -
@@ -639,7 +653,7 @@ class Dialogue {
       if (b) {
         turn.brain = { intent: b.intent, ms: b.ms };
         // a switch the word check missed (a Teluglish / Hinglish sentence): the brain read the language from the words
-        if (this.autoLanguage && b.language && b.language !== this.language && !lg && text.trim().split(/\s+/).length >= (b.language === 'English' && st.spokeNative ? 6 : 3)) {
+        if (this.autoLanguage && !this.st.langLocked && b.language && b.language !== this.language && !lg && text.trim().split(/\s+/).length >= (b.language === 'English' && st.spokeNative ? 6 : 3)) {
           this.setLanguage(b.language);
         }
       }
@@ -938,9 +952,10 @@ class Dialogue {
     }
     if (st.unheard >= 3) return this.close(this.fallback(), 'could not hear the person clearly', this.P.audioClose);
     // one short word is what the listener gets wrong on a phone line ("yes" written "Come here"): a few words are asked for
-    if (st.step === 'identity' && this.language === 'English') return { say: this.again(this.keypad ? 'Sorry, I did not catch that. You can say yes, or press 1 on your phone.' : 'Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
+    if (st.step === 'identity' && this.keypad) return { say: this.again(this.P.keypadName), done: false };
+    if (st.step === 'identity' && this.language === 'English') return { say: this.again('Sorry, I did not catch that. You can say, yes, I am speaking.'), done: false };
     // on a phone call a key is heard for certain, whatever the line does to the voice (founder 2026-12-28)
-    if (this.keypad && this.language === 'English' && this.asksYesNo()) return { say: this.again(`${this.P.notClear} You can also press 1 for yes, or 2 for no.`), done: false };
+    if (this.keypad && this.asksYesNo()) return { say: this.again(`${this.P.notClear} ${this.P.keypad}`), done: false };
     return { say: this.again(st.unheard === 1 ? this.P.notClear : this.P.breaking), done: false };
   }
 
@@ -1426,4 +1441,4 @@ const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already
 // the steps whose question is a plain yes / no
 const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'loc_ok', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
-module.exports = { answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };
+module.exports = { firstLanguage, answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };

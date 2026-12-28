@@ -310,7 +310,8 @@ function prepareFixed(engines, S) {
   return S.LANGS.reduce((p, lang) => p.then(() => prepare(engines, [...(FILLERS[lang] ? [FILLERS[lang]] : []), ...Object.values(S.phrases(lang)).filter((t) => typeof t === 'string' && t && !t.includes('{'))], lang)).catch(() => {}), Promise.resolve());
 }
 
-const englishOnly = () => process.env.AI_VOICE_ENGLISH_ONLY !== '0';
+// 2026-12-28 ("respond to them in their language"): off unless asked for - AI_VOICE_ENGLISH_ONLY=1 keeps every call English
+const englishOnly = () => process.env.AI_VOICE_ENGLISH_ONLY === '1';
 
 // Plays PCM to Asterisk at real-time pace (20 ms frames). stop() = silence at once (barge-in).
 // Paced by the clock, not by the timer count: Windows timers fire every ~16 ms, so "one frame per tick" came out uneven
@@ -446,7 +447,9 @@ function handle(sock, engines, opts = {}) {
       const ask = cur === 'English' ? (STEP_HINT[d.st.step] || '').trim() : '';
       // an OPEN answer (which city, how many years, notice period, when to call) is heard by the more exact English model
       // English only: no other language is listened for, and the name check ("yes" was written "Come here") gets the exact model too
-      const only = englishOnly() && cur === 'English' && !d.scriptName;
+      // ...or the language is already settled by their first answer: only that one is listened for (quicker, no false switch)
+      const locked = !d.scriptName && (!!d.st.langLocked || (englishOnly() && cur === 'English'));
+      const only = locked && cur === 'English';
       // English only: EVERY answer gets the more exact model when the server has one (WHISPER_MODEL_OPEN; without it, no change)
       const exact = only || OPEN_STEPS.includes(d.st.step);
       const listen = (l) => (engines.sttEx ? engines.sttEx(pcm, l, l === 'English' ? ask : '', l === 'English' && exact) : engines.stt(pcm, l).then((t) => ({ text: t, conf: null })))
@@ -489,14 +492,14 @@ function handle(sock, engines, opts = {}) {
       // (the real call 2026-10-30 waited 3.8 s for them after Whisper).
       const spec = {};
       // (not on an open answer: the exact English model needs the CPU then)
-      if (engines.stt && !only && cur === 'English' && (!exact || spoken) && pcm.length >= A.RATE * 2 * 0.6) { const l = spoken || 'Telugu'; spec[l] = engines.stt(pcm, l).catch(() => ''); }
+      if (engines.stt && !locked && cur === 'English' && (!exact || spoken) && pcm.length >= A.RATE * 2 * 0.6) { const l = spoken || 'Telugu'; spec[l] = engines.stt(pcm, l).catch(() => ''); }
       {
         // ENGLISH MODE (2026-10-29: "madhyalo telugu or hindi use chesthey, sorry i cant understand ani ..."): the English
         // model turns Telugu into English-looking words, so a Telugu / Hindi sound is believed more easily there (0.6).
         // (Whisper's own any-language writing was tried and wrote Telugu as Tamil / Arabic letters on phone audio: not used.)
         const sure = cur === 'English' || pcm.length >= A.RATE * 2 * 2 ? 0.6 : 0.75;
-        if (only) {
-          first = await listen('English');
+        if (locked) {
+          first = await listen(cur);
         } else if (cur === 'English' && engines.hear) {
           // one Whisper pass: the language, and the English words only when it is English (2026-10-29: "chaala late")
           const h = await engines.hear(pcm, pcm.length >= A.RATE * 2 * 1.4 ? sure : 0.75, ask, exact).catch((e) => { log('hear failed:', e.message); return { lang: 'English', text: '', conf: null }; });
@@ -519,6 +522,22 @@ function handle(sock, engines, opts = {}) {
         const stopped = interrupted; interrupted = null;
         if (stopped && stopped.rest.length) { over = true; clearTimeout(fillT); clearTimeout(sureT); await say(stopped.rest.join(' ')); }
         return;
+      }
+      // THE FIRST ANSWER PICKS THE LANGUAGE of the whole call: heard in all three at once
+      if (!d.scriptName && !d.st.langLocked && !englishOnly() && d.st.step === 'identity' && engines.stt) {
+        const [en, te, hi] = await Promise.all([late(listen('English'), SECOND_MS, { text: '', conf: null }), ...['Telugu', 'Hindi'].map((l) => late(engines.stt(pcm, l).catch(() => ''), SECOND_MS, ''))]);
+        const pick = require('../dialogue').firstLanguage(en.text, te, hi); // eslint-disable-line global-require
+        if (DEBUG) debug(`${row.id} first answer: en "${en.text}" te "${te}" hi "${hi}" -> ${pick ? pick.lang : 'not sure'}`);
+        if (pick) {
+          if (overUs) { gen += 1; speaker.stop(); }
+          interrupted = null; d.st.langLocked = true;
+          if (pick.lang !== d.language) { d.setLanguage(pick.lang); prepareCall(engines, d, { ownOnly: true }); }
+          if (pick.lang !== 'English') spoken = pick.lang;
+          vad.learn(pcmIn);
+          if (opts.onHeard) opts.onHeard(pick.text, pick.lang);
+          await reply(pick.text, { heard: 'clear', lang: pick.lang });
+          return;
+        }
       }
       if (byScript) first = { text: '', conf: null }; // heard again below in the language found
       mark('decided');
@@ -582,7 +601,7 @@ function handle(sock, engines, opts = {}) {
       // (a Telugu sentence came out as "I'm going to get ready to cool", 41% English) or the words were a guess. Before asking
       // again, the Telugu and Hindi listeners try the same audio; clearly Telugu / Hindi words switch the call.
       let r2 = r;
-      if (['Telugu', 'Hindi'].includes(cur) && lang === cur && engines.stt && !nativeScore(r.text, cur)
+      if (!locked && ['Telugu', 'Hindi'].includes(cur) && lang === cur && engines.stt && !nativeScore(r.text, cur)
         && ['unclear', 'silence'].includes(require('../dialogue').classify(r.text).intent)) { // eslint-disable-line global-require
         const other = cur === 'Telugu' ? 'Hindi' : 'Telugu';
         const th = await teluguOrHindi(engines, pcm, cur, { ...spec, [cur]: r.text }, spoken);
@@ -603,7 +622,7 @@ function handle(sock, engines, opts = {}) {
           lang = ownLang; r2 = { text: own, conf: null }; heardAs = 'clear'; found = ownLang;
         }
       }
-      if (!only && cur === 'English' && lang === 'English' && engines.stt && unsureEn) {
+      if (!locked && cur === 'English' && lang === 'English' && engines.stt && unsureEn) {
         const th = await teluguOrHindi(engines, pcm, null, { ...spec }, spoken);
         const pick = th ? [th.lang, th.text] : null;
         if (DEBUG) debug(`${row.id} English unsure (${enProb == null ? '?' : enProb}, ${heardAs})${th ? `: Telugu ${th.sT} / Hindi ${th.sH} words -> ${th.lang}: ${th.text}` : ': no Telugu / Hindi words'}`);
@@ -686,9 +705,10 @@ function handle(sock, engines, opts = {}) {
     if (!row || !['calling', 'queued'].includes(row.status)) { log('unknown call', uuid); hangup(); return; }
     d = await require('../webTalk').dialogueFor(row); // eslint-disable-line global-require
     if (!d) { hangup(); return; }
-    // ENGLISH ONLY (founder 2026-12-26: "switched to hindi in middle of the call, only english lang u keep"): a phone call never
+    // THE LANGUAGE (founder 2026-12-28): picked from their first answer, see heard(). ENGLISH ONLY if asked (founder 2026-12-26: "switched to hindi in middle of the call, only english lang u keep"): a phone call never
     // changes language. AI_VOICE_ENGLISH_ONLY=0 goes back to following the person. A team's own agent script keeps its languages.
-    if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); d.keypad = true; }
+    if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); }
+    if (!d.scriptName) d.keypad = true;
     audio = require('./callAudio').recorder(row, log); // eslint-disable-line global-require
     // the short "okay" of this call's language, ready before the first answer (also when nothing was prepared while ringing)
     if (FILLER_MS && FILLERS[d.language]) voiceOf(engines, FILLERS[d.language], d.language, false).catch(() => {});

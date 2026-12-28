@@ -29,6 +29,7 @@ const talk = async (r, lang = 'Telugu', knowledge = []) => {
   const d = new Dialogue({ purpose: 'Screening', language: lang, data: S.buildData({ candidate: { name: 'Keerthi Rao' }, requirement: r, app: {} }), requirement: r, knowledge });
   const Y = { English: 'yes', Telugu: 'అవును', Hindi: 'हाँ' }[lang];
   d.start(); await d.hear(Y); await d.hear(Y); await d.hear(Y); // name, two minutes, tell me about it -> the job is told
+  if (d.st.step === 'loc_ok') await d.hear(Y); // the location is checked, then the rest of the job
   return d;
 };
 
