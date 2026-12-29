@@ -124,6 +124,42 @@ function capLabel(t) {
   return t.unit === 'unpaid' ? 'Unpaid' : `${t.cap}/${t.unit}`;
 }
 
+// MONTHLY RELEASE (founder 2026-12-29): the number typed here is released every month to every employee, starting with the running
+// month, and it decides the yearly total. Empty = the company's usual rule.
+function MonthlyRelease({ type, canEdit, onSaved }) {
+  const saved = type.monthlyRelease == null ? '' : String(type.monthlyRelease);
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setValue(saved); setError(''); }, [saved]);
+  if (type.unit === 'unpaid' || !type.active) return null;
+  if (!canEdit) return saved === '' ? null : <span className="cell-muted">{saved} a month</span>;
+  async function save() {
+    const v = value.trim();
+    const n = Number(v);
+    if (v !== '' && !(n >= 0 && n <= 31 && Number.isInteger(n * 2))) { setError('0 to 31, whole or half days'); return; }
+    const question = v === ''
+      ? `Stop the monthly release of ${type.name}? It goes back to the usual rule.`
+      : `Release ${n} day(s) of ${type.name} to every employee every month, starting this month? That is ${n * 12} a year. Days not used are saved until the leave year ends.`;
+    if (!window.confirm(question)) return;
+    setBusy(true); setError('');
+    try { await api.put(`/leave/types/${type.id}`, { monthlyRelease: v === '' ? null : n }); await onSaved(); } catch (e) { setError(e.response?.data?.error || 'Could not save it.'); }
+    setBusy(false);
+  }
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <input
+        type="number" min="0" max="31" step="0.5" value={value} placeholder="–" aria-label={`${type.name}: days released every month`}
+        data-testid={`monthly-${type.code}`} style={{ width: 62 }}
+        onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && value.trim() !== saved) save(); }}
+      />
+      <span className="cell-muted">a month</span>
+      {value.trim() !== saved && <button className="btn btn-sm" disabled={busy} onClick={save}>Save</button>}
+      {error && <span style={{ color: 'var(--red, #c0392b)', fontSize: 11.5 }}>{error}</span>}
+    </span>
+  );
+}
+
 // LEAVE BALANCE CARDS (founder 2026-10-26: "when an employee applies leave the leave cards must show"): one card per leave type -
 // what is available now (balance minus pending), "x left of y", and what is waiting. `avail` = GET /leave/availability types.
 export function LeaveBalanceCards({ avail, picked, onPick }) {
@@ -141,7 +177,9 @@ export function LeaveBalanceCards({ avail, picked, onPick }) {
             {t.limited
               ? (t.yearTotal != null ? `${t.remaining} left of ${t.total} released` : `${t.remaining} left of ${t.total}`)
               : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}
-            {t.yearTotal != null && <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>1 a month in turn: {(t.releaseMonths || []).join(', ')} · saved till 15 Dec{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>}
+            {t.every != null
+              ? <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>{t.every} released every month{t.carried != null ? '' : t.yearTotal != null ? ' · saved till 15 Dec' : ' · saved till the year ends'}{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>
+              : t.yearTotal != null && <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>1 a month in turn: {(t.releaseMonths || []).join(', ')} · saved till 15 Dec{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>}
           </div>
         </button>
       ))}
@@ -783,6 +821,7 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="cell-muted">{capLabel(t)}</span>
+                <MonthlyRelease type={t} canEdit={canEditPolicy} onSaved={onReload} />
                 {canEditPolicy && !t.policyLabel && <button className="btn btn-sm" onClick={() => editCap(t)}>Edit</button>}
                 {canEditPolicy && <button className="btn btn-sm" onClick={() => toggleType(t)}>{t.active ? 'Pause' : 'Resume'}</button>}
               </span>
@@ -876,6 +915,7 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
                       {' '}<b>Casual and Sick:</b> released one a pay month, in turn — <b>Sick in Jan, Mar, May, Jul, Sep, Nov</b> and <b>Casual in Feb, Apr, Jun, Aug, Oct, Dec</b> (6 each a year). A day not used is carried forward, month after month, and saved days can be taken together; what is still unused on 15 December lapses when the leave year ends.
                       {' '}<b>Earned:</b> 1 is added on every 16th and more can be applied while the balance lasts; what is not used moves to the next month, and at the year end (15 December 2027) it is carried to the next year or paid.
                       {' '}A new joiner gets the days of the pay months from the joining month on (joining 16 March 2027: Casual 5, Sick 4, Earned 9).
+                      {types.some((t) => t.monthlyRelease != null) && <><br /><b>Set in the list above, in place of this rule:</b> {types.filter((t) => t.monthlyRelease != null).map((t) => `${t.name} ${t.monthlyRelease} a month`).join(', ')}.</>}
                     </span>
                   </span>
                   <span className="status active">From 16 Dec 2026</span>

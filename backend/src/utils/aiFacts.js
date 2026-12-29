@@ -215,7 +215,8 @@ async function sectionPolicies(user, rich) {
   const lines = [];
   if (types.length) {
     const earned = await require('./leaveAccrual').context(); // eslint-disable-line global-require
-    const unit = (t) => (earned && earned.types.has(t.name) ? `${earned.perMonth} a month from the joining month, up to ${earned.types.get(t.name)} a year`
+    const every = (t) => (earned ? require('./leaveMonthly').daysFor(earned.typed.get(t.name), earned.month) : null); // eslint-disable-line global-require
+    const unit = (t) => (every(t) != null ? `${every(t)} released every month` : earned && earned.types.has(t.name) ? `${earned.perMonth} a month from the joining month, up to ${earned.types.get(t.name)} a year`
       : t.unit === 'month' ? `${t.cap}/month` : t.unit === 'unpaid' ? 'unpaid' : `${t.cap}/year`);
     lines.push(`Leave types: ${types.map((t) => `${clean(t.name, 40)} (${unit(t)}${t.carries ? ', carries forward' : ''})`).join('; ')}.`);
   }

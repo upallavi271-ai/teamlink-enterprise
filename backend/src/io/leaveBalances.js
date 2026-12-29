@@ -142,7 +142,7 @@ module.exports = {
     for (const v of valid) {
       try {
         const x = v.data;
-        const byHand = !!(earned && earned.types.has(x.type));
+        const byHand = !!(earned && (earned.types.has(x.type) || earned.typed.has(x.type)));
         // eslint-disable-next-line no-await-in-loop
         await prisma.$transaction(async (tx) => {
           let bal;

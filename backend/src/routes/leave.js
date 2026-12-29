@@ -30,6 +30,7 @@ const { employeeStatusMatches } = require('../utils/hrStatus'); // the Employee 
 const sickFirst = require('../utils/sickFirst'); // the first leave of every pay month counts as Sick Leave (2026-12-04)
 const deadline = require('../utils/leaveDeadline'); // a leave not decided by its date is rejected (policy of 16 Dec 2026)
 const accrual = require('../utils/leaveAccrual'); // Casual / Sick are earned one a month (2026-12-12)
+const MR = require('../utils/leaveMonthly'); // a monthly release typed on a leave type (2026-12-29)
 const applyLock = require('../utils/leaveApplyLock'); // the last duplicate check and the save, one person at a time (2026-12-07)
 
 const router = express.Router();
@@ -1264,7 +1265,9 @@ async function availabilityFor(employeeId, { on = null } = {}) {
   const year = earned ? accrual.yearFor(on, earned) : null;
   // Casual / Sick are released a pay month at a time (utils/policy2027.js): read for the pay month of the leave date, else the running one
   const readMonth = earned && earned.policy ? (on ? PC.monthOfDate(String(on).slice(0, 10), earned.cycle).month : earned.month) : null;
-  const rows = earned ? await accrual.apply(balances, { ctx: earned, year, month: on ? readMonth : null }) : balances;
+  // a monthly release typed on a type is read up to the month of the leave date too (a later month has released more by then)
+  const leaveMonth = earned && on && (earned.policy || earned.monthly.size) ? PC.monthOfDate(String(on).slice(0, 10), earned.cycle).month : null;
+  const rows = earned ? await accrual.apply(balances, { ctx: earned, year, month: leaveMonth }) : balances;
   const counted = new Set((await prisma.auditLog.findMany({
     where: { action: LEAVE_PRECOUNTED, entityId: { in: pending.map((p) => p.id) } }, select: { entityId: true },
   })).map((a) => a.entityId));
@@ -1289,9 +1292,9 @@ async function availabilityFor(employeeId, { on = null } = {}) {
     const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id) && accrual.pendingCounts(p, earned, year)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
     const remaining = b ? Math.max(0, b.total - b.taken) : 0;
     // Only a type with an entitlement (cap > 0, not unpaid) is held to it.
-    const limited = t.unit !== 'unpaid' && Number(t.cap || 0) > 0;
+    const limited = t.unit !== 'unpaid' && (Number(t.cap || 0) > 0 || !!(earned && earned.monthly.has(t.name)) || (b && b.every != null));
     return {
-      type: t.name, code: t.code, unit: t.unit, limited, earned: !!(earned && earned.types.has(t.name)),
+      type: t.name, code: t.code, unit: t.unit, limited, ...(b && b.every != null ? { every: b.every } : {}), earned: !!(earned && earned.types.has(t.name)),
       total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend,
       ...(b && b.yearTotal != null ? { yearTotal: b.yearTotal, used: b.used, lapsed: b.lapsed, releaseMonths: b.months, ...(readMonth ? { readMonth } : {}) } : {}), // Casual / Sick: released one a pay month
       ...(b && b.carried != null ? { carried: b.carried, added: b.added } : {}), // Earned Leave: brought in from the year before + added in this one
@@ -1490,6 +1493,13 @@ async function monthlyData(employees, year) {
       currentYear,
       currentMonth,
       ...(ledgers && ledgers.get(e.id) ? { ledger: P27.monthView(ledgers.get(e.id), Number(year)) } : {}),
+      // types with a monthly release typed on them: what each month released to this person
+      ...(earned && earned.monthly.size && Number(year) >= earned.ledgerYear ? {
+        typed: new Map([...earned.monthly].map(([name, entries]) => {
+          const list = accrual.releasedMonths(entries, e.dateOfJoining, Number(year), earned, gaps.get(e.id) || [], (exits.get(e.id) || {}).date || null);
+          return [name, { start: MR.firstFrom(entries), months: Object.fromEntries(list.map((m) => [m.key, m.days])) }];
+        })),
+      } : {}),
       ...(sick ? { portionsOf: (r) => sickFirst.byMonth(r, sick), moves: moved.filter((m) => inList.has(m.id)), sickType: sick.sick } : {}),
     });
     if (sick) {
@@ -1816,7 +1826,7 @@ router.put('/balances/:employeeId', requirePerm(null, 'hrms', 'Leave & Holidays'
   if (!employeeInScope(req.user, target)) return res.status(403).json(OUT_OF_SCOPE);
   // an earned type (Casual / Sick): the number not given is kept as it reads today, then the row is marked "set by hand"
   const earned = await accrual.context();
-  const byHand = !!(earned && earned.types.has(type));
+  const byHand = !!(earned && (earned.types.has(type) || earned.monthly.has(type) || earned.typed.has(type)));
   const stored = byHand ? await prisma.leaveBalance.findUnique({ where: { employeeId_type: { employeeId: req.params.employeeId, type } } }) : null;
   const [shown] = stored ? await accrual.apply([stored], { ctx: earned }) : [null];
   const newTotal = total != null ? Number(total) : (shown ? shown.total : undefined);
@@ -2041,14 +2051,22 @@ router.post('/:id/cancel', async (req, res, next) => {
 // ---- Leave policy: types, reasons, holidays (configurable by Super Admin/Admin) ----
 
 
+// The leave month running today, by the company's leave months (never before the policy's first month while the policy is on).
+async function runningLeaveMonth() {
+  const { cycle } = await require('../utils/leaveMonths').load(); // eslint-disable-line global-require
+  const month = PC.monthOfDate(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), cycle).month;
+  return (await P27.isOn()) && month < P27.FIRST_MONTH ? P27.FIRST_MONTH : month;
+}
+
 router.get('/types', async (req, res) => {
-  const types = await prisma.leaveType.findMany({ orderBy: { name: 'asc' } });
-  if (!(await P27.isOn())) return res.json(types);
+  const [types, policy, rules, month] = await Promise.all([prisma.leaveType.findMany({ orderBy: { name: 'asc' } }), P27.isOn(), MR.rules(), runningLeaveMonth()]);
   // the leave policy of 16 Dec 2026 fixes these three, whatever the limit typed on the type says (utils/policy2027.js)
-  const FIXED = { casual: ['6 a year', false], sick: ['6 a year', false], earned: ['12 a year (1 a month)', true] };
+  const FIXED = policy ? { casual: ['6 a year', false], sick: ['6 a year', false], earned: ['12 a year (1 a month)', true] } : {};
   return res.json(types.map((t) => {
     const fixed = FIXED[P27.kindOf(t.name)];
-    return fixed ? { ...t, policyLabel: fixed[0], carries: fixed[1] } : t;
+    const every = MR.daysFor(rules.get(t.name), month);
+    const label = every != null ? `${Math.round(every * 1200) / 100}/yr` : (fixed && fixed[0]);
+    return { ...t, monthlyRelease: every, ...(label ? { policyLabel: label } : {}), ...(fixed ? { carries: fixed[1] } : {}) };
   }));
 });
 
@@ -2060,10 +2078,22 @@ router.post('/types', require('../utils/internalHr').blockRoute('settings'), req
 });
 
 router.put('/types/:id', require('../utils/internalHr').blockRoute('settings'), requirePerm(null, 'hrms', 'Leave & Holidays', 'configure'), async (req, res) => {
-  const { cap, active } = req.body;
+  const { cap, active, monthlyRelease } = req.body;
+  const before = await prisma.leaveType.findUnique({ where: { id: req.params.id } });
+  if (!before) return res.status(404).json({ error: 'Leave type not found' });
+  // the days released to every employee every month, from the running leave month (utils/leaveMonthly.js). Empty = stop.
+  if (monthlyRelease !== undefined) {
+    if (before.unit === 'unpaid') return res.status(400).json({ error: 'An unpaid leave type has no days to release.' });
+    const clear = monthlyRelease === null || String(monthlyRelease).trim() === '';
+    const days = clear ? null : Number(monthlyRelease);
+    if (!clear && !(days >= 0 && days <= MR.MAX && Number.isInteger(days * 2))) return res.status(400).json({ error: `Days a month must be from 0 to ${MR.MAX}, in whole or half days.` });
+    const month = await runningLeaveMonth();
+    await MR.save(before.name, days, month, { keepPast: await P27.isOn() });
+    await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Leave monthly release set', entity: 'LeaveType', entityId: before.id, toValue: `${before.name}: ${clear ? 'stopped' : `${days} a month`} from ${month}` });
+  }
   const type = await prisma.leaveType.update({ where: { id: req.params.id }, data: { cap: cap != null ? Number(cap) : undefined, active } });
-  await logAudit({ userId: req.user.id, action: 'Leave type updated', entity: 'LeaveType', entityId: type.id });
-  res.json(type);
+  if (cap != null || active !== undefined) await logAudit({ userId: req.user.id, action: 'Leave type updated', entity: 'LeaveType', entityId: type.id });
+  return res.json(type);
 });
 
 router.get('/reasons', async (req, res) => {

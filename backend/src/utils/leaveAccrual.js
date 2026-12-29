@@ -10,6 +10,7 @@
 const prisma = require('../db');
 const PC = require('./payrollCycle');
 const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026: 1 Casual or Sick released a pay month in turn, Earned 1 a month and carried
+const MR = require('./leaveMonthly'); // a monthly release typed on a leave type (founder 2026-12-29)
 
 const KEY = 'leave.accrual';
 const HAND = 'Leave balance set by hand';
@@ -29,14 +30,19 @@ async function getSettings() {
 
 async function context(now = Date.now()) {
   const s = await getSettings();
-  if (!s.enabled) return null;
   const policy = await P27.isOn();
-  const types = (await prisma.leaveType.findMany()).filter((t) => t.active && t.unit !== 'unpaid' && Number(t.cap || 0) > 0 && (EARNED.test(t.name) || (policy && P27.kindOf(t.name) === 'earned')));
-  if (!types.length) return null;
+  // types with a monthly release typed on them. Where the policy is on, utils/policy2027.js counts Casual / Sick / Earned itself, so only
+  // the other types are counted here.
+  const typed = await MR.rules();
+  const monthly = policy ? new Map([...typed].filter(([name]) => P27.kindOf(name) === 'other')) : new Map(typed);
+  const active = (await prisma.leaveType.findMany()).filter((t) => t.active && t.unit !== 'unpaid');
+  [...monthly.keys()].forEach((name) => { if (!active.some((t) => t.name === name)) monthly.delete(name); });
+  const types = s.enabled ? active.filter((t) => !monthly.has(t.name) && Number(t.cap || 0) > 0 && (EARNED.test(t.name) || (policy && P27.kindOf(t.name) === 'earned'))) : [];
+  if (!types.length && !monthly.size) return null;
   const { cycle } = await require('./leaveMonths').load(); // eslint-disable-line global-require
   const month = PC.monthOfDate(todayIst(now), cycle).month;
   return {
-    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear), policy,
+    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear), policy, monthly, typed,
     // under the policy the yearly limit of the years BEFORE it stays 12, whatever the types are set to from now on
     types: new Map(types.map((t) => { const cap = t.unit === 'month' ? Number(t.cap) * 12 : Number(t.cap); return [t.name, policy ? Math.max(cap, 12) : cap]; })),
   };
@@ -82,6 +88,7 @@ function yearsOf(row, amount, ctx, calendar) {
 async function apply(rows, { ctx = undefined, on = null, year = null, month = null } = {}) {
   const c = ctx === undefined ? await context() : ctx;
   if (!c || !rows.length) return rows;
+  if (c.monthly && c.monthly.size) rows = await applyMonthly(rows, c, Math.max(c.ledgerYear, year ? Number(year) : yearFor(on, c)), month); // eslint-disable-line no-param-reassign
   const mine = rows.filter((b) => c.types.has(b.type));
   if (!mine.length) return rows;
   const wanted = Math.max(c.ledgerYear, year ? Number(year) : yearFor(on, c));
@@ -101,6 +108,7 @@ async function apply(rows, { ctx = undefined, on = null, year = null, month = nu
         ...b, total: mineNow.total, taken: mineNow.taken,
         ...(mineNow.yearTotal != null ? { used: mineNow.used, lapsed: mineNow.lapsed, yearTotal: mineNow.yearTotal, months: mineNow.months } : {}), // Casual / Sick: released a month at a time
         ...(mineNow.carried != null ? { carried: mineNow.carried, added: mineNow.added } : {}),
+        ...(mineNow.every != null ? { every: mineNow.every } : {}), // a monthly release typed on the type
       } : b;
     });
   }
@@ -140,8 +148,71 @@ async function apply(rows, { ctx = undefined, on = null, year = null, month = nu
   });
 }
 
+// The month a leave year is read to: the running one, or the month of the leave being applied for when that is later.
+const readTo = (year, ctx, month) => {
+  const usual = year === ctx.year ? ctx.month : (year > ctx.year ? `${year}-01` : `${year}-12`);
+  return month && month.startsWith(`${year}-`) && month > usual ? month : usual;
+};
+// The pay months of `year` that released days of a type to one person, up to the running month (or `month` when later): [{ key, days }]
+function releasedMonths(entries, joinedOn, year, ctx, gaps = [], leftOn = null, month = null) {
+  return monthKeys(joinedOn, year, { ...ctx, year, month: readTo(year, ctx, month) }, gaps, leftOn)
+    .map((key) => ({ key, days: MR.daysFor(entries, key) })).filter((m) => m.days != null);
+}
+
+/**
+ * Rows of the types with a monthly release, for one leave year: total = the days released so far this year, taken = the approved leave
+ * dated in it from the month the release started. A total HR set by hand stays until the year ends.
+ */
+async function applyMonthly(rows, c, year, month = null) {
+  const mine = rows.filter((b) => c.monthly.has(b.type));
+  if (!mine.length) return rows;
+  const ids = [...new Set(mine.map((b) => b.employeeId))];
+  const from = PC.cycleOf(`${year}-01`, c.cycle).from;
+  const [emps, requests, byHand] = await Promise.all([
+    prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, dateOfJoining: true } }),
+    prisma.leaveRequest.findMany({
+      where: { employeeId: { in: ids }, type: { in: [...c.monthly.keys()] }, status: { in: USED }, toDate: { gte: from } },
+      select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, reason: true },
+    }),
+    prisma.auditLog.findMany({
+      where: { action: HAND, entityId: { in: mine.map((b) => b.id).filter(Boolean) }, createdAt: { gte: new Date(`${from}T00:00:00+05:30`) } },
+      select: { entityId: true },
+    }),
+  ]);
+  const joined = new Map(emps.map((e) => [e.id, e.dateOfJoining]));
+  const gaps = await require('./attendanceDays').rejoinGapsFor(prisma, ids); // eslint-disable-line global-require
+  const exits = await require('./exitDate').exitDatesFor(ids).catch(() => new Map()); // eslint-disable-line global-require
+  const charged = await require('./leaveCharge').chargedMap(requests.map((r) => r.id)); // eslint-disable-line global-require
+  const calendar = requests.length ? await require('./leaveDays').load(`${year - 1}-12-01`, `${year + 1}-01-31`) : null; // eslint-disable-line global-require
+  const { daysOf } = require('./sickFirst'); // eslint-disable-line global-require
+  const taken = new Map(); // employee|type -> days
+  requests.forEach((r) => {
+    const amount = charged.has(r.id) ? charged.get(r.id) : Number(r.days == null ? 1 : r.days);
+    const start = MR.firstFrom(c.monthly.get(r.type));
+    daysOf(r, { calendar }, amount).forEach((d) => {
+      const key = payMonth(d.date, c);
+      if (Number(key.slice(0, 4)) !== year || (start && key < start)) return;
+      const k = `${r.employeeId}|${r.type}`;
+      taken.set(k, r2((taken.get(k) || 0) + d.amount));
+    });
+  });
+  const set = new Set(byHand.map((a) => a.entityId));
+  return rows.map((b) => {
+    if (!c.monthly.has(b.type)) return b;
+    const entries = c.monthly.get(b.type);
+    const every = MR.daysFor(entries, readTo(year, c, month));
+    if (set.has(b.id)) return { ...b, every };
+    const months = releasedMonths(entries, joined.get(b.employeeId), year, c, gaps.get(b.employeeId) || [], (exits.get(b.employeeId) || {}).date || null, month);
+    return { ...b, total: r2(months.reduce((n, m) => n + m.days, 0)), taken: taken.get(`${b.employeeId}|${b.type}`) || 0, every };
+  });
+}
+
 // Waiting requests of an earned type count only against their own leave year.
 function pendingCounts(row, ctx, year) {
+  if (ctx && ctx.monthly && ctx.monthly.has(row.type) && row.fromDate) {
+    const start = MR.firstFrom(ctx.monthly.get(row.type));
+    return Math.max(ctx.ledgerYear, yearOf(row.fromDate, ctx)) === year && (!start || payMonth(row.fromDate, ctx) >= start);
+  }
   if (!ctx || !ctx.types.has(row.type) || !row.fromDate) return true;
   return Math.max(ctx.ledgerYear, yearOf(row.fromDate, ctx)) === year;
 }
@@ -172,6 +243,12 @@ function capShift(shift, rows, ctx) {
 // The line the balance screens show while the rule is on.
 const NOTE = 'Casual and Sick Leave are added 1 each pay month, from the joining month. Days not used lapse when the leave year ends (15 December).';
 
-const noteFor = (ctx) => (ctx && ctx.policy && ctx.year >= P27.FIRST_YEAR ? P27.NOTE : NOTE);
+const noteFor = (ctx) => {
+  const lines = [...((ctx && ctx.typed) || new Map())].map(([name, list]) => { const n = MR.daysFor(list, ctx.month); return n == null ? null : `${name}: ${n} released every month (${r2(n * 12)} a year).`; }).filter(Boolean);
+  if (ctx && ctx.policy && ctx.year >= P27.FIRST_YEAR) return [P27.NOTE, ...(lines.length ? ['Set in Leave Types since:', ...lines] : [])].join(' ');
+  if (ctx && ctx.types.size) lines.unshift(NOTE);
+  else if (lines.length) lines.push('Days not used are saved until the leave year ends.');
+  return lines.join(' ');
+};
 
-module.exports = { noteFor, KEY, HAND, NOTE, getSettings, context, apply, capShift, pendingCounts, monthKeys, monthsEarned, yearOf, yearFor };
+module.exports = { noteFor, KEY, HAND, NOTE, getSettings, context, apply, releasedMonths, capShift, pendingCounts, monthKeys, monthsEarned, yearOf, yearFor };

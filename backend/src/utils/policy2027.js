@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const PC = require('./payrollCycle');
+const MR = require('./leaveMonthly'); // a monthly release typed on a leave type replaces the policy's release of it (founder 2026-12-29)
 
 const KEY = 'leave.policy2027';
 const FROM = '2026-12-16';
@@ -60,13 +61,24 @@ const onRolls = (key, p) => !(p.joined && key < p.joined) && !inGap(key, p.cycle
 // 1 Sick, the 2nd, 4th, 6th ... (Feb, Apr, Jun ...) 1 Casual. 'January' is the pay month 16 Dec - 15 Jan.
 const releasedKind = (key) => (Number(String(key).slice(5)) % 2 === 1 ? 'sick' : 'casual');
 
-// Casual and Sick days a leave year gives one person: 1 for every pay month of the year they are on the rolls, Sick in the odd months and
-// Casual in the even ones (a full year 6 + 6; a joiner of 16 Mar 2027 is on the rolls from April: 5 Casual + 4 Sick). -> { casual, sick }
+// What one pay month releases to a person on the rolls: { cl, sl, el }. The policy's own count, unless a monthly release is typed on the
+// leave type (p.monthly, from people()): then that many days of it every month.
+function releaseOf(key, p) {
+  const usual = { casual: releasedKind(key) === 'casual' ? 1 : 0, sick: releasedKind(key) === 'sick' ? 1 : 0, earned: 1 };
+  const days = (kind) => { const n = p.monthly ? MR.daysFor(p.monthly.get(kind), key) : null; return n == null ? usual[kind] : n; };
+  return { cl: days('casual'), sl: days('sick'), el: days('earned') };
+}
+
+// Casual and Sick days a leave year gives one person, over the pay months they are on the rolls. Usual rule: 1 a month, Sick in the odd
+// months and Casual in the even ones (a full year 6 + 6; a joiner of 16 Mar 2027: 5 Casual + 4 Sick). -> { casual, sick }
 function entitlement(year, p) {
   const out = { casual: 0, sick: 0 };
   for (let m = 1; m <= 12; m += 1) {
     const key = `${year}-${String(m).padStart(2, '0')}`;
-    if (onRolls(key, p)) out[releasedKind(key)] += 1;
+    if (!onRolls(key, p)) continue; // eslint-disable-line no-continue
+    const add = releaseOf(key, p);
+    out.casual = r2(out.casual + add.cl);
+    out.sick = r2(out.sick + add.sl);
   }
   return out;
 }
@@ -112,8 +124,8 @@ function withSundays(days) {
  * days: [{ date, type, amount }]; p: { joined (month key), gaps, cycle }; upto: the running pay month - Earned days are added up to it;
  * ref: the pay month the balance is read for (the running one, or the month of a leave being applied for): Casual / Sick days still
  * unused in a leave year that ended before it have lapsed.
- * -> Map(monthKey -> { entitlement, earned, released ('casual' | 'sick' | null: the day this month releases), before: {cl,sl,el} (the
- *    month's balance as it opens, saved days included), after: {cl,sl,el}, used: {cl,sl}, lapsed: {cl,sl} })
+ * -> Map(monthKey -> { entitlement, earned, add: {cl,sl} (what this month releases), before: {cl,sl,el} (the month's balance as it
+ *    opens, saved days included), after: {cl,sl,el}, used: {cl,sl}, lapsed: {cl,sl} })
  */
 function walk(days, p, upto, ref = upto) {
   const byMonth = new Map();
@@ -127,14 +139,13 @@ function walk(days, p, upto, ref = upto) {
   const bal = { cl: 0, sl: 0, el: 0 };
   for (let key = FIRST_MONTH; key <= lastDay; key = PC.addMonths(key, 1)) {
     const year = Number(key.slice(0, 4));
-    const rolls = onRolls(key, p);
-    const earned = key <= upto && rolls ? 1 : 0;
+    const add = onRolls(key, p) ? releaseOf(key, p) : { cl: 0, sl: 0, el: 0 };
+    const earned = key <= upto ? add.el : 0;
     bal.el = r2(bal.el + earned);
-    // the month's Casual or Sick day is added to what was saved in this leave year; a new leave year starts with none
+    // the month's Casual / Sick days are added to what was saved in this leave year; a new leave year starts with none
     if (key.endsWith('-01')) { bal.cl = 0; bal.sl = 0; }
-    const released = rolls ? releasedKind(key) : null;
-    if (released === 'casual') bal.cl = r2(bal.cl + 1);
-    if (released === 'sick') bal.sl = r2(bal.sl + 1);
+    bal.cl = r2(bal.cl + add.cl);
+    bal.sl = r2(bal.sl + add.sl);
     const before = { ...bal };
     const list = byMonth.get(key) || [];
     const take = monthAllocator(bal);
@@ -144,7 +155,7 @@ function walk(days, p, upto, ref = upto) {
     const over = key.endsWith('-12') && key < ref;
     const lapsed = over ? { cl: bal.cl, sl: bal.sl } : { cl: 0, sl: 0 };
     if (over) { bal.cl = 0; bal.sl = 0; }
-    out.set(key, { entitlement: entitlement(year, p), earned, released, before, after: { ...bal }, used, lapsed });
+    out.set(key, { entitlement: entitlement(year, p), earned, add: { cl: add.cl, sl: add.sl }, before, after: { ...bal }, used, lapsed });
   }
   return out;
 }
@@ -154,8 +165,11 @@ async function people(employeeIds, cycle) {
   const rows = await prisma.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, dateOfJoining: true } });
   const gaps = await require('./attendanceDays').rejoinGapsFor(prisma, employeeIds); // eslint-disable-line global-require
   const exits = await require('./exitDate').exitDatesFor(employeeIds).catch(() => new Map()); // eslint-disable-line global-require
+  const set = await MR.rules();
+  const monthly = new Map(); // 'casual' | 'sick' | 'earned' -> the release typed on that leave type
+  set.forEach((list, type) => { const k = kindOf(type); if (k !== 'other') monthly.set(k, list); });
   return new Map(rows.map((e) => [e.id, {
-    cycle, gaps: gaps.get(e.id) || [], joined: joinMonth(e.dateOfJoining, cycle), joinedOn: e.dateOfJoining ? day(e.dateOfJoining) : null,
+    cycle, monthly, gaps: gaps.get(e.id) || [], joined: joinMonth(e.dateOfJoining, cycle), joinedOn: e.dateOfJoining ? day(e.dateOfJoining) : null,
     leftOn: (exits.get(e.id) || {}).date || null, // the last working day, when the person has one on record
   }]));
 }
@@ -214,11 +228,12 @@ async function balanceViews(employeeIds, year, { month, cycle = null, castMonth 
     const ent = entitlement(year, person);
     const readTo = ref > `${year}-12` ? `${year}-12` : ref; // a finished year is read to its end
     const read = inYear.filter(([k]) => k <= readTo).map(([, v]) => v);
+    const everyOf = (kind) => { const n = person.monthly ? MR.daysFor(person.monthly.get(kind), ref > `${year}-12` ? `${year}-12` : ref) : null; return n == null ? {} : { every: n }; };
     const kindView = (kind) => {
       const k = kind === 'casual' ? 'cl' : 'sl';
       const used = r2(read.reduce((n, m) => n + m.used[k], 0));
       const lapsed = r2(read.reduce((n, m) => n + m.lapsed[k], 0));
-      return { total: r2(read.filter((m) => m.released === kind).length), taken: r2(used + lapsed), used, lapsed, yearTotal: ent[kind], months: releaseMonths(kind) };
+      return { total: r2(read.reduce((n, m) => n + m.add[k], 0)), taken: r2(used + lapsed), used, lapsed, yearTotal: ent[kind], months: releaseMonths(kind), ...everyOf(kind) };
     };
     const items = inYear.map(([, v]) => v);
     let elTotal = 0; let elLeft = 0; let elCarried = 0;
@@ -236,7 +251,7 @@ async function balanceViews(employeeIds, year, { month, cycle = null, castMonth 
     }
     out.set(id, {
       casual: kindView('casual'), sick: kindView('sick'),
-      earned: { total: elTotal, taken: r2(elTotal - elLeft), carried: elCarried, added: r2(elTotal - elCarried) }, // carried in from the year before + added in this one
+      earned: { total: elTotal, taken: r2(elTotal - elLeft), carried: elCarried, added: r2(elTotal - elCarried), ...everyOf('earned') }, // carried in from the year before + added in this one
     });
   });
   return out;
@@ -250,7 +265,8 @@ function monthView(entry, year) {
   const out = {};
   ['casual', 'sick', 'earned'].forEach((k) => { out[k] = { credited: {}, taken: {}, lapsed: {} }; });
   [...entry.months].filter(([key]) => Number(key.slice(0, 4)) === year).forEach(([key, m]) => {
-    if (m.released) out[m.released].credited[key] = 1;
+    if (m.add.cl) out.casual.credited[key] = m.add.cl;
+    if (m.add.sl) out.sick.credited[key] = m.add.sl;
     out.casual.taken[key] = m.used.cl;
     out.casual.lapsed[key] = m.lapsed.cl;
     out.sick.taken[key] = m.used.sl;
@@ -344,7 +360,7 @@ function freeDays({ kind, month, booked, person }) {
 function savedUsed({ booked, keys, person }) {
   const last = `${[...keys].sort().pop().slice(0, 4)}-12`;
   const months = walk(booked, person, last, last);
-  return new Map(keys.map((k) => { const m = months.get(k); return [k, m ? r2(Math.max(0, m.used.cl + m.used.sl - (m.released ? 1 : 0))) : 0]; }));
+  return new Map(keys.map((k) => { const m = months.get(k); return [k, m ? r2(Math.max(0, m.used.cl + m.used.sl - (m.add.cl + m.add.sl))) : 0]; }));
 }
 
 // What stops this Casual / Sick application (null = the saved days cover it).
@@ -364,12 +380,14 @@ function carryProblem({ type, wanted, existing, person }) {
   const name = kind === 'casual' ? 'Casual' : 'Sick';
   const on = first.split('-').reverse().join('-');
   const have = free > 0 ? `You have only ${free} ${name} Leave day(s) for ${on}` : `You have no ${name} Leave day left for ${on}`;
-  return `${have}. 1 is released in each of ${releaseMonths(kind).join(', ')}, and unused days are saved until 15 Dec. Apply Earned or Planned Leave for the rest.`;
+  const every = person.monthly ? MR.daysFor(person.monthly.get(kind), monthOf({ date: first })) : null;
+  const how = every == null ? `1 is released in each of ${releaseMonths(kind).join(', ')}` : `${every} is released every month`;
+  return `${have}. ${how}, and unused days are saved until 15 Dec. Apply Earned or Planned Leave for the rest.`;
 }
 
 const NOTE = 'From 16 December 2026: 1 Casual or 1 Sick Leave is released each pay month, in turn (Sick in Jan, Mar, May, Jul, Sep, Nov; Casual in Feb, Apr, Jun, Aug, Oct, Dec: 6 + 6 a year); a day not used is carried forward and lapses on 15 December, when the leave year ends. 1 Earned Leave is added on the 16th of each month (carried forward, into the next year too). Saved Casual and Sick days can be taken together; further days are planned leave.';
 
 module.exports = {
   KEY, FROM, FIRST_MONTH, FIRST_YEAR, DAY_BASIS, NOTE, getSettings, isOn, appliesTo, appliesMonth, kindOf, entitlement, releasedKind, releaseMonths, monthAllocator, withSundays,
-  walk, ledgers, balanceViews, monthView, approvedDays, allocateRows, isPartMonth, noticeProblem, freeDays, savedUsed, carryProblem, people,
+  releaseOf, walk, ledgers, balanceViews, monthView, approvedDays, allocateRows, isPartMonth, noticeProblem, freeDays, savedUsed, carryProblem, people,
 };

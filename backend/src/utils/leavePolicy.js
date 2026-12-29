@@ -216,7 +216,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 //   credited and the table says so.
 // portionsOf / moves / sickType: the first-leave-of-the-month rule (utils/sickFirst.js) - months are then pay months, and the days it
 // counts as Sick Leave leave their own type and show under Sick.
-function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null, earned = null, ledger = null }) {
+function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null, earned = null, ledger = null, typed = null }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`);
   return types.map((t) => {
     const bal = balances.find((b) => b.type === t.name) || null;
@@ -237,7 +237,10 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     const credited = {};
     // the leave policy of 16 Dec 2026: what was added and used, month by month, from its own ledger (utils/policy2027.js monthView)
     const own = ledger && ledger[require('./policy2027').kindOf(t.name)]; // eslint-disable-line global-require
-    if (own) {
+    const every = !own && typed && typed.get(t.name); // { start: monthKey, months: { key: days } } - a monthly release typed on the type
+    if (every) {
+      Object.assign(credited, every.months);
+    } else if (own) {
       Object.assign(credited, own.credited);
       Object.keys(taken).forEach((k) => { delete taken[k]; });
       Object.assign(taken, own.taken);
@@ -255,6 +258,8 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     let running = 0;
     const released = !!(own && own.lapsed && ['casual', 'sick'].includes(require('./policy2027').kindOf(t.name))); // eslint-disable-line global-require
     const rows = months.map((k) => {
+      // before the month a monthly release started there is no balance to show: only what was taken
+      if (every && k < every.start) return { month: k, label: monthLabel(k), opening: 0, credited: 0, taken: round2(taken[k] || 0), pending: round2(pending[k] || 0), closing: 0 };
       const opening = round2(running);
       const c = credited[k] || 0; const tk = round2(taken[k] || 0); const pe = round2(pending[k] || 0);
       const lp = released ? round2(own.lapsed[k] || 0) : 0; // Casual / Sick never used lapse when the leave year ends
@@ -269,7 +274,7 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       months: rows,
       totals: { credited: round2(rows.reduce((s, r) => s + r.credited, 0)), taken: takenYear, pending: pendingYear, closing: rows[11].closing },
       onRecord: bal && year === currentYear ? { total: bal.total, taken: bal.taken, remaining: Math.max(0, bal.total - bal.taken) } : null,
-      reconcileNote: bal && year === currentYear && Math.abs(bal.taken - takenYear) > 1e-9
+      reconcileNote: !every && bal && year === currentYear && Math.abs(bal.taken - takenYear) > 1e-9
         ? `Balance on record counts ${bal.taken} day(s) taken; approved requests in ${year} add up to ${takenYear}. The difference is days the PulseHRM export counted (e.g. pending leave) or leave taken outside this history.`
         : null,
     };
