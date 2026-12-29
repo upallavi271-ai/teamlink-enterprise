@@ -175,12 +175,28 @@ async function bdes() {
   const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, role: true, atsRole: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
   return rows.filter((u) => String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined, teamLead: u.role === 'TL' || u.atsRole === 'TL' }));
 }
+// THE BD SEATS TODAY (BDE-EDU-1, BDE-MED, BDE-MFG-2): they are not recruiter / TL seats, so seatList() does not have them. The Job Portal
+// reads the department from the seat, so a BD person sees that department's candidates (founder 2026-12-29: "hrms nunchi tisuko").
+async function bdSeats() {
+  const day = today();
+  const rows = await prisma.positionAssignment.findMany({
+    where: { position: { code: { startsWith: 'BDE' }, active: true } },
+    select: { fromDate: true, toDate: true, position: { select: { code: true } }, employee: { select: { email: true, user: { select: { email: true } } } } },
+  });
+  const by = new Map();
+  for (const a of rows.filter((x) => holdsOn(x, day))) {
+    const email = emailOf(a.employee);
+    if (email && !(by.get(email) || []).includes(a.position.code)) by.set(email, [...(by.get(email) || []), a.position.code]);
+  }
+  return by;
+}
 async function ensureBdes({ apply = false, users = null } = {}) {
   const list = users || await bdes();
   if (!list.length) return { dryRun: !apply, results: [] };
   // the seat(s) each one holds today, for the team's import table
   const seatOf = new Map();
   for (const s of await seatList().catch(() => [])) if (s.holder) seatOf.set(s.holder.email, [...(seatOf.get(s.holder.email) || []), s.code]);
+  for (const [email, codes] of await bdSeats().catch(() => new Map())) seatOf.set(email, codes); // the BD seat says the department
   const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
   const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
     method: 'POST', timeoutMs: 60000,
@@ -248,4 +264,4 @@ function closeLeftQuietly() {
     .catch(() => null);
 }
 
-module.exports = { hrs, ensureHrs, ensureHrsQuietly, leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
+module.exports = { bdSeats, hrs, ensureHrs, ensureHrsQuietly, leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
