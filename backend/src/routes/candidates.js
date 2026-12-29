@@ -30,6 +30,7 @@ const { currentFollowUpsByApplication, CALL_RESULTS } = require('../utils/follow
 // C1 (2026-10-03): Last contact + the Not followed up / Due today / Followed up badge.
 const FV = require('../utils/followupVisibility');
 const SALARY = require('../utils/salaryFit'); // salary: required on create, the Salary fit %, one helper
+const { typedMobileError } = require('../utils/messagingCore'); // a typed mobile number must have the right number of digits
 const FB = require('../utils/fitBreakdown'); // the Fit breakdown (Resume · AI · Location · Salary) + who sees how much
 const PT = require('../utils/pipelineTally'); // one definition of every Candidates & Pipeline count
 const { hasPersonQuery, attributedApplications } = require('../utils/workers');
@@ -4149,6 +4150,8 @@ router.post('/', requirePerm('ats', 'candidates', 'Add Candidate', 'create'), as
   // Prototype saveNewCandidate() (line 8304) required fields, in its order.
   if (!data.name) return res.status(400).json({ error: 'First name is required.' });
   if (!phone) return res.status(400).json({ error: 'Mobile is required.' });
+  const badPhone = typedMobileError(phone);
+  if (badPhone) return res.status(400).json({ error: badPhone, field: 'phone' });
   // Email is OPTIONAL (founder 2026-11-10: "add candidates loo email compulsory anii unadhii adhii remove cehyuu"): a candidate with only a
   // mobile number is saved, and the Job Portal login then goes to that number by SMS / WhatsApp (embed/teamlink-integration.mjs loginMessage).
   if (!String(data.skills || '').trim()) return res.status(400).json({ error: 'Enter at least one mandatory skill.' });
@@ -4355,6 +4358,11 @@ router.put('/:id', requirePerm('ats', 'candidates', 'Candidate Master', 'edit'),
   // is refused, not edited by id.
   const loaded = await loadInScope(req, res);
   if (!loaded) return undefined;
+  // A number being CHANGED must be a whole mobile number; an old record can still be edited around the number it has.
+  if (req.body.phone && String(req.body.phone).replace(/\D/g, '') !== String(loaded.candidate.phone || '').replace(/\D/g, '')) {
+    const badPhone = typedMobileError(req.body.phone);
+    if (badPhone) return res.status(400).json({ error: badPhone, field: 'phone' });
+  }
   // Changing the phone / email to one another candidate already has would
   // make a duplicate by the back door — refused the same way as a create.
   const changedContact = (req.body.phone !== undefined && phoneKeys(req.body.phone).join() !== phoneKeys(loaded.candidate.phone).join())

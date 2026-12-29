@@ -49,6 +49,19 @@ function normalizeMobile(raw, { defaultCc = DEFAULT_CC } = {}) {
   return { ok: true, e164: digits, national: digits, cc: null };
 }
 
+// A NUMBER A PERSON TYPES (2026-12-29: a candidate was saved with 13 digits, the message went out as a foreign +979 number and Meta only said "Something
+// went wrong"): without "+" or "00" it must be an Indian mobile - 10 digits, or with 0 / 91 in front. -> the words to show, or '' (fine). Only the screens
+// that save a typed number ask this: normalizeMobile stays lenient, because incoming chats give other countries' numbers without "+".
+function typedMobileError(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (text.startsWith('+') || text.startsWith('00')) { const m = normalizeMobile(text); return m.ok ? '' : m.reason; }
+  let digits = text.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 10) return '';
+  return `Mobile number has ${digits.length} digits; it needs 10. For another country, start with +.`;
+}
+
 function maskMobile(raw) {
   const d = String(raw || '').replace(/\D/g, '');
   if (d.length < 4) return null;
@@ -139,7 +152,7 @@ function tidy(text) {
 }
 
 module.exports = {
-  normalizeMobile, maskMobile, maskEmail, validEmail,
+  normalizeMobile, typedMobileError, maskMobile, maskEmail, validEmail,
   providerBase, devOverride, loopback,
   httpJson, isTransientHttp, acquire, ratePerSec, tidy,
 };
