@@ -252,7 +252,7 @@ const PIPE_SUBS = [
   { id: 'joined', label: 'Joined', hint: 'Joined / hired', say: 'People who joined, with the joining date.' },
   { id: 'rejected', label: 'Rejected', hint: 'Rejected applications — kept, never deleted', say: 'Rejected applications. Kept, never deleted.' },
   // owner 2026-12-29: not interested / did not attend / not selected close that job only - those people are sent to another requirement
-  { id: 'available', label: 'Available', hint: 'Not interested, did not attend or not selected — free for another requirement', say: 'Free for another requirement. Tick the rows, then “Add to requirement”.' },
+  { id: 'available', label: 'Available', hint: 'Not interested, declined, dropped, did not attend or not selected — free for another requirement', say: 'Free for another requirement. Tick the rows, then “Add to requirement”.' },
 ];
 const MASTER_SUBS = [
   { id: 'all', label: 'All people', hint: 'Every person you can see — one row each, however many requirements' },

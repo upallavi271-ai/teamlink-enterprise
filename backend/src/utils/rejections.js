@@ -44,8 +44,11 @@ function sideLabel(side) {
 // CLOSED FOR THIS JOB, STILL FREE FOR ANOTHER (owner 2026-12-29: "not interested / interview not attended / not selected must not go
 // into Rejected - we send their profile to another requirement"). Lists show such a row under "Available"; the step stays REJECTED, so
 // the job's history, reports and "Open again" are unchanged. The imported sheets' wordings mean the same three things.
+// Same day: "move Candidate declined and dropped to Available too".
 const FREE_WORDS = new Map([
   ['not interested', 'Not interested'],
+  ['candidate declined', 'Candidate declined'],
+  ['candidate dropped', 'Candidate dropped'],
   ['did not attend interview', 'Did not attend'],
   ['did not attend the interview', 'Did not attend'],
   ['not selected', 'Not selected'],
@@ -53,17 +56,17 @@ const FREE_WORDS = new Map([
   ['rejected in interview', 'Not selected'],
   ['rejected in the interview', 'Not selected'],
 ]);
-// a typed reason ("Write my own reason") is filed under "Other": it counts when it STARTS with one of the three
-const FREE_TYPED = /^\s*(not interested|interview not attended|not attended|did not attend|not selected)\b/i;
+// a typed reason ("Write my own reason") is filed under "Other": it counts when it STARTS with one of these words
+const FREE_TYPED = /^\s*(not interested|interview not attended|not attended|did not attend|not selected|candidate declined|candidate dropped)\b/i;
 /** The word to show for an index record that leaves the person free for another job, else null. */
 function freeWordOf(rec) {
   if (!rec || rec.kind === 'do_not_use') return null;
   const reason = String(rec.reason || '').trim().toLowerCase();
   if (FREE_WORDS.has(reason)) return FREE_WORDS.get(reason);
+  if (reason === 'dropped' && rec.side === 'Candidate') return 'Candidate dropped'; // the bare word counts only when the candidate said no
   const typed = reason === 'other' ? FREE_TYPED.exec(String(rec.detail || '')) : null;
   if (!typed) return null;
-  const said = typed[1].toLowerCase();
-  return said === 'not interested' ? 'Not interested' : (said === 'not selected' ? 'Not selected' : 'Did not attend');
+  return FREE_WORDS.get(typed[1].toLowerCase()) || 'Did not attend'; // the other typed openings all mean "did not attend"
 }
 /** A list row of such a person: flag it and change the WORDS only. ix = index(). */
 function showAsFree(row, ix, applicationId) {
