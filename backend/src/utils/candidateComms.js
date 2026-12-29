@@ -249,13 +249,13 @@ async function recordStageCommunications({
   if (application && (application.source === 'TeamLink Job Portal' || application.portalImportedAt)) {
     try { require('./jobPortalBridge').pushStagesSoon(); } catch { /* the hourly sync still carries it */ } // eslint-disable-line global-require
   }
-  // AN OLD INTERVIEW BEING CLEANED UP MAILS NOBODY (owner 2026-12-26: "they were interviewed long ago, why would we mail them now"):
-  // a person whose interview was more than 2 days ago and who is moved to Interview done / Hold / Rejected gets no automatic message.
-  // The stop rules and the portal update above have already run; a recruiter can still message the person by hand.
-  // The recruiter's own tick decides first (utils/tellChoice.js): "no" sends nothing for any step, "yes" sends also for an old interview.
+  // OLD RECORDS BEING CLEANED UP MAIL NOBODY (owner 2026-12-26 and 2026-12-29: "we are updating old ones now - no mails must go"):
+  // Interview done / Hold / Rejected is messaged ONLY when the person at the screen ticks "Send message to candidate"
+  // (utils/tellChoice.js). A screen without the tick (lists, Progress board, bulk) sends nothing for these three, whether or not
+  // an interview day is recorded. The stop rules and the portal update above have already run.
   const tell = require('./tellChoice'); // eslint-disable-line global-require
   const said = tell.choice();
-  if (said !== 'no' && ['INTERVIEW_COMPLETED', 'HOLD', 'REJECTED'].includes(toStage) && tell.quiet(application)) return [];
+  if (said !== 'yes' && ['INTERVIEW_COMPLETED', 'HOLD', 'REJECTED'].includes(toStage)) return [];
   // the day of an interview always reaches the candidate; SELECTED below only writes a mail that waits for the TL's Send
   if (said === 'no' && !['SELECTED', 'INTERVIEW_SCHEDULED'].includes(toStage)) return [];
   // SELECTED: the confirmation mail is written by itself and waits for the TL's Send (utils/selectionMail.js,
