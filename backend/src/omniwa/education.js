@@ -577,6 +577,7 @@ function nearbyAsk(place, near, te, why = null) {
   if (why) return te ? `${why}\nMee qualification ki daggarlo ee locations lo openings unnayi: ${names}.\nAa vivaralu cheppamantara?` : `${why}\nOpenings for your qualification are in these nearby locations: ${names}.\nShall I share those openings with you?`;
   return te ? `${place} lo ippudu vacancies levu andi. Daggarlo ee locations lo vacancies unnayi: ${names}.\nAa vivaralu cheppamantara?` : `There are no vacancies in ${place} right now. We have vacancies in these nearby locations: ${names}.\nShall I share those openings with you?`;
 }
+const CONFIRMS = /^\s*(yes|yeah|yep|ya|ok|okay|sure|fine|confirm(ed)?|correct|avunu|avnu|sare|sari|haan|ha)\b|^\s*👍/i;
 const SAYS_YES = /^\s*(yes|yeah|ya|ok|okay|sure|please|share|tell|send|avunu|avnu|sare|sari|cheppandi|chepandi|cheppu|pampandi|haan|ha)\b/i;
 
 async function answer(conv, typed, deps) {
@@ -763,18 +764,30 @@ async function answer(conv, typed, deps) {
     const said = String(typed || '').trim();
     const now = deps.now || Date.now();
     const asksUs = /\b(msg|message|ping|text)\b/i.test(said) && !/\?\s*$/.test(said);
-    const at = st.awaitTime || (st.key && asksUs) ? Time.wantedAt(said, now) : null;
+    const fresh = st.awaitTime || st.confirmAt || (st.key && asksUs) ? Time.wantedAt(said, now) : null;
+    // nothing is planned until they say yes to the time we read (founder 2026-12-29: "confirmation lekunda message cheyoddu")
+    const agreed = !fresh && st.confirmAt > now && CONFIRMS.test(said);
+    const at = fresh || (agreed ? st.confirmAt : null);
     const tel = TENGLISH.test(said) || /\b(ki|chey|cheyyi|msg chey)\b/i.test(said) || !!st.te;
     const keep = async (next) => { if (deps.save) await deps.save(next); deps = { ...deps, state: next }; };
     if (at) {
-      const { awaitTime, callAt, ...rest } = st;
+      const { awaitTime, callAt, confirmAt, ...rest } = st;
       // WhatsApp lets us write only within 24 hours of their last message
       if (at - now > 23 * 3600000) {
         await keep({ ...rest, awaitTime: true });
         return { ctx, calls, written: true, reply: tel ? 'Ee roju leda repu ee time lopu veelu avutundi? Appudu meeku message chesthanu.' : 'Could you give me a time within the next day? I will message you then.' };
       }
+      if (!agreed) {
+        await keep({ ...rest, te: tel, confirmAt: at });
+        return { ctx, calls, written: true, reply: tel ? `Meeku ${Time.say(at, now).replace(' today', ' ki ivala').replace(' tomorrow', ' ki repu')} message cheyyamantara? YES ani reply ivvandi.` : `Shall I message you at ${Time.say(at, now)}? Please reply YES to confirm.` };
+      }
       await keep({ ...rest, te: tel, callAt: at, reminded: true });
       return { ctx, calls, written: true, reply: tel ? `Sare andi. ${Time.say(at, now).replace(' today', ' ki ivala').replace(' tomorrow', ' ki repu')} meeku message chesthanu.` : `Sure. I will message you at ${Time.say(at, now)}.` };
+    }
+    if (st.confirmAt && /^\s*(no|nope|not|vaddu|vadhu|kadu|kaadu)\b/i.test(said)) {
+      const { confirmAt, callAt, ...rest } = st;
+      await keep({ ...rest, awaitTime: true });
+      return { ctx, calls, written: true, reply: tel ? 'Sare andi. Meeku ee time veelu avutundi?' : 'Okay. What time would suit you?' };
     }
     // "then message me", sent right after the time: not an answer to our question
     if (st.callAt && said.length < 60 && /\b(msg|message|appudu|apudu|then|ok|okay|sare|sari|thanks)\b/i.test(said)) return { ctx, calls, written: true, reply: tel ? 'Sare andi.' : 'Okay.' };
@@ -783,7 +796,7 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: tel ? 'Parledu andi. Meeku ee time veelu avutundi?' : 'No problem. What time would suit you?' };
     }
     // they wrote about something else: the chat goes on and the planned message is dropped
-    if (st.awaitTime || st.callAt) { const { awaitTime, callAt, ...rest } = st; await keep(rest); }
+    if (st.awaitTime || st.callAt || st.confirmAt) { const { awaitTime, callAt, confirmAt, ...rest } = st; await keep(rest); }
   }
   const hadNearOffer = !!(deps.state && deps.state.nearOffer); // "Shall I share those openings?" was just asked: a place they name next ("Hyderabad", "Hyderabad jobs") is their answer (founder 2026-12-22)
   if (deps.state && deps.state.nearOffer) {

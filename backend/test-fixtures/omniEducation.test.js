@@ -288,7 +288,15 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.equal(T.wantedAt('after 2 hours', noon), noon + 2 * 3600000);
   assert.equal(T.wantedAt('I have 5 years experience', noon), null);
   const b2 = await E.reply({}, '11:30 ki free ga vuntanu apudu msg chey naku', { now: noon, model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
-  assert.equal(b2.reply, 'Sare andi. 11:30 am ki ivala meeku message chesthanu.');
+  // founder 2026-12-29: nothing is planned until they confirm, and a CGPA is never a time
+  assert.equal(b2.reply, 'Meeku 11:30 am ki ivala message cheyyamantara? YES ani reply ivvandi.');
+  assert.ok(kept2.confirmAt && !kept2.callAt);
+  assert.equal(T.wantedAt('2020 8.35 cgpa', noon), null);
+  const yes = await E.reply({}, 'yes', { now: noon, model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
+  assert.equal(yes.reply, 'Sare andi. 11:30 am ki ivala meeku message chesthanu.');
+  let st9 = { key: 'salary', answers: {}, confirmAt: noon + 3600000 };
+  const no = await E.reply({}, 'no', { now: noon, model, history: [], job, openJobs: async () => null, state: st9, save: async (x) => { st9 = x; } });
+  assert.match(no.reply, /time/); assert.ok(st9.awaitTime && !st9.confirmAt && !st9.callAt);
   assert.ok(!b2.ctx.handoff && kept2.callAt && !kept2.awaitTime && !kept2.answers.salary);
   const b3 = await E.reply({}, 'apudu msg chey naku', { now: noon, model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
   assert.equal(b3.reply, 'Sare andi.'); assert.ok(!kept2.answers.salary);

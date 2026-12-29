@@ -3,9 +3,13 @@ const IST = 5.5 * 3600000;
 const DAY = 24 * 3600000;
 const PART = [[/\b(morning|udayam|podduna)\b/i, 10, 'am'], [/\b(afternoon|madhyahnam|madyanam)\b/i, 14, 'pm'], [/\b(evening|sayantram|saayantram)\b/i, 18, 'pm'], [/\b(night|tonight|ratri)\b/i, 20, 'pm']];
 
+const NOT_A_TIME = /\b(c?gpa|sgpa|percent\w*|marks?|score\w*|grade|lpa|lakhs?|lacs?|ctc|salary|package|per (month|annum)|experience|exp|passed|passing|(19|20)\d\d)\b|%/;
+
 function wantedAt(text, now = Date.now()) {
   // "Good Morning" is a greeting, not a time (founder 2026-12-10: it got "I will message you at 10:00 am today")
   const t = String(text || '').toLowerCase().replace(/\b(very\s+)?(good|gud|gd|happy)\s*(morning|mrng|mng|afternoon|evening|evng|night|nyt|day)\b|\b(shubhodayam|subhodayam)\b/g, ' ');
+  // "2020 8.35 cgpa" is marks, not 8:35 (founder 2026-12-29): a number beside marks / money / years is a time only with am or pm
+  if (NOT_A_TIME.test(t) && !/\d\s*(a\.?m\b|p\.?m\b)/.test(t)) return null;
   const rel= t.match(/\b(\d{1,3})\s*(min(?:ute)?s?|nimisha\w*|hours?|hrs?|gantal\w*|ganta)\b/);
   if (rel && /\b(after|in|tarvata|taruvata|later)\b/.test(t)) return now + Number(rel[1]) * (/^(min|nimi)/.test(rel[2]) ? 60000 : 3600000);
   const clock = t.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\b|p\.?m\b)/) || t.match(/\b(\d{1,2})[:.](\d{2})\b/) || t.match(/\b(\d{1,2})()\s*(?:ki|o'? ?clock|gantalaki|gantala)\b/) || t.match(/\b(?:at|after|by)\s+(\d{1,2})()\b(?!\s*(?:years?|days?|months?|weeks?|lpa|lakhs?))/);
