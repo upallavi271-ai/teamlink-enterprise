@@ -1240,10 +1240,15 @@ function tokenText(body, app, settings, info) {
   return String(body || '').replace(/\{(interview_date|interview_time|joining_date)\}/gi, (m, n) => vals[n.toLowerCase()]);
 }
 
+// TEAMLINK'S OWN HIRING GETS NO AUTOMATIC SELECTION MESSAGE (owner 2026-12-29: "our floor is full, we are not joining them now; when
+// there is a vacancy we choose from those selected, and we will send the message ourselves"). Client placements are as before.
+const ownHireSelection = (app) => require('./joining').isInternalHire(app, app && app.requirement); // eslint-disable-line global-require
+
 // fire one trigger for one application. Idempotent: the key is trigger + application + anchor (+ offset).
 async function fire(key, app, { actor = null, now = new Date(), settings: st, triggers } = {}) {
   const def = TRIGGERS.find((t) => t.key === key);
   if (!def || !app) return [];
+  if (key === 'selection' && ownHireSelection(app)) return [];
   const tr = (triggers || (await loadTriggers()).triggers)[key];
   if (!tr || !tr.enabled) return [];
   const cand = app.candidate;
@@ -1351,6 +1356,8 @@ async function triggerState(s) {
       if (stage === 'REJECTED') return { stop: true, status: 'cancelled', reason: 'The candidate was rejected for this requirement.' };
       return { stop: false };
     case 'selection':
+      // (a message already waiting for one of TeamLink's own hires is cancelled here, before it goes)
+      if (ownHireSelection(app)) return { stop: true, status: 'cancelled', reason: 'TeamLink\'s own hiring: the selection message is sent by hand.' };
       if (!['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(stage)) return { stop: true, status: 'cancelled', reason: 'The candidate is not selected any more.' };
       return { stop: false };
     default: return { stop: false };

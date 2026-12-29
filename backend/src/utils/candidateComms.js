@@ -271,6 +271,8 @@ async function recordStageCommunications({
     }
   }
   if (said === 'no' && toStage === 'SELECTED') return []; // the old "Selected" message would have gone by itself
+  // TeamLink's own hiring: nothing goes by itself at Selected, also not by the paths below (owner 2026-12-29, sent by hand)
+  if (toStage === 'SELECTED' && require('./joining').isInternalHire(application, requirement)) return []; // eslint-disable-line global-require
   // AUTOMATIC STAGE MESSAGES (utils/autoMessages.js): once an Admin / HR has saved the rules the
   // scheduling engine owns this move (one scheduled row per move, rules, caps, quiet hours ...).
   // Before that - and on any error - the code below runs exactly as it always did.
