@@ -1,18 +1,19 @@
 // SCAN & PAY right where the money is due (founder 2026-12-22: not on a separate page - at "Pending to pay" on the Dashboard and at each expense).
 // 1) scan the receiver's UPI QR (camera or picture), 2) pay in the UPI app (the PIN is typed only there), 3) attach the payment proof and mark it Paid.
 // Uses the existing calls only: the expense's proof + status, or the Pending-to-pay entry's proof + paid. Nothing is marked Paid without a proof file.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import api from '../../../api';
 import Modal from '../../../components/Modal.jsx';
 import QrScanner from './QrScanner.jsx';
 import { parseUpiQr, appLinks } from '../../../utils/upiQr';
 import { money2, todayIso } from '../../invoices/invFormat';
 import { NEW_BILL, createBill } from './newBill';
+import { qrOwner, useSavedQr, SavedQrCard } from './SavedQr.jsx';
 import './smartPay.css';
 
 const NONE = 'none';
 
-export default function ScanPayQuick({ heading, amount, billId, bills, pickBill, note, onClose, onDone }) {
+export default function ScanPayQuick({ heading, amount, billId, bills, pickBill, note, vendor, category, onClose, onDone }) {
   const [qr, setQr] = useState(null);
   const [pay, setPay] = useState(amount ? String(amount) : '');
   const [bill, setBill] = useState(billId || pickBill || (note && Number(amount) > 0 ? NEW_BILL : NONE));
@@ -21,11 +22,27 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const read = (text) => {
+  const [rescan, setRescan] = useState(false);
+  const fromSaved = useRef(false); // the QR on screen is a saved one, so it goes when the owner changes
+  const show = (text) => {
     const r = parseUpiQr(text);
-    if (!r.ok) { setErr(r.error); return; }
+    if (!r.ok) { setErr(r.error); return false; }
     setErr(''); setQr(r);
     if (r.amount) setPay(String(r.amount));
+    return true;
+  };
+  // whose QR this is: the vendor / category of the expense or of the chosen bill, else the Pending-to-pay line's own words
+  const picked = (bills || []).find((b) => b.id === bill);
+  const owner = qrOwner(vendor || picked?.vendor, category || picked?.category, note?.text || heading);
+  const [saved, saveQr] = useSavedQr(owner, (text) => {
+    setRescan(false);
+    if (text) { fromSaved.current = show(text); } else if (fromSaved.current) { fromSaved.current = false; setQr(null); }
+  });
+  const read = (text) => {
+    if (!show(text)) return;
+    fromSaved.current = false;
+    setRescan(false);
+    saveQr(text).catch((e) => setErr(e.response?.data?.error || 'The QR could not be saved for next time.'));
   };
   const n = Number(pay);
   const due = Number(amount) || 0;
@@ -63,8 +80,15 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
     >
       <div data-testid="scan-pay-quick">
         {due > 0 && <div className="small-muted" style={{ marginBottom: 8 }}>To pay: <b>{money2(due)}</b></div>}
-        <b>1. Scan the receiver&apos;s UPI QR</b>
-        <div style={{ margin: '6px 0 12px' }}><QrScanner onText={read} onError={setErr} disabled={busy} /></div>
+        <b>1. {saved && !rescan ? 'Scan this QR with your phone' : 'Scan the receiver\'s UPI QR'}</b>
+        {saved && !rescan
+          ? <SavedQrCard saved={saved} disabled={busy} onChange={() => setRescan(true)} />
+          : (
+            <div style={{ margin: '6px 0 12px' }}>
+              <QrScanner onText={read} onError={setErr} disabled={busy} />
+              <div className="small-muted" style={{ marginTop: 6 }}>It is saved for <b>{owner.name}</b> and shown here from next time.</div>
+            </div>
+          )}
         {qr && (
           <>
             <b>2. Pay</b>

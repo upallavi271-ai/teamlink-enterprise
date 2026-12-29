@@ -409,7 +409,7 @@ export default function ExpenseLedger({
       )}
       {bill && <BillPreview expense={bill} onClose={() => setBill(null)} />}
       {scan && (
-        <ScanPayQuick heading={scan.vendor || scan.category || scan.expenseCode} amount={scan.pending || scan.total} billId={scan.id}
+        <ScanPayQuick heading={scan.vendor || scan.category || scan.expenseCode} amount={scan.pending || scan.total} billId={scan.id} vendor={scan.vendor} category={scan.category}
           onClose={() => setScan(null)} onDone={(m) => { setScan(null); window.alert(m); onChanged(); }} />
       )}
       {vendorList && <VendorListModal onClose={() => setVendorList(false)} />}
