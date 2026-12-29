@@ -36,6 +36,14 @@ async function paidFromExpenses() {
   }));
 }
 
+// An automatic row can be taken off the list (founder 2026-12-29: "delete button ivvu"): only its bill id is noted here; the bill itself
+// stays in Office & Expenses, untouched.
+const HIDDEN_KEY = 'accounts.gst-paid-govt.hidden';
+async function hiddenBills(db = prisma) {
+  const row = await db.appSetting.findUnique({ where: { key: HIDDEN_KEY } });
+  return row ? parse(row) : [];
+}
+
 // The typed date, details and GST amount -> { date, text, amount } | { error }
 function fields(body) {
   const b = body || {};
@@ -63,7 +71,11 @@ function make(KEY, LABEL) {
 
   router.get('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
     const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-    const auto = KEY === 'accounts.gst-paid-govt' ? await paidFromExpenses() : [];
+    let auto = [];
+    if (KEY === 'accounts.gst-paid-govt') {
+      const hidden = new Set(await hiddenBills());
+      auto = (await paidFromExpenses()).filter((x) => !hidden.has(x.billId));
+    }
     res.json({ entries: sorted([...(row ? parse(row) : []), ...auto]) });
   });
 
@@ -128,6 +140,16 @@ function make(KEY, LABEL) {
   });
 
   router.delete('/:id', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+    if (KEY === 'accounts.gst-paid-govt' && req.params.id.startsWith('auto:')) {
+      const x = (await paidFromExpenses()).find((n) => n.id === req.params.id);
+      if (!x) return res.status(404).json({ error: 'That entry is no longer there.' });
+      await prisma.$transaction(async (tx) => {
+        const value = JSON.stringify([...new Set([...(await hiddenBills(tx)), x.billId])]);
+        await tx.appSetting.upsert({ where: { key: HIDDEN_KEY }, update: { value }, create: { key: HIDDEN_KEY, value } });
+      }, { timeout: 20000 });
+      await logAudit({ userId: req.user.id, action: `${LABEL} removed from the list (the bill stays)`, entity: 'AppSetting', entityId: HIDDEN_KEY, fromValue: `${x.date} ${x.text.slice(0, 80)} GST ${x.amount}` }).catch(() => null);
+      return res.json({ ok: true });
+    }
     let gone = null;
     const out = await change((list) => {
       gone = list.find((n) => n.id === req.params.id) || null;

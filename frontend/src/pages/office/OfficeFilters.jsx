@@ -253,7 +253,8 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
     if (file) { await attach(entry, file); setFile(null); setFileKey((k) => k + 1); } else await reload();
   }
   async function remove(x) {
-    if (!window.confirm(`Delete this ${noun} (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
+    const ask = x.auto ? `Remove ₹${x.amount} from this list? The bill stays in Office & Expenses.` : null;
+    if (!window.confirm(ask || `Delete this ${noun} (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
     setMsg('');
     try { await api.delete(`${path}/${x.id}`); if (editing === x.id) cancelEdit(); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not delete.'); }
   }
@@ -292,7 +293,7 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
                       <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(x, e.target.files && e.target.files[0]); e.target.value = ''; }} />
                     </label>
                   </td>
-                  <td>{x.auto ? <span className="small-muted">automatic</span> : <span style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn btn-sm" onClick={() => edit(x)}>Edit</button>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span>}</td>
+                  <td>{x.auto ? <span style={{ whiteSpace: 'nowrap' }}><span className="small-muted">automatic</span>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span> : <span style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn btn-sm" onClick={() => edit(x)}>Edit</button>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span>}</td>
                 </tr>
               ))}
             </tbody>
