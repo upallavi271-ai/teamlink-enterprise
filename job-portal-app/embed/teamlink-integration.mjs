@@ -1005,7 +1005,49 @@ export function teamlinkFrontRouter({ root, express }) {
     homeCache.set(me, { at: Date.now(), out });
     return res.json(out);
   }));
-  // WHO IMPORTED HOW MUCH, FOR THE PERSON ASKING (founder 2026-12-22: "tls ki emo aa recruiter antha data import chesaru ... position tho
+  // WHO CAME IN TODAY AND YESTERDAY, ON THE ADMIN DASHBOARD (founder 2026-12-29: "eroju and ninna job portal lo antha mandi join ayyaru ... adhi
+  // dashboard lo kanipinchali"). India time. Without ?kind= the counts; with ?kind=&day= the people behind one number.
+  r.get('/api/teamlink/day-joins', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const day = (col) => `(${col} at time zone 'Asia/Kolkata')::date`;
+    const is = (col, ago) => `${day(col)} = (now() at time zone 'Asia/Kolkata')::date - ${ago}`;
+    const since = `((now() at time zone 'Asia/Kolkata')::date - 1)::timestamp at time zone 'Asia/Kolkata'`;
+    const web = `coalesce(c.source_details,'') like 'Applied on tmlink.in%'`;
+    const KINDS = {
+      registered: { from: 'candidates c join users u on u.id = c.user_id', at: 'u.created_at', where: 'true' },
+      applied: { from: 'applications a join candidates c on c.id = a.candidate_id left join jobs j on j.id = a.job_id', at: 'a.applied_at', where: 'a.import_method is null', extra: `coalesce(j.title,'')` },
+      website: { from: 'candidates c', at: 'c.created_at', where: `c.user_id is null and ${web}` },
+      imported: { from: 'candidates c', at: 'c.created_at', where: `c.user_id is null and not (${web}) and candidate_is_imported(c.id)` },
+      total: { from: 'candidates c', at: 'c.created_at', where: 'true' },
+    };
+    const { withUser } = await portal();
+    const k = KINDS[String(req.query.kind || '')];
+    if (k) {
+      const ago = req.query.day === 'yesterday' ? 1 : 0;
+      const rows = (await withUser(SYSTEM, (c) => c.query(
+        `select c.name, coalesce(c.phone,'') as phone, ${k.extra || `coalesce(c.source,'')`} as how, to_char(${k.at} at time zone 'Asia/Kolkata', 'DD Mon HH12:MI AM') as at
+           from ${k.from} where ${k.at} >= ${since} and ${is(k.at, ago)} and ${k.where} order by ${k.at} desc limit 500`))).rows;
+      return res.json({ rows });
+    }
+    const out = { today: {}, yesterday: {} };
+    for (const [name, q] of Object.entries(KINDS)) {
+      // eslint-disable-next-line no-await-in-loop
+      const n = (await withUser(SYSTEM, (c) => c.query(
+        `select count(*) filter (where ${is(q.at, 0)})::int as today, count(*) filter (where ${is(q.at, 1)})::int as yesterday
+           from ${q.from} where ${q.at} >= ${since} and ${q.where}`))).rows[0];
+      out.today[name] = n.today;
+      out.yesterday[name] = n.yesterday;
+    }
+    return res.json(out);
+  }));
+
+  // WHO IMPORTED HOW MUCH, FOR THE PERSON ASKING (founder 2026-12-22:"tls ki emo aa recruiter antha data import chesaru ... position tho
   // patu ... shine mail nunchi enni import ayyayi"). An Admin: everyone; a team lead: their team (a BDE lead: the BDE department); a
   // recruiter: themself. Files / rows / new / already-there (merged) / skipped from the import records; Shine and Naukri from their mailbox.
   /* who said Interested to MY promotions (a team lead: their department's recruiters'; the Admin: everybody's) */
