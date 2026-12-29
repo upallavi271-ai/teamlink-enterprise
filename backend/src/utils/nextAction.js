@@ -143,6 +143,10 @@ const STAGE_SLA = {
 };
 // Older than this with nothing happening = Stale, not Overdue (§A4).
 const STALE_AFTER_DAYS = Math.max(1, Number(process.env.ATS_STALE_AFTER_DAYS) || 30);
+// An Education college says only Selected or Rejected, so after Selected nobody records anything until the recruiter asks about joining. Such a
+// person who has been quiet for LESS than this many days stays a task (owner 2026-12-29, "waves, newest first": 90 first, then 180) instead of
+// dropping into "Not moving"; one quiet for longer is still "Not moving" and is worked from the call list. See educationSelected().
+const EDU_SELECTED_KEEP_DAYS = Math.max(1, Number(process.env.ATS_EDU_SELECTED_KEEP_DAYS) || 90);
 // THE ADMIN SETTINGS (spec 2026-10-03 §14, utils/atsAlertSettings.js) win
 // over STAGE_SLA above: the default days per step, the clock start (nothing
 // that entered a step before it is timed from earlier than that day — so
@@ -585,7 +589,7 @@ function namedOwner(role, r, snap, app) {
 function educationSelected(d, today) {
   const day = (ISO_DAY.exec(String((d && d.joiningDate) || '')) || [])[1] || null;
   const said = (d && d.joiningStatus) || '';
-  const base = { ownerRole: 'Recruiter', orTeamLead: true };
+  const base = { ownerRole: 'Recruiter', orTeamLead: true, keepDays: EDU_SELECTED_KEEP_DAYS };
   if (said === 'Not Interested') return { ...base, action: 'Close it and send another candidate' };
   if (day && ['Will Join', 'Joining Scheduled'].includes(said)) {
     if (day < today) return { ...base, action: 'Did they join? Mark joined or dropped', dueAt: day, dueSource: 'joining-date' };
@@ -685,7 +689,9 @@ function nextActionFor(app, ctx = {}) {
     if (dueStatus !== 'no_due' && !ahead) {
       const since = lastSignOfLife(app, est.source === 'import' ? 0 : est.ms, snap);
       const quiet = since ? Math.floor((new Date(`${today}T00:00:00Z`) - new Date(`${istDay(since)}T00:00:00Z`)) / DAY_MS) : null;
-      if (quiet == null || quiet > staleAfterDays()) { dueStatus = 'stale'; staleDays = quiet; }
+      // an Education Selected person quiet up to ov.keepDays stays a task (a row with no sign of life at all, quiet == null, is still old backlog)
+      const kept = !!(ov && ov.keepDays && quiet != null && quiet <= ov.keepDays);
+      if (!kept && (quiet == null || quiet > staleAfterDays())) { dueStatus = 'stale'; staleDays = quiet; }
     }
   }
   let ownerUserId = null;
@@ -823,6 +829,7 @@ module.exports = {
   entryEstimate,
   STAGE_SLA,
   STALE_AFTER_DAYS,
+  EDU_SELECTED_KEEP_DAYS,
   staleAfterDays,
   isInternal,
   clientOwnerUserId,
