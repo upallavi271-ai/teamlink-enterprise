@@ -34,7 +34,8 @@ const AMBIG = /^\s*(ok+|okay|k|kk|hmm+|hm+|mm+|fine|alright|oh|accha|acha|theek|
 const GREET = /^\s*(hi+|hello+|hey+|hai|namaste|namaskaram|good (morning|afternoon|evening)|dr\.?\s*\w*\s*here)\b[\s.!,]*$/i;
 const BUSY = /\b(busy|in (op|ot|surgery|ward|rounds|opd|clinic)|not free|call (me )?(later|tomorrow|back)|message (me )?later|later please|free kaadu|busy ga)\b/i;
 const WRONG = /\bwrong (number|person)\b|not (me|the person|dr\.?\b)|nenu kaadu|galat number/i;
-const THIRD = /\b(clerk|assistant|pa to|secretary|staff|his (pa|assistant)|her (pa|assistant)|on behalf of|i will pass it on)\b/i;
+// someone answering FOR the doctor: "Assistant Professor" and "staff nurse" are jobs, not that (founder 2026-12-29)
+const THIRD = /\b(his|her|the doctor'?s|doctor'?s|sir'?s|madam'?s) (pa|assistant|secretary|staff|clerk)\b|\b(i am|i'?m|this is) (a |the )?(clerk|secretary|pa)\b|\b(pa|assistant|secretary) (to|of) (dr\b|doctor|sir|madam)|\bon behalf of\b|\bi will pass it on\b/i;
 const STOPWORDS = /^\s*(stop|stop it|please stop)\W*$|\b(stop (messag|calling|sending|all)|do not (message|contact|call)|don'?t (message|contact|call) me|never message|remove my number|unsubscribe|opt ?out|enough messages?)\b/i;
 const TELUGU = /[ఀ-౿]|\b(meeru|miru|mee |nenu|naaku|naku|cheppandi|chepandi|ekkada|entha|enti|undi|unda|ledu|kavali|jeetham|jeetam|telugu lo|vivaralu|avunu)\b/i;
 const HINDI = /[ऀ-ॿ]|\b(kitni|kitna|kya|aap|mujhe|hai|hain|nahi|haan|batao|bataiye|kahan|milegi|chahiye|hindi mein)\b/i;
@@ -370,7 +371,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (IDNUM.test(t)) { say(ID('Please do not share ID or bank numbers here, Doctor.', 'ID leda bank numbers ikkada pampakandi Doctor.')); if (s.step) resume(); return finish(); }
   if (NAME_ONLY.test(t)) { say(ID('TeamLink handles only positions where the doctor really works, on roll or on contract.', 'TeamLink doctor nijanga duty chese posts matrame handle chestundi, on roll leda contract.')); if (s.step) resume(); return finish(); }
-  if (BUSY.test(t) && !QUESTION.test(t)) {
+  // "2 years in ward" is their experience, not that they are busy now
+  if (BUSY.test(t) && !QUESTION.test(t) && !/\b(years?|yrs?|experience|exp)\b/i.test(t) && !(/\bworking\b/i.test(t) && !/\bbusy\b/i.test(t))) {
     s.flags.push('CONTACT_LATER'); s.step = 'later';
     say(ID('No problem, Doctor. What time should we message you again?', 'Parledu Doctor. Malli eppudu message cheyyali?'));
     tell('FU - Contact later');

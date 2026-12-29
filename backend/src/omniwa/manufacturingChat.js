@@ -86,7 +86,7 @@ const EXITS = [
     en: 'I cannot confirm an exact time. Tell me a convenient time and I will pass it to our recruitment team.', te: 'Exact time confirm cheyalenu andi. Convenient time cheppandi, maa recruitment team ki pamputanu.', wait: 'callback' },
   { tag: 'FU - Candidate Details Pending', re: /(can|may) i (call|get back|reply|revert|come back).{0,25}(back|later|after)|(let me|i will|i'll) (check|confirm).{0,30}(get back|revert|come back|tell you)/i,
     en: 'Sure, you can reply here whenever you are ready. I have noted that your details are pending.', te: 'Sare andi, ready ayyaka ikkade reply ivvandi. Mee details pending ani note chesanu.' },
-  { tag: 'CB - Callback Required', re: /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i,
+  { tag: 'CB - Callback Required', re: /(?<![\d.])\d{1,2}([.:](00|15|30|45))?\s*(am|pm)\b/i, // "2.5 pm" is a month's pay, not a time
     en: 'Noted. Our recruitment team will contact you then.', te: 'Note chesanu andi. Maa recruitment team appudu contact chestundi.' },
   { tag: 'FU - Family Discussion Pending', re: /(discuss|talk|ask|matlad\w*).{0,25}(family|parents|wife|home|intlo)|intlo (adig|matlad)/i,
     en: `Certainly, it is an important decision. Here are the details to review with your family:\n${DETAILS.en}\nMay we follow up with you in two days?`, te: `Sare andi, important decision kada. Family tho chudadaniki details:\n${DETAILS.te}\n2 rojula tarvata malli adagocha?`, wait: 'followup' },
@@ -371,7 +371,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done();
   }
   // "tomorrow at 11 AM" at the interview question is their answer, not a request to call back
-  const exit = EXITS.find((e) => e.re.test(t) && !(s.step === 'slot' && e.re.source.startsWith('\\b\\d{1,2}')));
+  const exit = EXITS.find((e) => e.re.test(t) && !(s.step === 'slot' && e.re.source.includes('(am|pm)')));
   if (exit) {
     say(exit);
     s.exit = exit.tag;
