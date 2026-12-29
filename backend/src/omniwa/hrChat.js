@@ -26,7 +26,8 @@ const comeReply = (t) => (saysTomorrow(t) ? TOMORROW : saysToday(t) ? TODAY : VI
 const cannotCome = (t) => /can'?t|can’t|cannot|can not|won'?t|won’t|unable|not (be )?able|not (coming|attending)|not (be )?possible|isn'?t possible|possible (ledu|kadu|kaadu)|kudara[dv]\w*|raale|ralenu|రాలేను|కుదరదు/i.test(t);
 // "tomorrow is not possible" (founder 2026-12-23): okay, come on a later day, up to the JD's last date
 const putsOff = (t) => cannotCome(t) && /\b(tomorrow|tmrw?|today|repu|this week|come|attend|interview|ra+lenu|ra+le\w*)\b|రేపు|రాలేను/i.test(t) && !/salary|\bctc\b|location|distance|\bfar\b|virtual|online/i.test(t);
-const OTHER_DAY = /\b(mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bnext week\b|\bday after\b|ellundi|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b/i;
+// a date is 26/12 or 26-12-2026: "7.8 CGPA", "2.5 lpa" and "0-3 years" are not (founder 2026-12-29)
+const OTHER_DAY = /\b(mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bnext week\b|\bday after\b|ellundi|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}\/\d{1,2}\b|\b\d{1,2}[.-]\d{1,2}[.-]\d{2,4}\b/i;
 const laterDay = (last) => `Okay, no problem. You can come on any day, Monday to Saturday, between 9 AM and 3 PM${last ? `, till ${dayText(last)}` : ''}. Please bring your updated resume.`;
 
 // the interview update flow of the second document: when was it? today -> 2 days; yesterday -> any call or message? no -> not selected
@@ -224,7 +225,7 @@ const isThanks = (t) => {
 };
 // "Welcome", "Good" ... is no question (founder 2026-12-22: it got "thank you for your question"): only a question or a request gets the HR-will-confirm line
 const asksSomething = (t) => /\?/.test(t) || /^\W*(what|when|where|which|why|who|how|can|could|may|shall|is|are|am|do|does|did|will|would|have|has|any|tell|send|share|give|pls|plz|please|kindly)\b|\b(i (want|need|have a (doubt|question|query))|please|plz|pls|kindly|send me|tell me|details|doubt|enti|ekkada|eppudu|entha|ela|unda|undha|cheppandi|chepandi|kavali|pampandi|kya|kab|kahan|kitna|bataiye)\b/i.test(t);
-const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bsunday\b|\bday after\b|\b\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
+const looksLikeAvailability = (t) => /\b(today|tomorrow|tmrw?|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bsunday\b|\bday after\b|\b\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}\/\d{1,2}\b|\b\d{1,2}[.-]\d{1,2}[.-]\d{2,4}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
 
 // up to three of the document's questions that this message asks (a candidate often asks two at once)
 function match(input) {
