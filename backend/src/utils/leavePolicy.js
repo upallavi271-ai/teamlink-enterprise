@@ -267,7 +267,7 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       type: t.name, code: t.code, unit: t.unit, cap: t.cap,
       creditKnown,
       months: rows,
-      totals: { credited: round2(rows.reduce((s, r) => s + r.credited, 0)), taken: takenYear, pending: pendingYear, closing: monthly ? round2(rows.reduce((s, r) => s + r.closing, 0)) : rows[11].closing },
+      totals: { credited: round2(rows.reduce((s, r) => s + r.credited, 0)), taken: takenYear, pending: pendingYear, closing: rows[11].closing },
       onRecord: bal && year === currentYear ? { total: bal.total, taken: bal.taken, remaining: Math.max(0, bal.total - bal.taken) } : null,
       reconcileNote: bal && year === currentYear && Math.abs(bal.taken - takenYear) > 1e-9
         ? `Balance on record counts ${bal.taken} day(s) taken; approved requests in ${year} add up to ${takenYear}. The difference is days the PulseHRM export counted (e.g. pending leave) or leave taken outside this history.`
