@@ -568,8 +568,13 @@ async function nearbyJobs(findJobs, text, extra, place) {
 }
 
 // "we have vacancies in these nearby places, shall I tell you?" (founder 2026-12-05): the places first, the list when they say yes
-function nearbyAsk(place, near, te) {
+// openings ARE there, but none for this qualification: that is said, never "no vacancies" (founder 2026-12-29: "Hyderabad lo kooda unnaayi kadaa")
+const notForThem = (place, ugOnly, te) => (te
+  ? `${place} lo openings unnayi andi, kani avi ${ugOnly ? 'M.Tech / postgraduate qualification unna vaallaki' : 'vere subjects / qualification ki'}. Mee qualification ki ${place} lo ippudu levu.`
+  : `We do have openings in ${place}, but they need ${ugOnly ? 'an M.Tech or another postgraduate degree' : 'a different qualification or subject'}. None there matches your qualification right now.`);
+function nearbyAsk(place, near, te, why = null) {
   const { names } = near;
+  if (why) return te ? `${why}\nMee qualification ki daggarlo ee locations lo openings unnayi: ${names}.\nAa vivaralu cheppamantara?` : `${why}\nOpenings for your qualification are in these nearby locations: ${names}.\nShall I share those openings with you?`;
   return te ? `${place} lo ippudu vacancies levu andi. Daggarlo ee locations lo vacancies unnayi: ${names}.\nAa vivaralu cheppamantara?` : `There are no vacancies in ${place} right now. We have vacancies in these nearby locations: ${names}.\nShall I share those openings with you?`;
 }
 const SAYS_YES = /^\s*(yes|yeah|ya|ok|okay|sure|please|share|tell|send|avunu|avnu|sare|sari|cheppandi|chepandi|cheppu|pampandi|haan|ha)\b/i;
@@ -836,18 +841,19 @@ async function answer(conv, typed, deps) {
     const there = await findJobs(said0, mine(old), place).catch(() => null);
     const near = there ? null : await nearbyJobs(findJobs, said0, mine(old), place);
     const other = there || near ? null : await findJobs(said0, mine(old)).catch(() => null);
+    const why = !there && findJobs !== allJobs && await allJobs(said0, mine(old), place).catch(() => null) ? notForThem(place.name, ugOnly, te) : null;
     // "which of these would you attend?" has no "these" when nothing is listed for the place they now ask for
     if (state.key === 'interview' && !there) { state.key = null; state.done = true; }
     if (deps.save) await deps.save(near ? { ...state, nearOffer: near.list } : state);
     if (near) {
       ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
-      return { ctx, calls, written: true, reply: nearbyAsk(place.name, near, te) };
+      return { ctx, calls, written: true, reply: nearbyAsk(place.name, near, te, why) };
     }
     if (!there) ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
     let reply;
     if (there) reply = [te ? `${place.name} lo ippudu unna openings:` : `These are open now in ${place.name}:`, there.list].join('\n');
     else {
-      reply = te ? `Nijam cheppalante ${place.name} lo ippudu maa daggara openings levu andi. Mee preferred location note chesamu.` : `To be honest, we have no openings in ${place.name} right now. We have noted it as your preferred location.`;
+      reply = why ? `${why} ${te ? 'Mee preferred location note chesamu.' : 'We have noted it as your preferred location.'}` : te ? `Nijam cheppalante ${place.name} lo ippudu maa daggara openings levu andi. Mee preferred location note chesamu.` : `To be honest, we have no openings in ${place.name} right now. We have noted it as your preferred location.`;
       if (other) reply = [reply, '', te ? 'Vere chotla ippudu ivi unnayi. Veetilo emaina meeku okay na?' : 'These are open in other places. Would any of them work for you?', other.list].join('\n');
     }
     return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
@@ -986,7 +992,8 @@ ${found.list}${Flow.again(state)}` : '';
     if (there || near) {
       if (near) {
         if (deps.save) await deps.save({ ...step.state, nearOffer: near.list });
-        return { ctx, calls, written: true, reply: nearbyAsk(wish.name, near, te || step.state.te) };
+        const why = findJobs !== allJobs && await allJobs(words, '', wish).catch(() => null) ? notForThem(wish.name, ugOnly, te || step.state.te) : null;
+        return { ctx, calls, written: true, reply: nearbyAsk(wish.name, near, te || step.state.te, why) };
       }
       if (deps.save) await deps.save(step.state);
       const head = te ? `${wish.name} lo ippudu unna openings:` : `These are open now in ${wish.name}:`;
