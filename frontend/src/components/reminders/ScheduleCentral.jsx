@@ -35,7 +35,7 @@ export function GroupTabs({ value, onChange, counts = {} }) {
 // the Delivery column: the last message's outcome, or the share delivered when a schedule has several
 function deliveryOf(s) {
   const c = s.counts || {};
-  const went = Number(c.sent || 0) + Number(c.delivered || 0);
+  const went = Number(c.sent || 0); // a delivered message is already counted in `sent`: adding it again showed one delivered message as "50% delivered"
   const bad = Number(c.failed || 0) + Number(c.skipped || 0);
   const done = went + bad;
   if (!done) return { main: '—' };
