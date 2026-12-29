@@ -264,7 +264,7 @@ const bump = (map, key, ms) => { if (key && ms && (!map.has(key) || map.get(key)
 
 async function build(stamp, t0 = Date.now()) {
   await CS.refresh().catch(() => {}); // B9.2: per-client SLA numbers, read synchronously below
-  const [allEvents, openFus, userFus, notes, msgs, fbs, audits, users, allFus, allApps] = await Promise.all([
+  const [allEvents, openFus, userFus, notes, msgs, fbs, audits, users, allFus, allApps, eduReqs] = await Promise.all([
     prisma.applicationStageEvent.findMany({
       select: { applicationId: true, fromStage: true, toStage: true, createdAt: true, actorUserId: true },
     }),
@@ -295,9 +295,12 @@ async function build(stamp, t0 = Date.now()) {
     // Every follow-up's own dates (imported ones keep their real contact date).
     prisma.applicationFollowUp.findMany({ select: { applicationId: true, createdAt: true, lastContactedAt: true } }),
     prisma.application.findMany({
-      select: { id: true, stage: true, createdAt: true, updatedAt: true, interviewAt: true, joiningDate: true },
+      select: { id: true, requirementId: true, stage: true, createdAt: true, updatedAt: true, interviewAt: true, joiningDate: true, joiningStatus: true },
     }),
+    // the Education jobs (a few hundred rows): their Selected step is not a client's offer letter (see clientTrackStep)
+    Promise.resolve().then(() => prisma.requirement.findMany({ where: { department: 'Education' }, select: { id: true } })).catch(() => []), // never stops the snapshot
   ]);
+  const eduReqIds = new Set(eduReqs.map((q) => q.id));
   const events = allEvents.filter((e) => e.actorUserId);
   // BULK-IMPORT DAYS: an IST day with BULK_DAY_MIN+ application creates,
   // application updates or stage events is an import, not hiring activity.
@@ -332,7 +335,9 @@ async function build(stamp, t0 = Date.now()) {
   const appDates = new Map();
   allApps.forEach((a) => {
     if (CLOSED_STAGES.includes(a.stage)) return;
-    appDates.set(a.id, { createdAt: a.createdAt, updatedAt: a.updatedAt, interviewAt: a.interviewAt, joiningDate: a.joiningDate });
+    appDates.set(a.id, {
+      createdAt: a.createdAt, updatedAt: a.updatedAt, interviewAt: a.interviewAt, joiningDate: a.joiningDate, joiningStatus: a.joiningStatus || null, edu: eduReqIds.has(a.requirementId),
+    });
   });
   // THE OWNER DIRECTORY: only people with an ACTIVE login can own a next
   // action. Test / demo accounts (ZZTEST, @example.test) are never resolved
@@ -556,12 +561,29 @@ function namedOwner(role, r, snap, app) {
 // CLIENT HIRING (user, 2026-10-13): on a CLIENT job the client makes the offer and joining letters, so the
 // recruiter is never asked to "Prepare / Send Offer". What is owed, per step (utils/clientTrack.js):
 //   Selected, no letter yet ........ BDE: chase the client (a WAITING state for everyone else)
+//     ... on an EDUCATION job (owner 2026-12-29: "the college only says Selected or Rejected; the recruiter or TL who brought the
+//         person calls and asks when they will join") there is no letter to chase: the step is the RECRUITER'S (the TL's when no
+//         recruiter is named), see educationSelected()
 //   Selected, client released it ... Recruiter: share the offer with the candidate (due the same day)
 //   Offer shared ................... Recruiter: follow up on the answer
 //   Accepted ....................... BDE: confirm the acceptance with the client / chase the joining letter
 //   Joining letter released ........ Recruiter: share it (due the same day); shared: follow up the confirmation
 // null = not a client-hiring step: the ordinary chain applies (internal hiring, older records).
-function clientTrackStep(app, stage, snap) {
+// An Education college says only Selected or Rejected: the work after Selected is the joining, not an offer letter. Same words as the
+// dashboard's own next-step line (utils/onePlace.js stand()), so the list and the task never disagree.
+function educationSelected(d, today) {
+  const day = (ISO_DAY.exec(String((d && d.joiningDate) || '')) || [])[1] || null;
+  const said = (d && d.joiningStatus) || '';
+  const base = { ownerRole: 'Recruiter', orTeamLead: true };
+  if (said === 'Not Interested') return { ...base, action: 'Close it and send another candidate' };
+  if (day && ['Will Join', 'Joining Scheduled'].includes(said)) {
+    if (day < today) return { ...base, action: 'Did they join? Mark joined or dropped', dueAt: day, dueSource: 'joining-date' };
+    return { ...base, action: day === today ? 'Joins today: confirm it' : 'Confirm the joining on that day', dueAt: day, dueSource: 'joining-date' };
+  }
+  if (said === 'Will Join') return { ...base, action: 'Fix the joining date' };
+  return { ...base, action: 'Ask when they will join' };
+}
+function clientTrackStep(app, stage, snap, today) {
   if (!['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(stage)) return null;
   const t = snap.tracks && snap.tracks.get(app.id);
   const o = t && t.offer;
@@ -570,6 +592,8 @@ function clientTrackStep(app, stage, snap) {
   const chaseOffer = { action: 'Chase the client for the offer letter', ownerRole: 'BDE', waitingOn: 'Client' };
   if (stage === 'SELECTED') {
     if (o && o.state === 'RELEASED') return { action: 'Share the offer with the candidate', ownerRole: 'Recruiter', dueAt: dayOf(o.releasedAt), dueSource: 'client-release' };
+    const d = snap.appDates && snap.appDates.get(app.id);
+    if (d && d.edu) return educationSelected(d, today);
     return chaseOffer;
   }
   if (stage === 'OFFER') {
@@ -594,7 +618,7 @@ function nextActionFor(app, ctx = {}) {
   let [action, ownerRole, waitingOn] = (internal ? INTERNAL_CHAIN[stage] || CLIENT_CHAIN[stage] : CLIENT_CHAIN[stage]) || ['—', '—'];
   const live = !!stage && !CLOSED_STAGES.includes(stage);
   // Client hiring: the client's letters decide who owes what (never a recruiter 'Prepare / Send Offer' on a client job).
-  const ov = !internal && app && app.id ? clientTrackStep(app, stage, snap) : null;
+  const ov = !internal && app && app.id ? clientTrackStep(app, stage, snap, today) : null;
   if (ov) { action = ov.action; ownerRole = ov.ownerRole; waitingOn = ov.waitingOn || null; } else if (!internal && stage === 'SELECTED') { action = 'Chase the client for the offer letter'; ownerRole = 'BDE'; waitingOn = 'Client'; }
   const r = app && app.requirement;
   const fu = ctx.followUp !== undefined ? ctx.followUp : (app && app.id ? snap.openFu.get(app.id) || null : null);
@@ -662,7 +686,8 @@ function nextActionFor(app, ctx = {}) {
       ownerUserId = openFu.ownerUserId; ownerName = openFu.ownerName || snap.activeUsers.get(openFu.ownerUserId) || null; ownerSource = 'follow-up';
       if (!openFu.ownerRole && snap.userRoles) shownRole = V.atsRoleLabel(snap.userRoles.get(openFu.ownerUserId)) || null;
     } else {
-      const named = ov && ownerRole === 'BDE' ? bdeOnly(r, snap) : namedOwner(ownerRole, r, snap, app);
+      let named = ov && ownerRole === 'BDE' ? bdeOnly(r, snap) : namedOwner(ownerRole, r, snap, app);
+      if (!named.id && ov && ov.orTeamLead) { const tl = namedOwner('TL', r, snap, app); if (tl.id) { named = tl; ownerRole = 'TL'; } } // Education Selected: no recruiter named -> the team lead
       if (named.id) { ownerUserId = named.id; ownerName = named.name || snap.activeUsers.get(named.id) || null; ownerSource = named.source; if (named.actsAs) shownRole = named.actsAs; } else {
         const attributed = ctx.attributed || (ctx.workedBy ? { recruiter: ctx.workedBy } : null);
         const who = attributed && attributed[ROLE_KEY[ownerRole]];
