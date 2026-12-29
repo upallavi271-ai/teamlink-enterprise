@@ -716,6 +716,23 @@ export function teamDetailSql(kind) {
               jsonb_array_elements(case when jsonb_typeof(i.skipped_rows) = 'array' then i.skipped_rows else '[]'::jsonb end) x
         where ${inDates('i.created_at', 3)} and coalesce(x->>'in', '') = '' order by (x->>'reason' like 'not a candidate%'), i.created_at desc`,
     shine: mail('shine'), naukri: mail('naukri'),
+    /* APPLIED IN THIS PORTAL (founder 2026-12-29): the candidate applied themselves here (they have a sign-in; not an import, job mail or
+       WhatsApp). A job with no recruiter is shown to the Admin and team leads, so nobody who applied is missed. */
+    applied: `select c.name as "Name", c.phone as "Phone", c.email as "Email", c.location as "Location", j.title as "Job",
+              ${when('a.applied_at')} as "Applied on", 'This portal' as "Applied in",
+              case iv.status when 'completed' then 'Completed' when 'in_progress' then 'Started, not finished' when 'abandoned' then 'Not finished' else 'Not taken yet' end as "AI interview",
+              round(iv.overall_percentage) as "Score", case when a.resume_path is not null or c.resume_storage_path is not null then 'Yes' else 'No' end as "Resume",
+              a.stage::text as "Stage", rec.name as "Recruiter", count(*) over() as total,
+              count(*) filter (where iv.status = 'completed') over() as interviewed
+         from applications a join candidates c on c.id = a.candidate_id join jobs j on j.id = a.job_id
+         left join recruiters rec on rec.id = coalesce(a.recruiter_id, j.recruiter_id)
+         left join lateral (select i.status, i.overall_percentage from ai_interviews i where i.application_id = a.id
+                             order by (i.status = 'completed') desc, i.created_at desc limit 1) iv on true
+        where a.import_method is null and coalesce(a.source, '') not in ('Bulk Import', 'rediscovery', 'teamlink', 'whatsapp') and c.user_id is not null
+          and (coalesce(a.recruiter_id, j.recruiter_id) in (select id from who)
+               or (coalesce(a.recruiter_id, j.recruiter_id) is null and $2 = '' and ($1 = '' or exists (select 1 from who where id <> $1))))
+          and ${inDates('a.applied_at', 3)}
+        order by a.applied_at desc`,
     sent: `select ${person}, w.name as "Sent by", count(*) over() as total
          from applications a join who w on w.id = a.recruiter_id join candidates c on c.id = a.candidate_id
         where a.ats_pushed_via = 'send_to_ats' and ${inDates('a.ats_pushed_at', 3)} order by c.name`,
@@ -1114,8 +1131,10 @@ export function teamlinkFrontRouter({ root, express }) {
            from f`, [me])).rows[0]);
     }
     const total = (await withUser(SYSTEM, async (c) => (await c.query('select count(*)::int as n from candidates')).rows[0])).n;
+    const own = await withUser(SYSTEM, async (c) => (await c.query(teamDetailSql('applied'), [me, '', day(req.query.from), day(req.query.to)])).rows[0]);
     return res.json({
       total,
+      applied: { total: own ? Number(own.total) : 0, interviewed: own ? Number(own.interviewed) : 0 },
       mine,
       present: !!present,
       joined: joined ? { label: joined.label, people: theirs.map((p) => ({ candidate: p.candidate, job: p.job, client: p.client, joiningDate: p.joiningDate, recruiter: p.recruiter })) } : null,
@@ -1141,7 +1160,7 @@ export function teamlinkFrontRouter({ root, express }) {
     if (!sql) return res.status(400).json({ error: 'Unknown list' });
     const { withUser } = await portal();
     const rows = await withUser(SYSTEM, async (c) => (await c.query(sql, [me, String(req.query.person || ''), ...range])).rows);
-    return res.json({ total: rows.length ? Number(rows[0].total) : 0, rows: rows.map(({ total, ...x }) => x) });
+    return res.json({ total: rows.length ? Number(rows[0].total) : 0, rows: rows.map(({ total, interviewed, ...x }) => x) });
   }));
 
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
