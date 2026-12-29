@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import StageHistory from '../../components/reminders/StageHistory.jsx';
 import api from '../../api';
 import MultiSelect, { csvToList } from '../../components/ats/MultiSelect.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
@@ -54,6 +55,8 @@ function groupRows(rows) {
 
 export default function ScheduledMessages() {
   const navigate = useNavigate();
+  const [sp, setSp] = useSearchParams(); // ?view=history: the Selected / Rejected messages (components/reminders/StageHistory.jsx)
+  const history = sp.get('view') === 'history';
   const [tab, setTab] = useState('all');
   // THE DESIGN (founder 2026-12-08): one row per candidate first; "By message" keeps the batches together (2026-12-07)
   const [view, setView] = useState(() => { try { return localStorage.getItem('smp.view2') === 'message' ? 'message' : 'candidate'; } catch { return 'candidate'; } });
@@ -142,8 +145,13 @@ export default function ScheduledMessages() {
             <div className="small-muted">Manage all scheduled, sent and delivery reports of your messages.</div>
           </div>
         </div>
-        <GroupTabs value={tab} onChange={setTab} counts={c.groups || {}} />
+        {!history && <GroupTabs value={tab} onChange={setTab} counts={c.groups || {}} />}
       </div>
+      <div className="smp-viewbar" role="tablist" aria-label="Page">
+        <button type="button" role="tab" aria-selected={!history} className={`btn btn-sm${!history ? ' btn-primary' : ''}`} onClick={() => setSp({}, { replace: true })}>Scheduled messages</button>
+        <button type="button" role="tab" aria-selected={history} className={`btn btn-sm${history ? ' btn-primary' : ''}`} onClick={() => setSp({ view: 'history' }, { replace: true })}>Selected / Rejected history</button>
+      </div>
+      {history ? <StageHistory /> : (<>
       {drafts.length > 0 && (
         <div className="smp-drafts">
           <span className="small-muted">Drafts:</span>
@@ -278,6 +286,7 @@ export default function ScheduledMessages() {
           {d && d.total > d.rows.length && <div className="small-muted" style={{ marginTop: 4 }}>{`Showing ${d.rows.length} of ${d.total}. Narrow the filters, or download Excel for all.`}</div>}
         </>
       )}
+      </>)}
       {drawer && <SchedDrawer s={drawer.s} tab={drawer.tab} onClose={() => setDrawer(null)} onChanged={reload} readOnly={!d || !d.canCreate} />}
       {editing && <ScheduleBulkModal schedule={editing} onClose={() => setEditing(null)} onDone={() => { setNote(`${editing.candidate.name}: the schedule is changed.`); reload(); }} />}
     </div>

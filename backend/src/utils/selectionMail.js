@@ -215,6 +215,9 @@ async function cancel(user, id) {
   return { ok: true, message: 'This mail will not be sent.' };
 }
 
+// the mails somebody pressed Send on, for the Selected / Rejected history (utils/stageMessageLog.js)
+const sentBetween = (fromIso, toIso) => q('SELECT * FROM "SelectionMail" WHERE status = \'SENT\' AND sentAt >= ? AND sentAt < ?', fromIso, toIso);
+
 module.exports = {
-  POPUP_TITLE, words, onSelected, pendingFor, ofApplication, send, cancel,
+  POPUP_TITLE, words, onSelected, pendingFor, ofApplication, send, cancel, sentBetween,
 };

@@ -47,6 +47,8 @@ router.get('/export', wrap(async (req, res) => {
     sheets: [{ name: 'Scheduled messages', headers: MS.EXPORT_HEADERS, rows: MS.exportRows(out.rows) }],
   });
 }));
+// messages that went (or were tried) because a candidate was Selected or Rejected (utils/stageMessageLog.js)
+router.get('/stage-history', wrap(async (req, res) => reply(res, await require('../utils/stageMessageLog').list(req.user, req.query || {})))); // eslint-disable-line global-require
 router.get('/options', wrap(async (req, res) => reply(res, await MS.options(req.user))));
 router.post('/preview', wrap(async (req, res) => reply(res, await MS.preview(req.user, req.body || {}))));
 // the create screen (2026-12-07): who gets it, a test to yourself, drafts
