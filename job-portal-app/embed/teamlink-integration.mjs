@@ -1969,6 +1969,36 @@ export function teamlinkFrontRouter({ root, express }) {
   }));
 
   /*
+   * A RESUME HELD IN THE TEAMLINK ATS (founder 2026-12-29: "aa resumes kuda ikkadaki ravali"). Only attaches the file to somebody the portal
+   * already has (same e-mail, else the last 10 digits of the phone) and only when they have none: nobody is created, mailed or messaged, and
+   * a resume on file is never replaced. Safe to repeat.
+   *   POST /api/integrations/teamlink/candidates/resume-from-ats { phone, email, filename, base64, text } -> { result: attached | kept | unmatched | refused }
+   */
+  r.post('/api/integrations/teamlink/candidates/resume-from-ats', express.json({ limit: '15mb' }), wrap(async (req, res) => {
+    const b = req.body || {};
+    const buffer = Buffer.from(String(b.base64 || ''), 'base64');
+    if (!buffer.length) return res.status(400).json({ error: 'No file.' });
+    const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+    const email = String(b.email || '').trim().toLowerCase();
+    const { withUser } = await portal();
+    const found = await withUser(SYSTEM, async (c) => (await c.query(
+      `select id, coalesce(resume_storage_path,'') <> '' as has from candidates
+        where ($1 <> '' and lower(email) = $1) or ($2 <> '' and right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = $2)
+        order by (lower(email) = $1) desc nulls last limit 1`, [email, phone.length === 10 ? phone : ''])).rows[0]);
+    if (!found) return res.json({ result: 'unmatched' });
+    if (found.has) return res.json({ result: 'kept', candidateId: found.id });
+    const { storeResume } = await import(pathToFileURL(join(ROOT, 'api', 'src', 'storage.js')).href);
+    let stored;
+    try { stored = await storeResume({ candidateId: found.id, buffer, originalName: String(b.filename || 'resume.pdf').slice(0, 160) }); }
+    catch (err) { return res.json({ result: 'refused', candidateId: found.id, reason: String(err && err.message).slice(0, 200) }); }
+    await withUser(SYSTEM, (c) => c.query(
+      `update candidates set resume_file = $1, resume_storage_path = $2, resume_mime = $3, resume_size = $4, resume_uploaded_at = now(),
+              resume_text = coalesce(nullif($5, ''), resume_text) where id = $6 and coalesce(resume_storage_path,'') = ''`,
+      [stored.displayName, stored.path, stored.mime, stored.size, String(b.text || '').slice(0, 200000), found.id]));
+    return res.json({ result: 'attached', candidateId: found.id });
+  }));
+
+  /*
    * APPLY A CANDIDATE TO A TEAMLINK JOB (founder 2026-12-23: interested on WhatsApp = applied, and the job's recruiter gets an e-mail).
    *   POST /api/integrations/teamlink/candidates/apply  { candidateId, requirementId } -> { result: applied | already | no-job | no-candidate, mailed }
    */
