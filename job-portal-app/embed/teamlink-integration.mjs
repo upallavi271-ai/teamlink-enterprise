@@ -2327,7 +2327,51 @@ export function teamlinkFrontRouter({ root, express }) {
    * stages; an application already at that stage is left alone. No
    * notification is raised from here: the ATS owns candidate messaging.
    */
-  // ATS CANDIDATES INTO THE PORTAL'S DATABASE (founder 2026-12-19: "ATS lo unna vallu andaru job portal lo kanipinchali, duplicates remove chesi import cheyyi"):
+  // PEOPLE WHO APPLIED ON THE COMPANY WEBSITE, tmlink.in (founder 2026-12-29: "website lo apply chesina vallu portal lo kanipinchali, applied for this
+  // positions ani"): { people: [{ name, email, phone, positions: [..], lastApplied }], dryRun }. Somebody the portal has (e-mail, else the last 10
+  // digits of the phone) keeps everything they had and gets the applied-for line; anybody else is added with source 'TeamLink Website', no login,
+  // nothing mailed or messaged. Safe to repeat.
+  r.post('/api/integrations/teamlink/candidates/website-applicants', wrap(async (req, res) => {
+    const { withUser } = await portal();
+    const { randomBytes } = await import('node:crypto');
+    const dryRun = req.body?.dryRun === true;
+    const people = (Array.isArray(req.body?.people) ? req.body.people : []).slice(0, 200);
+    const out = { received: people.length, added: 0, updated: 0, skipped: 0 };
+    await withUser(SYSTEM, async (c) => {
+      for (const x of people) {
+        const name = String((x && x.name) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const email = String((x && x.email) || '').trim().toLowerCase().slice(0, 160);
+        const phone = String((x && x.phone) || '').replace(/\D/g, '').slice(-10);
+        const positions = [...new Set((Array.isArray(x && x.positions) ? x.positions : []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, 12);
+        const mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+        const ph = phone.length === 10 ? phone : '';
+        if (name.length < 2 || !positions.length || (!mail && !ph)) { out.skipped += 1; continue; }
+        const line = `Applied on tmlink.in for: ${positions.join(', ')}${x.lastApplied ? ` (last ${String(x.lastApplied).slice(0, 20)})` : ''}`;
+        // eslint-disable-next-line no-await-in-loop
+        const found = (await c.query(
+          `select id, source, source_details from candidates
+            where ($1 <> '' and lower(email) = $1) or ($2 <> '' and right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = $2)
+            order by (lower(email) = $1) desc nulls last limit 1`, [mail, ph])).rows[0];
+        if (found) {
+          out.updated += 1;
+          // Whatever was written there before (a referrer's name) stays; an earlier applied-for line is replaced.
+          const kept = String(found.source_details || '').split(' | ').filter((s) => s && !s.startsWith('Applied on tmlink.in') && s !== 'TeamLink ATS' && s !== 'Chatbot');
+          // eslint-disable-next-line no-await-in-loop
+          if (!dryRun) await c.query('update candidates set source_details = $2 where id = $1', [found.id, [line, ...kept].join(' | ').slice(0, 300)]);
+          continue;
+        }
+        out.added += 1;
+        // eslint-disable-next-line no-await-in-loop
+        if (!dryRun) await c.query(
+          `insert into candidates (id, name, email, phone, source, source_details)
+           values ($1,$2,$3,$4, candidate_source_canonical('TeamLink Website'), $5)`,
+          [`cand_${randomBytes(8).toString('hex')}`, name, mail || null, ph || null, line.slice(0, 300)]);
+      }
+    });
+    res.json({ dryRun, ...out });
+  }));
+
+  // ATS CANDIDATES INTO THE PORTAL'S DATABASE (founder 2026-12-19:"ATS lo unna vallu andaru job portal lo kanipinchali, duplicates remove chesi import cheyyi"):
   // TeamLink sends { people: [{ name, email, phone, location, title, company, expYears, skills, education }], dryRun } in small batches.
   // Somebody the portal already has (the same last 10 digits of the phone, or the same e-mail) is left alone and counted; everybody else is added
   // as a plain candidate (source 'TeamLink ATS', no owner, NO login, nothing is mailed or messaged). Safe to repeat: a second run adds nobody.
