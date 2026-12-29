@@ -31,7 +31,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       // eslint-disable-next-line no-await-in-loop
       const out = await portalFetch('/integrations/teamlink/candidates/resume-from-ats', {
         method: 'POST', timeoutMs: 120000,
-        body: { phone: r.candidate.phone, email: r.candidate.email, filename: r.fileName || r.file, base64: fs.readFileSync(at).toString('base64'), text: r.text || '' },
+        body: { phone: r.candidate.phone, email: r.candidate.email, filename: r.fileName || r.file, base64: fs.readFileSync(at).toString('base64'), text: String(r.text || '').split(String.fromCharCode(0)).join('') },
       });
       total[out && out.result in total ? out.result : 'failed'] += 1;
     } catch (e) { total.failed += 1; console.log('  send failed:', String(e.message).slice(0, 120)); }
