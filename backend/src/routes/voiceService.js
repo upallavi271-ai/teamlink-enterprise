@@ -102,10 +102,70 @@ async function hearAnswer(pcm, hint) {
   return { text: enText, language: 'English' };
 }
 
+// THE WHOLE ENGLISH ANSWER, HEARD PROPERLY (founder 2026-12-29: "chala gattiga cheppina wrong ga tisukuntundi"). ?full=1: full-band sound with the
+// soft parts brought up, the server's more exact Whisper model, in pieces of at most 14 s cut at the quietest point (the model writes about 45
+// words for one piece, and takes 30 s at the very most). One answer at a time, so a phone call waiting on the same model is not crowded out.
+function toPcm16k(buf) {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '16000', '-af', 'highpass=f=80,dynaudnorm=f=250:g=15', '-f', 's16le', 'pipe:1'], { windowsHide: true });
+    const out = []; let err = '';
+    const t = setTimeout(() => { ff.kill('SIGKILL'); reject(new Error('ffmpeg took too long')); }, 60000);
+    ff.stdout.on('data', (d) => out.push(d));
+    ff.stderr.on('data', (d) => { err += String(d); });
+    ff.on('error', (e) => { clearTimeout(t); reject(new Error(`ffmpeg is not available (${e.code || e.message})`)); });
+    ff.on('close', (code) => { clearTimeout(t); if (code === 0) resolve(Buffer.concat(out)); else reject(new Error(`ffmpeg failed: ${err.slice(0, 160)}`)); });
+    ff.stdin.on('error', () => {});
+    ff.stdin.end(buf);
+  });
+}
+
+function pieces(pcm) {
+  const S = 16000 * 2; const out = []; let at = 0;
+  while (pcm.length - at > 14 * S) {
+    let best = at + 14 * S; let low = Infinity;
+    for (let p = at + 9 * S; p < at + 14 * S; p += S / 10) {
+      let e = 0; for (let i = p; i < p + S / 5; i += 2) { const v = pcm.readInt16LE(i); e += v * v; }
+      if (e < low) { low = e; best = p + S / 10; }
+    }
+    out.push(pcm.subarray(at, best)); at = best;
+  }
+  out.push(pcm.subarray(at));
+  return out;
+}
+
+let fullQueue = Promise.resolve();
+function hearFull(buf) {
+  const url = String(process.env.AI_VOICE_WHISPER_URL || '').trim().replace(/\/+$/, '');
+  if (!url) return Promise.resolve(null);
+  const run = async () => {
+    const pcm = await toPcm16k(buf);
+    if (pcm.length < 16000 * 2 * 0.4) return '';
+    const said = [];
+    for (const piece of pieces(pcm)) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await fetch(`${url}/transcribe`, { method: 'POST', body: piece, signal: AbortSignal.timeout(60000), headers: { 'content-type': 'application/octet-stream', 'x-lang': 'en', 'x-model': 'open', ...(process.env.AI_VOICE_KEY ? { 'x-api-key': process.env.AI_VOICE_KEY } : {}) } });
+      if (!r.ok) throw new Error(`speech server answered ${r.status}`);
+      // eslint-disable-next-line no-await-in-loop
+      const j = await r.json();
+      // "you" / "thank you" alone is what the model writes for silence
+      const t = String(j.text || '').trim();
+      if (!/^(you|thank you)\W*$/i.test(t)) said.push(t);
+    }
+    return said.join(' ');
+  };
+  const mine = fullQueue.then(run, run);
+  fullQueue = mine.catch(() => {});
+  return mine;
+}
+
 router.post('/transcribe', express.raw({ type: () => true, limit: '40mb' }), async (req, res) => {
   const buf = Buffer.isBuffer(req.body) ? req.body : null;
   if (!buf || buf.length < 200) return res.status(400).json({ error: 'No audio' });
   try {
+    if (req.query.full === '1') {
+      const text = await hearFull(buf);
+      if (text != null) return res.json({ text: text.replace(/\s+/g, ' ').trim(), language: 'en' });
+    }
     // a plain WAV is read here; anything else (the browser's webm / ogg / mp4) goes through ffmpeg
     let pcm;
     if (buf.slice(0, 4).toString('ascii') === 'RIFF') { const w = E().wavToPcm(buf); pcm = E().resample(w.pcm, w.rate, 8000); } else pcm = await toPcm8k(buf);
