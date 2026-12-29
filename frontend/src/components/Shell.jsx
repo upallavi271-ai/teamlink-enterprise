@@ -19,6 +19,7 @@ import ProfileStatusBanner from './ProfileStatusBanner.jsx';
 import SetupTabs from './SetupTabs.jsx';
 import InterviewTabs from './InterviewTabs.jsx';
 import NotificationBell from './NotificationBell.jsx';
+import UiVersionToggle from './UiVersionToggle.jsx'; // the Version 1 | Version 2 switch (founder, 29 Dec 2026)
 import NudgePopup from './NudgePopup.jsx';
 import AnnouncementPopup from './AnnouncementPopup.jsx'; // a new notice comes up on screen for everyone it reaches (2026-11-06)
 import TaskPopup from './dashboard/TaskPopup.jsx';
@@ -258,6 +259,7 @@ export default function Shell() {
         </div>
         {/* Search moves in here on a phone, where the top bar has no room for it. */}
         {isPhone && hasAtsWork(user) && !isPostsOnlyClient(user) && <div className="sidebar-search"><GlobalSearch /></div>}
+        {!postsClient && <UiVersionToggle where="side" />}
         <nav className="sidebar-nav" aria-label="Sections">
           {phoneShort && (
             <>
@@ -424,6 +426,7 @@ export default function Shell() {
             {/* No workspace switcher: the sidebar already reaches every
                 product, so the chip simply shows this login's role in the
                 product whose page is open. */}
+            {!postsClient && <UiVersionToggle where="top" />}
             <span className="rolechip tb-role">{workRoleLabel(user, ['hrms', 'ats', 'accounts'].includes(section) ? section : undefined)}</span>
             <CompanySwitcher />
             {/* Always-on AI status: green = model ready, amber = model not

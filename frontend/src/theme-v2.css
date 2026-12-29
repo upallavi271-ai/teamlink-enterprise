@@ -1,0 +1,264 @@
+/* ===========================================================================
+   VERSION 2 — the new, colourful, professional look (founder, 29 Dec 2026).
+
+   EVERY rule in this file starts with  html[data-ui="v2"]  so Version 1 (the look the app
+   has always had) is not touched by a single line of it. The choice is made by the
+   "Version 1 | Version 2" switch in the top bar (components/UiVersionToggle.jsx,
+   utils/uiVersion.js). Nothing here changes what a screen does: colours, shapes, shadows,
+   the menu and the top bar only. Delete the import in main.jsx and Version 2 is gone.
+
+   Direction: deep-violet menu with white current page, pure white page, white rounded
+   cards with a violet shadow, figure tiles in five colours, gradient buttons, pill tabs.
+   =========================================================================== */
+
+/* ---- tokens: re-point what every rule in styles.css already reads ---- */
+html[data-ui="v2"]{
+  --paper:#FFFFFF; --paper-raised:#FFFFFF; --paper-sunk:#F8F7FD; --card2:#F8F7FD;
+  --line:#E5E1F3; --line-soft:#EEEBF8;
+  --ink:#1D1A3B; --ink-soft:#5B5878; --ink-faint:#8A87A5;
+
+  --navy:#4A22B0; --navy-deep:#341680; --navy-3:#6C3CE0; --navy-tint:#EFE9FF;
+  --brand:#5B2DD0; --brand-bright:#7C4DFF; --brand-strong:#4A22B0; --brand-deep:#341680;
+  --brand-ink:#4A22B0; --brand-tint:#EFE9FF; --brand-tint-2:#D9CCFB; --brand-ring:rgba(108,60,224,.28);
+  --sb-active:#EFE9FF;
+
+  --gold:#F5A524; --gold-strong:#B26A00; --gold-tint:#FFF4DC;
+  --accent:#F5A524; --accent-strong:#9A5B00; --accent-tint:#FFF4DC;
+
+  --teal:#0C8A5F; --teal-tint:#E3F6EE; --green:#0C8A5F; --green-tint:#E3F6EE;
+  --amber:#A15F05; --amber-tint:#FFF3DC;
+  --red:#C8323A; --red-tint:#FDE8E9;
+  --blue:#2A5BDB; --blue-tint:#E8EFFF;
+  --violet:#6C3CE0; --violet-tint:#EFE9FF;
+
+  --radius:16px;
+  --shadow-sm:0 1px 2px rgba(60,30,140,.06);
+  --shadow:0 2px 4px rgba(60,30,140,.04), 0 10px 28px rgba(60,30,140,.08);
+  --shadow-md:0 8px 16px rgba(60,30,140,.08), 0 24px 56px rgba(60,30,140,.18);
+
+  /* chart series: violet, amber, pink, green (all four stay apart for colour-blind readers by lightness) */
+  --c1:#6C3CE0; --c2:#F59E0B; --c3:#E0457B; --c4:#12A06B; --c-other:#A9A6C2;
+  --grid:rgba(60,30,140,.08);
+
+  --v2-grad:linear-gradient(135deg,#7C4DFF 0%,#5B2DD0 100%);
+  --v2-grad-warm:linear-gradient(135deg,#F59E0B 0%,#E0457B 100%);
+}
+
+/* ---- page ---- */
+/* The page itself is pure white (founder 29 Dec: "background lo pure white ravali, gray rakudadhu"); cards stay apart by their soft violet border and shadow. */
+html[data-ui="v2"] body{background:#FFFFFF;color:var(--ink)}
+html[data-ui="v2"] h1,html[data-ui="v2"] h2{font-family:var(--font-ui);font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+html[data-ui="v2"] .page-head h1{font-size:26px}
+html[data-ui="v2"] .page-sub{color:var(--ink-soft)}
+html[data-ui="v2"] .eyebrow,html[data-ui="v2"] .section-label{color:var(--brand)}
+
+/* ---- menu: deep violet, white current page, icon tiles ---- */
+html[data-ui="v2"] .sidebar{
+  background:linear-gradient(185deg,#2A0F66 0%,#3A1A8C 48%,#5527BD 100%);
+  color:rgba(255,255,255,.88);border-right:0;box-shadow:8px 0 32px rgba(42,15,102,.20);
+}
+/* The logo sits straight on the menu colour — no white box, no line, no shadow (founder 29 Dec: "logo banner la radhu, background lo merge avali").
+   The artwork is dark blue, so in Version 2 only it is shown in white; Version 1 keeps the original colours. */
+html[data-ui="v2"] .sidebar-brand{background:#2A0F66;border-bottom:0;padding:20px 18px 12px;justify-content:center}
+html[data-ui="v2"] .sidebar-brand a{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;min-width:0;overflow:hidden;background:none;border-radius:0;padding:0;box-shadow:none}
+html[data-ui="v2"] .sidebar-brand .brand-plate{background:none;border-radius:0;padding:0;box-shadow:none}
+html[data-ui="v2"] .sidebar-brand a img{max-width:100%;height:auto;filter:brightness(0) invert(1)}
+html[data-ui="v2"] .sidebar-brand .b1,html[data-ui="v2"] .sidebar-brand .b2{color:rgba(255,255,255,.72)}
+html[data-ui="v2"] .sidebar-brand .brand-text-mark{color:#fff}
+@media (max-width:900px){
+  /* the phone drawer's brand row is a fixed 64px: a smaller logo, no caption */
+  html[data-ui="v2"] .sidebar-brand{padding:8px 12px}
+  html[data-ui="v2"] .sidebar-brand a{padding:0}
+  html[data-ui="v2"] .sidebar-brand a img{max-height:32px;width:auto}
+  html[data-ui="v2"] .sidebar-brand .b2{display:none}
+}
+html[data-ui="v2"] .sidebar-close{color:#fff}
+html[data-ui="v2"] .sidebar-nav{padding:12px 10px 20px}
+html[data-ui="v2"] .sb-item,html[data-ui="v2"] .sb-group-head{color:#fff;font-weight:600;font-size:14px;border-radius:12px;padding:8px 10px}
+html[data-ui="v2"] .sb-item:hover,html[data-ui="v2"] .sb-group-head:hover,html[data-ui="v2"] .sb-sub-item:hover,html[data-ui="v2"] .sb-leaf:hover,html[data-ui="v2"] .sb-sub-head:hover{background:rgba(255,255,255,.11);color:#fff}
+html[data-ui="v2"] .sb-group.open>.sb-group-head{background:rgba(255,255,255,.14);color:#fff;font-weight:700}
+html[data-ui="v2"] .sb-group-head .chev,html[data-ui="v2"] .sb-sub-head .chev{color:rgba(255,255,255,.65)}
+html[data-ui="v2"] .sb-group.open .chev,html[data-ui="v2"] .sb-sub-group.open>.sb-sub-head .chev{color:#fff}
+html[data-ui="v2"] .sb-ico{
+  flex:0 0 30px;width:30px;height:30px;line-height:30px;font-size:15px;border-radius:10px;
+  background:rgba(255,255,255,.15);display:inline-grid;place-items:center;
+}
+html[data-ui="v2"] .sb-sub-item .sb-ico,html[data-ui="v2"] .sb-leaf .sb-ico,html[data-ui="v2"] .sb-sub-head .sb-ico{flex-basis:26px;width:26px;height:26px;line-height:26px;font-size:13px;border-radius:9px;background:rgba(255,255,255,.10)}
+html[data-ui="v2"] .sb-sub{margin:2px 0 4px 18px;border-left:1.5px solid rgba(255,255,255,.18);padding-left:4px}
+html[data-ui="v2"] .sb-sub-item,html[data-ui="v2"] .sb-leaf,html[data-ui="v2"] .sb-sub-head{color:rgba(255,255,255,.80);font-size:13px;font-weight:500;border-radius:10px}
+html[data-ui="v2"] .sb-sub-item{padding:6px 8px}
+html[data-ui="v2"] .sb-item.top-active,html[data-ui="v2"] .sb-sub-item.active,html[data-ui="v2"] .sb-sub-item.active:hover,html[data-ui="v2"] .sb-leaf.active{
+  background:#fff;color:#4A22B0;font-weight:700;box-shadow:0 8px 20px rgba(20,5,60,.28);
+}
+html[data-ui="v2"] .sb-item.top-active .sb-ico,html[data-ui="v2"] .sb-sub-item.active .sb-ico,html[data-ui="v2"] .sb-leaf.active .sb-ico{background:#EFE9FF}
+html[data-ui="v2"] .sidebar-user{background:rgba(255,255,255,.10);border-top:0;border-radius:16px;margin:8px 10px 12px;padding:10px;color:#fff}
+html[data-ui="v2"] .sidebar-user .su-who b{color:#fff}
+html[data-ui="v2"] .sidebar-user .su-who span{color:rgba(255,255,255,.72)}
+html[data-ui="v2"] .sidebar-user .btn{background:rgba(255,255,255,.16);border-color:transparent;color:#fff;box-shadow:none}
+html[data-ui="v2"] .sidebar-user .btn:hover{background:rgba(255,255,255,.26);border-color:transparent}
+html[data-ui="v2"] .sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22)}
+
+/* ---- top bar and breadcrumb ---- */
+html[data-ui="v2"] .topbar{height:62px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:0;box-shadow:0 6px 28px rgba(60,30,140,.07)}
+html[data-ui="v2"] .topbar-title{font-size:18px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+html[data-ui="v2"] .rolechip{background:var(--brand-tint);color:var(--brand-strong);font-weight:700;border:1px solid var(--brand-tint-2)}
+html[data-ui="v2"] .avatar{width:36px;height:36px;background:var(--v2-grad-warm);color:#fff;font-weight:800;box-shadow:0 4px 12px rgba(224,69,123,.35)}
+html[data-ui="v2"] .tb-signout{border:1px solid var(--line);border-radius:999px;background:#fff}
+html[data-ui="v2"] .breadcrumb{padding:16px 28px 0}
+html[data-ui="v2"] .breadcrumb .bc-link{color:var(--brand)}
+html[data-ui="v2"] .breadcrumb .bc-current{color:var(--ink);font-weight:600}
+html[data-ui="v2"] .shell-scope{background:var(--brand-tint);color:var(--brand-strong);border:1px solid var(--brand-tint-2);border-radius:999px}
+html[data-ui="v2"] .ui-switch{background:#fff;border-color:var(--brand-tint-2);box-shadow:0 2px 10px rgba(108,60,224,.10)}
+html[data-ui="v2"] .ui-switch-v1:not(.on){color:var(--ink-soft)}
+html[data-ui="v2"] .ui-switch-v1.on{background:var(--card2);color:var(--ink);box-shadow:none}
+html[data-ui="v2"] .ui-switch-side{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
+html[data-ui="v2"] .ui-switch-side .ui-switch-v1{color:rgba(255,255,255,.85)}
+html[data-ui="v2"] .ui-switch-side .ui-switch-v1.on{background:rgba(255,255,255,.22);color:#fff}
+
+/* ---- buttons ---- */
+html[data-ui="v2"] .btn{border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(60,30,140,.06)}
+html[data-ui="v2"] .btn:hover{border-color:var(--navy-3);background:#fff;box-shadow:0 6px 16px rgba(108,60,224,.16);transform:translateY(-1px)}
+html[data-ui="v2"] .btn:active{transform:none}
+html[data-ui="v2"] .btn-primary{background:var(--v2-grad);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(91,45,208,.32)}
+html[data-ui="v2"] .btn-primary:hover{background:linear-gradient(135deg,#8A5CFF 0%,#6A3BE0 100%);border-color:transparent;box-shadow:0 10px 22px rgba(91,45,208,.40)}
+html[data-ui="v2"] .btn-teal{background:linear-gradient(135deg,#19B27C 0%,#0C8A5F 100%);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(12,138,95,.28)}
+html[data-ui="v2"] .btn-accent,html[data-ui="v2"] .btn-gold{background:var(--v2-grad-warm);border-color:transparent;color:#fff}
+html[data-ui="v2"] .btn-ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink-soft)}
+html[data-ui="v2"] .btn-ghost:hover{background:var(--card2);color:var(--ink);box-shadow:none;transform:none}
+html[data-ui="v2"] .btn-danger{color:var(--red);border-color:#F4C7CA;background:#fff}
+html[data-ui="v2"] .btn-danger:hover{background:var(--red-tint);border-color:#EBA9AD;box-shadow:none}
+html[data-ui="v2"] .btn:disabled,html[data-ui="v2"] .btn:disabled:hover{transform:none;box-shadow:none}
+html[data-ui="v2"] .btn-primary:disabled,html[data-ui="v2"] .btn-primary:disabled:hover{background:var(--v2-grad);border-color:transparent}
+
+/* ---- fields ---- */
+html[data-ui="v2"] input[type=text],html[data-ui="v2"] input[type=email],html[data-ui="v2"] input[type=tel],html[data-ui="v2"] input[type=date],
+html[data-ui="v2"] input[type=number],html[data-ui="v2"] input[type=password],html[data-ui="v2"] input[type=search],html[data-ui="v2"] select,
+html[data-ui="v2"] textarea,html[data-ui="v2"] .combo input{border-radius:11px;border-color:var(--line);background:#fff}
+html[data-ui="v2"] input:focus,html[data-ui="v2"] select:focus,html[data-ui="v2"] textarea:focus,html[data-ui="v2"] .combo input:focus{border-color:var(--navy-3);box-shadow:0 0 0 3px var(--brand-ring)}
+html[data-ui="v2"] .field>span,html[data-ui="v2"] .field>label,html[data-ui="v2"] .filter-row .field>span{color:var(--ink-soft)}
+html[data-ui="v2"] .combo-pop{border-radius:14px}
+html[data-ui="v2"] .combo-opt.picked{background:var(--brand-tint);color:var(--brand-strong)}
+
+/* ---- surfaces ---- */
+html[data-ui="v2"] .card,html[data-ui="v2"] .panel{background:#fff;border:1px solid rgba(108,60,224,.09);border-radius:18px;box-shadow:var(--shadow)}
+html[data-ui="v2"] .panel-head{border-bottom:1px solid var(--line-soft)}
+html[data-ui="v2"] .card h3,html[data-ui="v2"] .panel-head h3{font-weight:800;color:var(--ink)}
+html[data-ui="v2"] .filter-row{background:#fff;border:1px solid rgba(108,60,224,.09);border-radius:16px;box-shadow:var(--shadow)}
+html[data-ui="v2"] .modal .filter-row{background:transparent;border:0;box-shadow:none}
+html[data-ui="v2"] .tbl-wrap{background:#fff;border:1px solid rgba(108,60,224,.09);border-radius:18px;box-shadow:var(--shadow)}
+html[data-ui="v2"] .modal{border-radius:20px;box-shadow:var(--shadow-md)}
+html[data-ui="v2"] .modal-head{border-bottom:1px solid var(--line-soft)}
+html[data-ui="v2"] .modal-foot{background:var(--card2);border-bottom-left-radius:20px;border-bottom-right-radius:20px}
+html[data-ui="v2"] .notice{border-radius:14px;border:1px solid var(--brand-tint-2);background:var(--brand-tint);color:var(--brand-strong)}
+html[data-ui="v2"] .notice.amber{background:var(--amber-tint);border-color:#F3DDAE;color:#7A4A04}
+html[data-ui="v2"] .notice.red{background:var(--red-tint);border-color:#F2C3C6;color:#8F1F26}
+html[data-ui="v2"] .toast{border-radius:14px}
+
+/* ---- tables ---- */
+html[data-ui="v2"] th{background:linear-gradient(180deg,#F5F2FF,#EFEBFB);color:var(--brand-strong);border-bottom:1px solid var(--brand-tint-2)}
+html[data-ui="v2"] td{border-bottom:1px solid var(--line-soft)}
+html[data-ui="v2"] tbody tr:nth-child(even) td{background:transparent}
+html[data-ui="v2"] tbody tr:hover td{background:#F7F4FF}
+html[data-ui="v2"] .row-link:hover td,html[data-ui="v2"] .row-click:hover td{background:#F1ECFF}
+
+/* ---- tabs: pills, the current one violet ---- */
+html[data-ui="v2"] .tab-btn,html[data-ui="v2"] .tabs .tab{border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink-soft);font-weight:700;padding:7px 16px;box-shadow:0 1px 2px rgba(60,30,140,.05)}
+html[data-ui="v2"] .tab-btn:hover,html[data-ui="v2"] .tabs .tab:hover{border-color:var(--navy-3);color:var(--brand-strong)}
+html[data-ui="v2"] .tab-btn.active,html[data-ui="v2"] .tabs .tab.active{background:var(--v2-grad);border-color:transparent;color:#fff;box-shadow:0 6px 14px rgba(91,45,208,.30)}
+
+/* ---- figure tiles: five colours, a soft circle in the corner ---- */
+html[data-ui="v2"] .statitem,html[data-ui="v2"] .stat-cell{
+  --tile:#6C3CE0; --tile-bg:#F1EBFF;
+  background:linear-gradient(135deg,var(--tile-bg) 0%,#fff 82%);border:1px solid rgba(108,60,224,.08);border-top:1px solid rgba(108,60,224,.08);
+  border-radius:18px;box-shadow:var(--shadow);padding:14px 18px;position:relative;overflow:hidden;
+}
+html[data-ui="v2"] .statitem::after,html[data-ui="v2"] .stat-cell::after{content:"";position:absolute;right:-20px;top:-20px;width:68px;height:68px;border-radius:50%;background:var(--tile);opacity:.09;pointer-events:none}
+html[data-ui="v2"] .statitem:nth-child(5n+2),html[data-ui="v2"] .stat-cell:nth-child(5n+2){--tile:#0C8A5F;--tile-bg:#E3F6EE}
+html[data-ui="v2"] .statitem:nth-child(5n+3),html[data-ui="v2"] .stat-cell:nth-child(5n+3){--tile:#D98200;--tile-bg:#FFF1D6}
+html[data-ui="v2"] .statitem:nth-child(5n+4),html[data-ui="v2"] .stat-cell:nth-child(5n+4){--tile:#D63A74;--tile-bg:#FDE6EF}
+html[data-ui="v2"] .statitem:nth-child(5n+5),html[data-ui="v2"] .stat-cell:nth-child(5n+5){--tile:#2A5BDB;--tile-bg:#E6EEFF}
+html[data-ui="v2"] .statitem .l,html[data-ui="v2"] .stat-cell .l{color:var(--ink-soft);font-weight:700}
+html[data-ui="v2"] .statitem .n,html[data-ui="v2"] .stat-cell .v{font-family:var(--font-ui);font-weight:800;font-size:26px;color:var(--tile)}
+html[data-ui="v2"] .statitem.acct-good .n{color:var(--teal)}
+html[data-ui="v2"] .statitem.acct-bad .n{color:var(--red)}
+html[data-ui="v2"] .stat-cell[data-goto]:hover,html[data-ui="v2"] .statitem[data-goto]:hover{background:linear-gradient(135deg,var(--tile-bg) 0%,#fff 70%);border-color:var(--tile);box-shadow:0 12px 28px rgba(60,30,140,.16)}
+
+/* ---- status pills and chips ---- */
+html[data-ui="v2"] .status{font-weight:700;border-width:1px}
+html[data-ui="v2"] .chip,html[data-ui="v2"] .skillpill{background:var(--brand-tint);color:var(--brand-strong)}
+html[data-ui="v2"] .rolechip.tb-role{display:inline-flex}
+
+/* ---- the little things ---- */
+html[data-ui="v2"] .avatarsm{background:var(--brand-tint);color:var(--brand-strong)}
+html[data-ui="v2"] .emp-photo-img{border-color:var(--brand-tint-2)}
+html[data-ui="v2"] .row-click:focus-visible{outline-color:var(--navy-3)}
+html[data-ui="v2"] ::selection{background:#D9CCFB;color:#1D1A3B}
+html[data-ui="v2"] footer{color:var(--ink-faint)}
+
+/* ===========================================================================
+   SCREENS — the figure tiles and cards of the busiest screens, in the same five colours.
+   (They already read the tokens above; these rules add the colour on top.)
+   =========================================================================== */
+
+/* ATS dashboard: department cards and the figure line */
+html[data-ui="v2"] .dph-cards button,html[data-ui="v2"] .dph-line button{--tile:#6C3CE0;--tile-bg:#F1EBFF}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+2),html[data-ui="v2"] .dph-line button:nth-child(5n+2){--tile:#0C8A5F;--tile-bg:#E3F6EE}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+3),html[data-ui="v2"] .dph-line button:nth-child(5n+3){--tile:#D98200;--tile-bg:#FFF1D6}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+4),html[data-ui="v2"] .dph-line button:nth-child(5n+4){--tile:#D63A74;--tile-bg:#FDE6EF}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+5),html[data-ui="v2"] .dph-line button:nth-child(5n+5){--tile:#2A5BDB;--tile-bg:#E6EEFF}
+html[data-ui="v2"] .dph-cards button{border:1px solid rgba(108,60,224,.09);border-top:4px solid var(--tile);border-radius:18px;background:linear-gradient(160deg,var(--tile-bg) 0%,#fff 64%);box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s,border-color .15s}
+html[data-ui="v2"] .dph-cards button:hover{transform:translateY(-2px);border-color:var(--tile);box-shadow:0 14px 30px rgba(60,30,140,.16)}
+html[data-ui="v2"] .dph-cards button > b{color:var(--tile);font-weight:800;font-size:17px}
+html[data-ui="v2"] .dph-cards em{color:var(--tile)}
+html[data-ui="v2"] .dph-cards button.is-on{background:linear-gradient(160deg,var(--tile-bg) 0%,#fff 72%);border-color:var(--tile);box-shadow:0 0 0 2px var(--tile),var(--shadow)}
+html[data-ui="v2"] .dph-line{gap:12px;border:0;background:transparent}
+html[data-ui="v2"] .dph-line button{border:1px solid rgba(108,60,224,.09);border-radius:16px;background:linear-gradient(135deg,var(--tile-bg) 0%,#fff 88%);box-shadow:var(--shadow-sm);padding:12px 16px;transition:transform .15s,box-shadow .15s}
+html[data-ui="v2"] .dph-line button:hover{background:linear-gradient(135deg,var(--tile-bg) 0%,#fff 70%);transform:translateY(-2px);box-shadow:0 12px 26px rgba(60,30,140,.14)}
+html[data-ui="v2"] .dph-line b{font-size:25px;font-weight:800;color:var(--tile)}
+html[data-ui="v2"] .dph-line span{color:var(--ink-soft);font-weight:600}
+html[data-ui="v2"] .dph-line button.is-on{background:var(--tile);border-color:var(--tile)}
+html[data-ui="v2"] .dph-line button.is-on b,html[data-ui="v2"] .dph-line button.is-on span{color:#fff}
+html[data-ui="v2"] .dph-scroll{border:1px solid rgba(108,60,224,.09);border-radius:16px;box-shadow:var(--shadow-sm)}
+html[data-ui="v2"] .dph-tbl th{background:linear-gradient(180deg,#F5F2FF,#EFEBFB);color:var(--brand-strong)}
+html[data-ui="v2"] .dph-tbl tr.dph-lead td{background:#F7F4FF}
+html[data-ui="v2"] .dph-n.is-on{background:var(--v2-grad)}
+html[data-ui="v2"] .dph-list{border-color:var(--navy-3);border-radius:16px}
+/* small figures keep a darker shade of their colour so the text stays readable (the big numbers use the bright one) */
+html[data-ui="v2"] .dph-cards button{--tile-ink:#5B2DD0}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+2){--tile-ink:#0A7A54}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+3){--tile-ink:#955700}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+4){--tile-ink:#B02A5E}
+html[data-ui="v2"] .dph-cards button:nth-child(5n+5){--tile-ink:#2A5BDB}
+html[data-ui="v2"] .dph-cards button > b,html[data-ui="v2"] .dph-cards em{color:var(--tile-ink)}
+
+/* Attendance + Leave count cards: same five colours, soft tint, rounder */
+html[data-ui="v2"] .att-kr-card{border-radius:16px;border-color:rgba(108,60,224,.10);border-left-width:5px;box-shadow:var(--shadow-sm);background:linear-gradient(135deg,#F1EBFF 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-green{background:linear-gradient(135deg,#E3F6EE 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-blue{background:linear-gradient(135deg,#E6EEFF 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-orange{background:linear-gradient(135deg,#FFF1D6 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-red{background:linear-gradient(135deg,#FDE6EF 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-grey{background:linear-gradient(135deg,#EEF0F5 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-violet{background:linear-gradient(135deg,#F1EBFF 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.tone-navy{background:linear-gradient(135deg,#EAE3FF 0%,#fff 82%)}
+html[data-ui="v2"] .att-kr-card.on{box-shadow:0 0 0 2px var(--navy-3),var(--shadow-sm);border-color:var(--navy-3)}
+
+/* Other figure tiles (CRM, vendor/client pages, Omni, Bank, Settings…): only a soft colour wash, radius and shadow —
+   never their size, padding or layout, so each screen keeps working exactly as before. */
+html[data-ui="v2"] :is(.cv-tile,.vp-tile,.oc2-tile,.bc-tile,.cm-stat,.cp .cp-kpi,.s6-stat){--t:108,60,224;border-radius:16px;box-shadow:var(--shadow-sm);background-image:linear-gradient(135deg,rgba(var(--t),.13) 0%,rgba(var(--t),0) 78%)}
+html[data-ui="v2"] :is(.cv-tile,.vp-tile,.oc2-tile,.bc-tile,.cm-stat,.cp .cp-kpi,.s6-stat):nth-child(5n+2){--t:12,138,95}
+html[data-ui="v2"] :is(.cv-tile,.vp-tile,.oc2-tile,.bc-tile,.cm-stat,.cp .cp-kpi,.s6-stat):nth-child(5n+3){--t:217,130,0}
+html[data-ui="v2"] :is(.cv-tile,.vp-tile,.oc2-tile,.bc-tile,.cm-stat,.cp .cp-kpi,.s6-stat):nth-child(5n+4){--t:214,58,116}
+html[data-ui="v2"] :is(.cv-tile,.vp-tile,.oc2-tile,.bc-tile,.cm-stat,.cp .cp-kpi,.s6-stat):nth-child(5n+5){--t:42,91,219}
+
+/* no grey bands: title strips inside panels are white with a faint violet line */
+html[data-ui="v2"] .tlc-head{background:#FAF9FE}
+html[data-ui="v2"] .srb-bar{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm)}
+html[data-ui="v2"] .prr-pre{background:#FAF9FE}
+
+/* ---- sign-in and the full-page cards (set a new password, phone sign-in) ---- */
+html[data-ui="v2"] .login-shell{background:
+  radial-gradient(640px 420px at 12% 18%, rgba(224,69,123,.32), transparent 70%),
+  radial-gradient(720px 520px at 92% 88%, rgba(124,77,255,.45), transparent 70%),
+  linear-gradient(135deg,#2A0F66 0%,#4A22B0 55%,#6C3CE0 100%)}
+html[data-ui="v2"] .login-card{border-radius:24px;box-shadow:0 40px 90px rgba(20,5,60,.45)}
+html[data-ui="v2"] .login-card .btn-primary{border-radius:12px}

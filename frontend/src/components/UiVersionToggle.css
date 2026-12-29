@@ -1,0 +1,18 @@
+/* The Version 1 | Version 2 switch. Same in both looks (theme-v2.css only recolours it a little). */
+.ui-switch{display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:#EEF0F6;border:1px solid #DCE1EC;gap:2px;flex:none}
+.ui-switch-opt{border:0;background:transparent;color:#53637A;font:inherit;font-size:12px;font-weight:600;line-height:1;padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.ui-switch-opt:hover{color:#16202B}
+.ui-switch-opt:focus-visible{outline:2px solid #6C3CE0;outline-offset:1px}
+.ui-switch-opt.on{background:#fff;color:#16202B;box-shadow:0 1px 3px rgba(22,32,43,.18)}
+.ui-switch-v2:not(.on){background:linear-gradient(135deg,#7C4DFF,#C026D3);color:#fff;box-shadow:0 2px 8px rgba(124,77,255,.35)}
+.ui-switch-v2:not(.on):hover{color:#fff;filter:brightness(1.07)}
+.ui-switch-v2.on{background:linear-gradient(135deg,#7C4DFF,#C026D3);color:#fff;box-shadow:0 2px 8px rgba(124,77,255,.35)}
+.ui-switch-spark{font-size:11px;margin-right:2px}
+
+/* computers: in the top bar; phones: at the top of the menu drawer (the top bar has no room) */
+.ui-switch-side{display:none}
+@media (max-width: 900px){
+  .ui-switch-top{display:none}
+  .ui-switch-side{display:flex;margin:10px 12px 2px;justify-content:center}
+  .ui-switch-side .ui-switch-opt{flex:1;text-align:center}
+}
