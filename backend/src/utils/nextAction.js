@@ -232,6 +232,7 @@ let SNAP = {
   bulkDays: new Set(), // IST days of bulk imports
   importDays: new Set(), // IST days with BULK_DAY_MIN+ applications CREATED (an import's own rows), for "added" counts
   tracks: new Map(), // appId -> client-hiring record (offer / joining letter steps)
+  leftUsers: new Set(), // userId -> has LEFT (employment Exited / Relieved / Terminated, utils/leftLogin.js): their login is closed
 };
 let inflight = null;
 
@@ -264,7 +265,7 @@ const bump = (map, key, ms) => { if (key && ms && (!map.has(key) || map.get(key)
 
 async function build(stamp, t0 = Date.now()) {
   await CS.refresh().catch(() => {}); // B9.2: per-client SLA numbers, read synchronously below
-  const [allEvents, openFus, userFus, notes, msgs, fbs, audits, users, allFus, allApps, eduReqs] = await Promise.all([
+  const [allEvents, openFus, userFus, notes, msgs, fbs, audits, users, allFus, allApps, eduReqs, leftEmps] = await Promise.all([
     prisma.applicationStageEvent.findMany({
       select: { applicationId: true, fromStage: true, toStage: true, createdAt: true, actorUserId: true },
     }),
@@ -299,8 +300,12 @@ async function build(stamp, t0 = Date.now()) {
     }),
     // the Education jobs (a few hundred rows): their Selected step is not a client's offer letter (see clientTrackStep)
     Promise.resolve().then(() => prisma.requirement.findMany({ where: { department: 'Education' }, select: { id: true } })).catch(() => []), // never stops the snapshot
+    // people whose employment has ended: they cannot sign in, so no step may be named to them
+    Promise.resolve().then(() => prisma.employee.findMany({ where: { employmentStatus: { in: require('./leftLogin').LEFT }, userId: { not: null } }, select: { userId: true } })).catch(() => []), // eslint-disable-line global-require
   ]);
   const eduReqIds = new Set(eduReqs.map((q) => q.id));
+  const roleOfUser = new Map(users.map((u) => [u.id, u.role]));
+  const leftUsers = new Set(leftEmps.map((e) => e.userId).filter((id) => id && !['SUPER_ADMIN', 'CLIENT', 'CANDIDATE'].includes(roleOfUser.get(id)))); // same rule as leftLogin.hasLeft
   const events = allEvents.filter((e) => e.actorUserId);
   // BULK-IMPORT DAYS: an IST day with BULK_DAY_MIN+ application creates,
   // application updates or stage events is an import, not hiring activity.
@@ -391,7 +396,7 @@ async function build(stamp, t0 = Date.now()) {
     tracks,
     builtAt: t0, loaded: true, stamp, checkedAt: Date.now(),
     entries, lastAction, candAction, openFu, clientFeedback: new Set(fbs.map((f) => f.applicationId)),
-    activeUsers, userRoles, nameToId, anyEntries, fuActivity, appDates, bulkDays, importDays,
+    activeUsers, userRoles, nameToId, anyEntries, fuActivity, appDates, bulkDays, importDays, leftUsers,
   };
   return SNAP;
 }
@@ -530,27 +535,33 @@ function clientOwnerUserId(client) {
   const owner = client && client.bdeOwner;
   return owner ? SNAP.nameToId.get(normName(owner)) || null : null;
 }
+// A PERSON WHO HAS LEFT CANNOT SIGN IN (founder 2026-10-14), so a step named to them is never done and nobody else sees it as theirs
+// (owner 2026-12-29: 52 Education "Ask when they will join" tasks sat on recruiters who had left). The lookups below pass over them
+// to the next person the job names; with nobody left to name, the step stays unowned and the role rule (needsActionBy) still shows it.
+const gone = (snap, id) => !!(id && snap.leftUsers && snap.leftUsers.has(id));
 // The BDE of a client-hiring step: the job's BDE or the client's Owner BDE - never the recruiter as a stand-in.
 function bdeOnly(r, snap) {
   if (!r) return { id: null, name: null, source: null };
-  if (r.bdeId) return { id: r.bdeId, name: (r.bde && r.bde.name) || snap.activeUsers.get(r.bdeId) || null, source: 'assigned' };
+  if (r.bdeId && !gone(snap, r.bdeId)) return { id: r.bdeId, name: (r.bde && r.bde.name) || snap.activeUsers.get(r.bdeId) || null, source: 'assigned' };
   const co = clientOwnerId(r, snap);
-  return co ? { id: co, name: r.client.bdeOwner, source: 'client owner' } : { id: null, name: null, source: null };
+  return co && !gone(snap, co) ? { id: co, name: r.client.bdeOwner, source: 'client owner' } : { id: null, name: null, source: null };
 }
 function namedOwner(role, r, snap, app) {
   if (!r) return { id: null, name: null, source: null };
-  const own = app && app.ownerRecruiterId && snap.activeUsers.has(app.ownerRecruiterId) ? app.ownerRecruiterId : null;
+  const own = app && app.ownerRecruiterId && snap.activeUsers.has(app.ownerRecruiterId) && !gone(snap, app.ownerRecruiterId) ? app.ownerRecruiterId : null;
+  // the job's recruiter, else its next recruiter (recruiterIds), skipping anyone who has left
+  const jobRec = [r.recruiterId, ...String(r.recruiterIds || '').split(',')].filter(Boolean).find((id) => !gone(snap, id)) || null;
   const rec = own
     ? { id: own, name: snap.activeUsers.get(own) || null }
-    : { id: r.recruiterId || String(r.recruiterIds || '').split(',').filter(Boolean)[0] || null, name: (r.recruiter && r.recruiter.name) || null };
+    : { id: jobRec, name: jobRec && jobRec === r.recruiterId ? ((r.recruiter && r.recruiter.name) || null) : null };
   if (role === 'Recruiter' || role === 'HR') return rec.id ? { ...rec, source: 'assigned' } : { id: null, name: null, source: null };
   if (role === 'TL' || role === 'Dept Head / TL') {
-    return r.tlId ? { id: r.tlId, name: (r.tl && typeof r.tl === 'object' ? r.tl.name : r.tl) || snap.activeUsers.get(r.tlId) || null, source: 'assigned' } : { id: null, name: null, source: null };
+    return r.tlId && !gone(snap, r.tlId) ? { id: r.tlId, name: (r.tl && typeof r.tl === 'object' ? r.tl.name : r.tl) || snap.activeUsers.get(r.tlId) || null, source: 'assigned' } : { id: null, name: null, source: null };
   }
   if (role === 'BDE') {
-    if (r.bdeId) return { id: r.bdeId, name: (r.bde && r.bde.name) || snap.activeUsers.get(r.bdeId) || null, source: 'assigned' };
+    if (r.bdeId && !gone(snap, r.bdeId)) return { id: r.bdeId, name: (r.bde && r.bde.name) || snap.activeUsers.get(r.bdeId) || null, source: 'assigned' };
     const co = clientOwnerId(r, snap);
-    if (co) return { id: co, name: r.client.bdeOwner, source: 'client owner' };
+    if (co && !gone(snap, co)) return { id: co, name: r.client.bdeOwner, source: 'client owner' };
     // no BDE on the job: the job's recruiter is asked - and is shown as the Recruiter they are, never as "BDE"
     // (founder 2026-11-11: "A.Dhathri — BDE": "dhatri bde kaadhu")
     if (rec.id) return { ...rec, source: 'assigned', actsAs: 'Recruiter' };
@@ -682,7 +693,7 @@ function nextActionFor(app, ctx = {}) {
   let ownerSource = null;
   let shownRole = null; // the named person's own role, when it is not the step's role
   if (live) {
-    if (openFu && openFu.ownerUserId) {
+    if (openFu && openFu.ownerUserId && !gone(snap, openFu.ownerUserId)) {
       ownerUserId = openFu.ownerUserId; ownerName = openFu.ownerName || snap.activeUsers.get(openFu.ownerUserId) || null; ownerSource = 'follow-up';
       if (!openFu.ownerRole && snap.userRoles) shownRole = V.atsRoleLabel(snap.userRoles.get(openFu.ownerUserId)) || null;
     } else {
@@ -691,7 +702,7 @@ function nextActionFor(app, ctx = {}) {
       if (named.id) { ownerUserId = named.id; ownerName = named.name || snap.activeUsers.get(named.id) || null; ownerSource = named.source; if (named.actsAs) shownRole = named.actsAs; } else {
         const attributed = ctx.attributed || (ctx.workedBy ? { recruiter: ctx.workedBy } : null);
         const who = attributed && attributed[ROLE_KEY[ownerRole]];
-        if (who && who.userId && snap.activeUsers.has(who.userId)) {
+        if (who && who.userId && snap.activeUsers.has(who.userId) && !gone(snap, who.userId)) {
           ownerUserId = who.userId; ownerName = snap.activeUsers.get(who.userId) || who.name || null; ownerSource = 'attributed';
           const own = snap.userRoles ? V.atsRoleLabel(snap.userRoles.get(who.userId)) : null;
           if (own && own !== ownerRole) shownRole = own;
