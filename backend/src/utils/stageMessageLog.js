@@ -21,6 +21,37 @@ const MAX_ROWS = 500;
 
 const chunks = (list, n = 400) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
 
+// WHAT WHATSAPP REALLY SENDS (owner 2026-12-29: "which message goes"): an approved template goes with META'S words, not with the words
+// recorded on the message. The record keeps the template's name and the values (CandidateMessage.sendSpec, utils/interviewNotices.js).
+function templateOf(m) {
+  if (m.channel !== 'WhatsApp' || !m.sendSpec) return null;
+  try {
+    const s = JSON.parse(m.sendSpec);
+    return s && s.wa && s.wa.name ? { name: String(s.wa.name), vars: Array.isArray(s.vars) ? s.vars : [] } : null;
+  } catch { return null; }
+}
+
+// {{1}} {{2}} by their number, a named blank ({{name}}) in the order it stands
+function fillBlanks(body, vars) {
+  let next = 0;
+  return String(body).replace(/\{\{\s*(\w+)\s*\}\}/g, (blank, key) => {
+    const i = /^\d+$/.test(key) ? Number(key) - 1 : next++; // eslint-disable-line no-plusplus
+    return vars[i] === undefined || vars[i] === null ? blank : String(vars[i]);
+  });
+}
+
+// the words of each template name, as the template library has them (the approved one first)
+async function templateBodies(names) {
+  if (!names.length) return new Map();
+  const found = await prisma.$queryRawUnsafe(
+    `SELECT "waTemplateName" AS "name", "body" FROM "OutreachTemplate" WHERE "waTemplateName" IN (${names.map(() => '?').join(',')})
+     ORDER BY ("waApprovalStatus" = 'approved') DESC, "updatedAt" DESC`, ...names,
+  ).catch(() => []);
+  const out = new Map();
+  found.forEach((t) => { if (t.body && !out.has(t.name)) out.set(t.name, t.body); });
+  return out;
+}
+
 // the decision mail says it in words (utils/feedbackSend.js candidateMail); a "Hold" mail is neither
 const feedbackStep = (body) => (/has selected you/i.test(body || '') ? 'Selected' : /decided not to go ahead/i.test(body || '') ? 'Rejected' : '');
 
@@ -34,6 +65,7 @@ function fromMessage(m) {
     id: m.id, at: (m.sentAt || m.createdAt).toISOString(), candidateId: m.candidateId, applicationId: m.applicationId, step, channel: m.channel,
     status: m.status, reason: SENT.includes(m.status) ? '' : (m.lastError || m.statusDetail || ''), how, by: m.senderName || '', subject: m.subject || '', body: m.body || '',
     providerRef: m.providerRef || null, // for the WhatsApp-number rule below; never sent to the screen
+    tpl: templateOf(m),
   };
 }
 
@@ -73,13 +105,25 @@ async function list(user, qs = {}, { now = Date.now() } = {}) {
 
   let rows = await collect(from, to);
   // only the people this login already sees
-  const { candidateWhere } = require('./scope'); // eslint-disable-line global-require
+  const { candidateWhere, applicationWhere, atsScopeOf } = require('./scope'); // eslint-disable-line global-require
   const names = new Map();
   for (const part of chunks([...new Set(rows.map((r) => r.candidateId).filter(Boolean))])) {
     // eslint-disable-next-line no-await-in-loop
     (await prisma.candidate.findMany({ where: { AND: [candidateWhere(user), { id: { in: part } }] }, select: { id: true, name: true } })).forEach((c) => names.set(c.id, c.name));
   }
-  rows = await require('./waNumbers').filterRows(user, rows.filter((r) => names.has(r.candidateId))); // eslint-disable-line global-require
+  rows = rows.filter((r) => names.has(r.candidateId));
+  // AN HR LOGIN (owner 2026-12-29: "only HR vi HR ki kanipinchali"): TeamLink's own hiring only, not a client job the same person is also on.
+  // Those messages show whichever of our numbers they left from: they go from the default number, which HR does not hold. This list only.
+  const hr = atsScopeOf(user).atsRole === 'HR';
+  if (hr) {
+    const own = new Set();
+    for (const part of chunks([...new Set(rows.map((r) => r.applicationId).filter(Boolean))])) {
+      // eslint-disable-next-line no-await-in-loop
+      (await prisma.application.findMany({ where: { AND: [applicationWhere(user), { requirement: { internal: true } }, { id: { in: part } }] }, select: { id: true } })).forEach((a) => own.add(a.id));
+    }
+    rows = rows.filter((r) => own.has(r.applicationId));
+  }
+  rows = await require('./waNumbers').filterRows(user, rows, hr ? { keep: () => true } : {}); // eslint-disable-line global-require
   const jobs = new Map();
   for (const part of chunks([...new Set(rows.map((r) => r.applicationId).filter(Boolean))])) {
     // eslint-disable-next-line no-await-in-loop
@@ -101,7 +145,14 @@ async function list(user, qs = {}, { now = Date.now() } = {}) {
     sent: count(inStep, 'result', 'sent'), failed: count(inStep, 'result', 'failed'), notsent: count(inStep, 'result', 'notsent'), waiting: count(inStep, 'result', 'waiting'),
   };
 
-  const out = shown.slice(0, MAX_ROWS).map(({ providerRef, ...r }) => r);
+  const page = shown.slice(0, MAX_ROWS);
+  const bodies = await templateBodies([...new Set(page.map((r) => r.tpl && r.tpl.name).filter(Boolean))]);
+  const out = page.map(({ providerRef, tpl, waNumber, ...r }) => ({
+    ...r,
+    fromNumber: waNumber ? [waNumber.label, waNumber.displayNumber].filter(Boolean).join(' ') : '', // which of our numbers it left from
+    template: tpl ? tpl.name : '',
+    body: tpl && bodies.has(tpl.name) ? fillBlanks(bodies.get(tpl.name), tpl.vars) : r.body,
+  }));
   const CA = require('./contactAccess'); // eslint-disable-line global-require
   const rule = await CA.ruleFor(user, 'candidates').catch(() => null);
   if (!rule || rule.mode === 'masked' || !rule.allowed) {
@@ -110,4 +161,4 @@ async function list(user, qs = {}, { now = Date.now() } = {}) {
   return { status: 200, from, to, counts, total: shown.length, rows: out };
 }
 
-module.exports = { list, feedbackStep, fromMessage };
+module.exports = { list, feedbackStep, fromMessage, fillBlanks };

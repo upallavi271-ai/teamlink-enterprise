@@ -619,7 +619,8 @@ async function visibleNumberIds(user) {
 
 // Rows of messages (candidate log, conversation timeline ...): a WhatsApp message that went through a number this login may not see is left out;
 // the others carry the number's name. Without a list of numbers nothing changes. Never throws.
-async function filterRows(user, rows, { channel = (r) => r.channel, ref = (r) => r.providerRef } = {}) {
+// `keep(row)`: a caller's own reason to show a row whatever number it left from (it still gets the number's name).
+async function filterRows(user, rows, { channel = (r) => r.channel, ref = (r) => r.providerRef, keep = null } = {}) {
   try {
     if (!rows || !rows.length || !(await hasNumbers())) return rows;
     const wa = rows.filter((r) => channel(r) === 'WhatsApp' && ref(r));
@@ -631,7 +632,7 @@ async function filterRows(user, rows, { channel = (r) => r.channel, ref = (r) =>
     return rows.filter((r) => {
       if (channel(r) !== 'WhatsApp') return true;
       const nid = map.get(ref(r));
-      return !nid || vis === 'ALL' || vis.has(nid);
+      return !nid || vis === 'ALL' || vis.has(nid) || !!(keep && keep(r));
     }).map((r) => {
       const nid = channel(r) === 'WhatsApp' ? map.get(ref(r)) : null;
       return nid ? { ...r, waNumber: labels.get(nid) || { id: nid, label: 'A removed number', displayNumber: '' } } : r;

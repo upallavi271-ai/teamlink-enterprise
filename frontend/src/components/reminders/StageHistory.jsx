@@ -64,12 +64,12 @@ export default function StageHistory() {
                   <td><Link to={`/candidates/${r.candidateId}`}><b>{r.candidate}</b></Link></td>
                   <td className="small-muted">{r.job || '—'}</td>
                   <td>{r.step}</td>
-                  <td>{r.channel}</td>
+                  <td>{r.channel}{r.fromNumber && <div className="small-muted" style={{ fontSize: 11 }}>{r.fromNumber}</div>}</td>
                   <td><StatusChip tone={TONE[r.result]}>{WORD[r.status] || 'Not sent'}</StatusChip>{r.reason && <div className="small-muted" style={{ fontSize: 11, maxWidth: 320 }}>{r.reason}</div>}</td>
                   <td className="small-muted">{r.how}{r.by && <div style={{ fontSize: 11 }}>{r.by}</div>}</td>
                   <td><button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'Message'}</button></td>
                 </tr>
-                {open === r.id && <tr className="smp-detail"><td colSpan={8}><div className="sm-words">{r.subject ? `Subject: ${r.subject}\n` : ''}{r.body || '—'}</div></td></tr>}
+                {open === r.id && <tr className="smp-detail"><td colSpan={8}><div className="sm-words">{r.template ? `WhatsApp template: ${r.template}\n\n` : ''}{r.subject ? `Subject: ${r.subject}\n` : ''}{r.body || '—'}</div></td></tr>}
               </Fragment>
             ))}
             {d && !rows.length && <tr><td colSpan={8} className="small-muted">No messages for these filters.</td></tr>}
