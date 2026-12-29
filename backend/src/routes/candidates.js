@@ -71,6 +71,7 @@ const CS = require('../utils/candidateSource');
 const CAME = require('../utils/cameOn');
 const DATES = require('../utils/candidateDates'); // the "From the sheet" / "original date not known" marks (utils/candidateDates.js)
 const clientSearch = require('../utils/clientSearch'); // old client names are searchable (ClientAlias)
+const { nameHit } = require('../utils/nameMatch'); // "k mercy" finds "k. Mercy Priyanka"
 const PD = require('../utils/candidateProfileDepth'); // tags (the ?tag= filter) - profile depth 2026-11-17
 setTimeout(() => { PD.ready().catch(() => {}); }, 3000).unref(); // the tag index, so the first ?tag= facet count is not empty
 const BS = require('../utils/booleanSearch'); // (java OR kotlin) AND "spring boot" NOT intern - the boolean search box
@@ -1041,7 +1042,7 @@ function searchHit(r, ctx) {
   }
   const digits = ctx.search.replace(/\D/g, '');
   const phoneHit = digits.length >= 4 && r.phoneDigits.includes(digits);
-  return r.hay.includes(ctx.search) || phoneHit;
+  return r.hay.includes(ctx.search) || phoneHit || nameHit(r.name, ctx.search);
 }
 
 function rowMatches(r, q, ctx, { skipStage = false } = {}) {
@@ -1561,7 +1562,7 @@ async function waitingPeople(user, search) {
     if (c.profileStatus === 'Archived') return false;
     if (term) {
       const hay = [c.name, c.email, c.phone, c.skills].filter(Boolean).join(' ').toLowerCase();
-      return hay.includes(term) || (digits.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(digits));
+      return hay.includes(term) || (digits.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(digits)) || nameHit(c.name, term);
     }
     return isNewRow(c);
   }).sort((x, y) => (notFuture(new Date(y.createdAt).getTime()) || 0) - (notFuture(new Date(x.createdAt).getTime()) || 0));

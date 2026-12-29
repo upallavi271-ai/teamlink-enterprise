@@ -653,6 +653,7 @@ export default function Candidates() {
   const external = ['CLIENT', 'CANDIDATE'].includes(user?.role);
   const tabId = main === 'pipeline' && quick === 'my_pending' && !external ? 'todo' : main;
   function goTab(t) {
+    setKeepTab(false);
     rememberTab('candidates', user && user.id, t);
     if (t === 'todo') {
       setMain('pipeline'); setPipeSub('all'); setQuick('my_pending'); setSelected(new Map());
@@ -669,6 +670,7 @@ export default function Candidates() {
     writeUrl(m, m === 'master' ? masterSub : pipeSub);
   }
   function goPipeSub(s) {
+    setKeepTab(!!String(filters.search || '').trim()); // a tab chosen while searching narrows the search to it
     setPipeSub(s); setQuick(''); writeUrl('pipeline', s);
     // The board shows the live steps; Hold / Selected / Joined / Rejected are lists.
     if (onBoard && !['all', 'active'].includes(s)) setLayout('list');
@@ -750,15 +752,21 @@ export default function Candidates() {
     return () => clearTimeout(t);
   }, [typedNow]);
 
+  // A SEARCH LOOKS EVERYWHERE (29 Dec 2026, a recruiter "could not see" a candidate and added them again): on Needs my action and on
+  // Active, typing a name looks in all of this login's candidates, not only that queue. A status tab clicked while searching is kept.
+  const [keepTab, setKeepTab] = useState(false);
+  useEffect(() => { if (!search) setKeepTab(false); }, [search]);
+  const wideSearch = !!search && !keepTab && !onBoard && main === 'pipeline' && (quick === 'my_pending' || (!quick && pipeSub === 'active'));
+
   const hierTree = useHierarchy();
   const baseParams = useMemo(() => {
     const master = main === 'master';
     const srt = master ? masterSort : sort;
     const p = {
-      paged: '1', view: master ? 'master' : 'pipeline', sub: master ? masterSub : pipeSub, sort: srt.key, dir: srt.dir, ...toParams(hier, hierTree.data),
+      paged: '1', view: master ? 'master' : 'pipeline', sub: master ? masterSub : wideSearch ? 'all' : pipeSub, sort: srt.key, dir: srt.dir, ...toParams(hier, hierTree.data),
     };
     if (master) p.inactiveDays = String(inactiveDays);
-    if (!master && quick) p.quick = quick;
+    if (!master && quick && !wideSearch) p.quick = quick;
     if (poolTabs && poolTab === 'mine') p.pool = 'mine'; // NISH: My candidates
     if (search) p.search = search;
     Object.assign(p, xf.params);
@@ -772,7 +780,7 @@ export default function Candidates() {
       typed.split('\u0001').forEach((v, i) => { if (v) p[TYPED_KEYS[i]] = v; });
     }
     return p;
-  }, [main, pipeSub, masterSub, sort, masterSort, hier, hierTree.data, quick, search, filters, typed, inactiveDays, xf.key, poolTabs, poolTab]);
+  }, [main, pipeSub, masterSub, sort, masterSort, hier, hierTree.data, quick, search, filters, typed, inactiveDays, xf.key, poolTabs, poolTab, wideSearch]);
   const baseKey = JSON.stringify(baseParams);
   useEffect(() => { setPage(1); }, [baseKey, pageSize]);
 
@@ -2203,7 +2211,7 @@ export default function Candidates() {
             tabs={PIPE_SUBS.map((s) => ({
               key: s.id, label: s.label, hint: s.hint, say: s.say, count: fresh ? Number((counts.subs || {})[s.id] ?? 0) : undefined,
             }))}
-            value={pipeSub}
+            value={wideSearch ? 'all' : pipeSub}
             onChange={goPipeSub}
             extra={(
               <div className="cpl-quick" role="group" aria-label="Show">
@@ -2274,7 +2282,8 @@ export default function Candidates() {
           />
           {!external && filterBar}
           </div>
-          {quick && defs[quick] && <div className="small-muted cviews-def">{defs[quick]}</div>}
+          {quick && defs[quick] && !wideSearch && <div className="small-muted cviews-def">{defs[quick]}</div>}
+          {wideSearch && tabId === 'todo' && <div className="small-muted cviews-def">Searching all your candidates</div>}
           {rowFlash && (
             <div className={`notice${rowFlash.ok ? '' : ' red'} cpl-flash`}>
               <span>{rowFlash.text}</span>
@@ -2388,8 +2397,8 @@ export default function Candidates() {
                           <EmptyState
                             compact
                             icon="🔍"
-                            title={quick ? `Nothing in ${(QUICK.find((x) => x[0] === quick) || [])[1]} right now.` : 'No applications match these filters.'}
-                            hint={quick ? (defs[quick] || '') : 'Try removing a filter, or switch to the All tab.'}
+                            title={wideSearch ? 'No candidate found.' : quick ? `Nothing in ${(QUICK.find((x) => x[0] === quick) || [])[1]} right now.` : 'No applications match these filters.'}
+                            hint={wideSearch ? 'Check the spelling, or try the phone number.' : quick ? (defs[quick] || '') : 'Try removing a filter, or switch to the All tab.'}
                             action={<button type="button" className="btn btn-sm" onClick={clearAll}>Clear all filters</button>}
                           />
                         )
