@@ -139,9 +139,9 @@ export function LeaveBalanceCards({ avail, picked, onPick }) {
           <div style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.2 }}>{t.limited ? <>{t.available}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted, #667)' }}>/{t.total}</span></> : '∞'}</div>
           <div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>
             {t.limited
-              ? (t.yearTotal != null ? `${t.remaining} left this pay month` : `${t.remaining} left of ${t.total}`)
+              ? (t.yearTotal != null ? `${t.remaining} left of ${t.total} released` : `${t.remaining} left of ${t.total}`)
               : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}
-            {t.yearTotal != null && <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>1 a month in turn: {(t.releaseMonths || []).join(', ')}{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>}
+            {t.yearTotal != null && <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>1 a month in turn: {(t.releaseMonths || []).join(', ')} · saved till 15 Dec{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>}
           </div>
         </button>
       ))}
@@ -243,11 +243,11 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
     api.get('/leave/split-preview', {
       params: {
         from: form.fromDate, to: half ? form.fromDate : form.toDate, days: half ? undefined : Number(form.days) || undefined,
-        halfDay: half ? form.halfDay : undefined, employeeId: isHR ? form.employeeId : undefined,
+        halfDay: half ? form.halfDay : undefined, employeeId: isHR ? form.employeeId : undefined, type: form.type || undefined,
       },
     }).then((r) => { if (alive) setPreview(r.data.split); }).catch(() => { if (alive) setPreview(null); });
     return () => { alive = false; };
-  }, [form.fromDate, form.toDate, form.days, form.halfDay, form.employeeId, half, isHR]);
+  }, [form.type, form.fromDate, form.toDate, form.days, form.halfDay, form.employeeId, half, isHR]);
   // THE FIRST LEAVE OF THE PAY MONTH IS SICK LEAVE (founder 2026-12-04): how many of these days will come out of Sick Leave.
   const [asSick, setAsSick] = useState(null);
   useEffect(() => {
@@ -880,7 +880,7 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
                     <b>Leave policy from 16 December 2026</b><br />
                     <span className="cell-muted" style={{ fontSize: 11.5 }}>
                       Leave year 16 Dec – 15 Dec; pay month 16th – 15th.
-                      {' '}<b>Casual and Sick:</b> released one a pay month, in turn — <b>Sick in Jan, Mar, May, Jul, Sep, Nov</b> and <b>Casual in Feb, Apr, Jun, Aug, Oct, Dec</b> (6 each a year). The day has to be used in the pay month it is released for: it lapses when the pay month ends, and nothing of Casual or Sick is carried to the next month or year.
+                      {' '}<b>Casual and Sick:</b> released one a pay month, in turn — <b>Sick in Jan, Mar, May, Jul, Sep, Nov</b> and <b>Casual in Feb, Apr, Jun, Aug, Oct, Dec</b> (6 each a year). A day not used is carried forward, month after month, and saved days can be taken together; what is still unused on 15 December lapses when the leave year ends.
                       {' '}<b>Earned:</b> 1 is added on every 16th and more can be applied while the balance lasts; what is not used moves to the next month, and at the year end (15 December 2027) it is carried to the next year or paid.
                       {' '}A new joiner gets the days of the pay months from the joining month on (joining 16 March 2027: Casual 5, Sick 4, Earned 9).
                     </span>

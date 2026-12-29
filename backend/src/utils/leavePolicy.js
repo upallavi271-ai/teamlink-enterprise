@@ -253,11 +253,11 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       creditKnown = false;
     }
     let running = 0;
-    const monthly = !!(own && own.lapsed && ['casual', 'sick'].includes(require('./policy2027').kindOf(t.name))); // eslint-disable-line global-require
+    const released = !!(own && own.lapsed && ['casual', 'sick'].includes(require('./policy2027').kindOf(t.name))); // eslint-disable-line global-require
     const rows = months.map((k) => {
-      const opening = monthly ? 0 : round2(running); // Casual / Sick: each pay month starts with its own day only
+      const opening = round2(running);
       const c = credited[k] || 0; const tk = round2(taken[k] || 0); const pe = round2(pending[k] || 0);
-      const lp = monthly ? round2(own.lapsed[k] || 0) : 0; // the month's day that was not used lapses when the pay month ends
+      const lp = released ? round2(own.lapsed[k] || 0) : 0; // Casual / Sick never used lapse when the leave year ends
       running = opening + c - tk - lp;
       return { month: k, label: monthLabel(k), opening, credited: c, taken: tk, pending: pe, closing: round2(running), ...(lp ? { lapsed: lp } : {}) };
     });

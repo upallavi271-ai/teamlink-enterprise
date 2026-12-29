@@ -664,18 +664,18 @@ router.post('/', async (req, res, next) => {
     if (late) return res.status(400).json({ error: late, code: 'LEAVE_NOTICE' });
     const { cycle } = await require('../utils/leaveMonths').load(); // eslint-disable-line global-require
     const mine = await prisma.leaveRequest.findMany({
-      where: { employeeId, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, toDate: { gte: P27.FROM } },
+      where: { employeeId, type: OH.NOT_LEAVE, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, toDate: { gte: P27.FROM } },
       select: { type: true, fromDate: true, toDate: true, days: true, reason: true },
     });
     const laid = async (r, half) => (await leaveSplit.daysOnDates({ fromDate: r.fromDate, toDate: r.toDate, days: r.days, halfDay: half }))
       .map((d) => ({ ...d, type: r.type }));
     const existing = (await Promise.all(mine.map((r) => laid(r, leaveText.halfOf(r))))).flat();
     const wantedDays = await laid({ type, fromDate, toDate, days }, halfDay);
-    // Casual and Sick are released one a pay month, in turn (founder 2026-12-18): the wrong one of the two for that month is refused
-    const notReleased = P27.releaseProblem({ type, wanted: wantedDays, cycle });
-    if (notReleased) return res.status(400).json({ error: notReleased, code: 'LEAVE_NOT_RELEASED' });
-    const monthly = P27.casualSickProblem({ type, wanted: wantedDays, existing, cycle });
-    if (monthly) return res.status(400).json({ error: monthly, code: 'LEAVE_MONTH_LIMIT' });
+    // Casual and Sick are released one a pay month, in turn, and unused days are saved until 15 Dec (founder 2026-12-29): only days
+    // already released and not booked can be applied for
+    const person = (await P27.people([employeeId], cycle)).get(employeeId);
+    const short = P27.carryProblem({ type, wanted: wantedDays, existing, person });
+    if (short) return res.status(400).json({ error: short, code: 'LEAVE_NOT_RELEASED' });
     // a team mate takes over first (for Sick Leave it is told with the message to the approver)
     if (P27.kindOf(type) !== 'sick') {
       const pool = await handoverPool(employee);
@@ -746,7 +746,7 @@ router.post('/', async (req, res, next) => {
       // Lead and then HR, every further day the Super Admin. Not under that rule (switched off, a TL's own leave): as before.
       try {
         const hasBelowSuperAdmin = leaveSplit.firstApprovers(await workflow.loadSteps(WF, leave.id)).length > 0;
-        const plan = hasBelowSuperAdmin && !optional ? await leaveSplit.plan({ employee, fromDate, toDate, days, halfDay, excludeId: leave.id }) : null;
+        const plan = hasBelowSuperAdmin && !optional ? await leaveSplit.plan({ employee, type, fromDate, toDate, days, halfDay, excludeId: leave.id }) : null;
         if (plan) { saved = await leaveSplit.divide(leave, plan); split = await leaveSplit.of(leave.id); }
       } catch (err) {
         console.error('[leave] the pay-month approval rule failed', err.message);
@@ -1255,7 +1255,7 @@ async function availabilityFor(employeeId, { on = null } = {}) {
   await ensureBalances([employeeId]);
   const [balances, pending] = await Promise.all([
     prisma.leaveBalance.findMany({ where: { employeeId } }),
-    prisma.leaveRequest.findMany({ where: { employeeId, status: 'Pending' }, select: { id: true, type: true, days: true, fromDate: true } }),
+    prisma.leaveRequest.findMany({ where: { employeeId, status: 'Pending' }, select: { id: true, type: true, days: true, fromDate: true, toDate: true, reason: true } }),
   ]);
   // Casual / Sick earned one a month (utils/leaveAccrual.js), read for the leave year of `on`
   const earned = await accrual.context();
@@ -1269,11 +1269,22 @@ async function availabilityFor(employeeId, { on = null } = {}) {
   // first leave of the pay month = Sick Leave: the balance reads with those days moved (utils/sickFirst.js)
   const sick = await sickFirst.context();
   const shift = accrual.capShift(sickFirst.shiftOf((await sickFirst.movesFor([employeeId], sick)).get(employeeId), sick ? (year || sickFirst.balanceYear(sick)) : 0), rows, earned);
+  // Casual / Sick days are saved until 15 Dec: what can still be used is what is released and neither taken nor waiting, without
+  // starving a leave already booked for a later month (utils/policy2027.js freeDays)
+  let free = null;
+  if (readMonth) {
+    const person = (await P27.people([employeeId], earned.cycle)).get(employeeId);
+    const booked = (await P27.approvedDays([employeeId])).get(employeeId);
+    for (const p of pending.filter((x) => !counted.has(x.id) && ['casual', 'sick'].includes(P27.kindOf(x.type)))) { // eslint-disable-line no-restricted-syntax
+      const laid = await leaveSplit.daysOnDates({ fromDate: p.fromDate, toDate: p.toDate, days: p.days, halfDay: leaveText.halfOf(p) }); // eslint-disable-line no-await-in-loop
+      laid.forEach((d) => booked.push({ ...d, type: p.type }));
+    }
+    const month = readMonth < P27.FIRST_MONTH ? P27.FIRST_MONTH : readMonth;
+    free = (kind) => P27.freeDays({ kind, month, booked, person });
+  }
   return types.map((t) => {
     const b = sickFirst.adjustBalance(rows.find((x) => x.type === t.name), shift, sick);
-    // a waiting Casual / Sick day uses the day of its own pay month only
-    const ownMonth = (p) => !readMonth || !['casual', 'sick'].includes(P27.kindOf(t.name)) || !p.fromDate || PC.monthOfDate(String(p.fromDate).slice(0, 10), earned.cycle).month === readMonth;
-    const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id) && accrual.pendingCounts(p, earned, year) && ownMonth(p)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
+    const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id) && accrual.pendingCounts(p, earned, year)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
     const remaining = b ? Math.max(0, b.total - b.taken) : 0;
     // Only a type with an entitlement (cap > 0, not unpaid) is held to it.
     const limited = t.unit !== 'unpaid' && Number(t.cap || 0) > 0;
@@ -1282,7 +1293,7 @@ async function availabilityFor(employeeId, { on = null } = {}) {
       total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend,
       ...(b && b.yearTotal != null ? { yearTotal: b.yearTotal, used: b.used, lapsed: b.lapsed, releaseMonths: b.months, ...(readMonth ? { readMonth } : {}) } : {}), // Casual / Sick: released one a pay month
       ...(b && b.carried != null ? { carried: b.carried, added: b.added } : {}), // Earned Leave: brought in from the year before + added in this one
-      available: limited ? Math.max(0, Math.round((remaining - pend) * 100) / 100) : null,
+      available: limited ? (b && b.yearTotal != null && free ? Math.min(free(P27.kindOf(t.name)), Math.max(0, remaining)) : Math.max(0, Math.round((remaining - pend) * 100) / 100)) : null,
     };
   });
 }
@@ -2278,7 +2289,7 @@ router.get('/split-preview', async (req, res) => {
       const counted = (await require('../utils/leaveDays').countFor(from, to)).countedDays; // eslint-disable-line global-require
       days = Number(req.query.days) > 0 ? Math.min(Number(req.query.days), counted) : counted;
     }
-    const plan = await leaveSplit.plan({ employee: emp, fromDate: from, toDate: halfDay ? from : to, days, halfDay });
+    const plan = await leaveSplit.plan({ employee: emp, type: req.query.type ? String(req.query.type) : null, fromDate: from, toDate: halfDay ? from : to, days, halfDay });
     if (!plan) return res.json({ split: null });
     const chain = await workflow.resolveChain(emp);
     const u = emp.userId ? await prisma.user.findUnique({ where: { id: emp.userId }, select: { role: true, hrmsRole: true } }) : null;

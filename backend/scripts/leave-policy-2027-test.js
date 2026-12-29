@@ -136,7 +136,7 @@ async function liveTypes() {
 const approved = (e, type, date, extra = {}) => prisma.leaveRequest.create({ data: { employeeId: e.id, type, fromDate: date, toDate: date, days: 1, status: 'Approved', reason: 'ZZLP', decidedBy: 'ZZLP', decidedAt: new Date(), ...extra } });
 
 async function balancesAndSalary() {
-  console.log('Balances: 1 Casual or Sick released a pay month in turn (Jan Sick, Feb Casual ...), lapsing with the month; 1 Earned a month');
+  console.log('Balances: 1 Casual or Sick released a pay month in turn (Jan Sick, Feb Casual ...), saved until 15 Dec; 1 Earned a month');
   await liveTypes();
   const idle = await newEmp('No leave');
   const joiner = await newEmp('Joiner 16 Mar');
@@ -146,10 +146,14 @@ async function balancesAndSalary() {
   ok(jan.sick.total === 1 && jan.sick.taken === 0 && jan.casual.total === 0, 'pay month 16 Dec - 15 Jan releases 1 Sick, no Casual', jan);
   const feb = (await P27.balanceViews([idle.id], 2027, { month: '2027-02', cycle })).get(idle.id);
   ok(feb.casual.total === 1 && feb.casual.taken === 0 && feb.casual.yearTotal === 6, 'Feb releases 1 Casual (6 a year)', feb.casual);
-  ok(feb.sick.total === 1 && feb.sick.lapsed === 1 && feb.sick.taken === 1 && feb.sick.total - feb.sick.taken === 0, 'January\'s unused Sick day lapsed: nothing of Sick left in Feb', feb.sick);
+  ok(feb.sick.total === 1 && feb.sick.lapsed === 0 && feb.sick.taken === 0, 'January\'s unused Sick day is carried into Feb', feb.sick);
+  const apr = (await P27.balanceViews([idle.id], 2027, { month: '2027-04', cycle })).get(idle.id);
+  ok(apr.sick.total - apr.sick.taken === 2 && apr.casual.total - apr.casual.taken === 2 && apr.earned.total === 4, 'by April with nothing taken: 2 Sick + 2 Casual saved, 4 Earned', apr);
+  const over = (await P27.balanceViews([idle.id], 2027, { month: '2028-01', cycle })).get(idle.id);
+  ok(over.sick.lapsed === 6 && over.casual.lapsed === 6 && over.sick.total === over.sick.taken && over.casual.total === over.casual.taken, 'after 15 Dec 2027 what was never used has lapsed: 6 + 6', over);
   ok(feb.earned.total === 2 && feb.earned.taken === 0, 'Earned: 2 by 16 Jan', feb.earned);
   const cast = (await P27.balanceViews([idle.id], 2027, { month: '2027-01', cycle, castMonth: '2027-02' })).get(idle.id);
-  ok(cast.casual.total - cast.casual.taken === 1 && cast.sick.total - cast.sick.taken === 0 && cast.earned.total === 1, 'read for a leave dated in Feb: Casual 1, Sick 0, Earned still as of the running month', cast);
+  ok(cast.casual.total - cast.casual.taken === 1 && cast.sick.total - cast.sick.taken === 1 && cast.earned.total === 1, 'read for a leave dated in Feb: Casual 1, saved Sick 1, Earned still as of the running month', cast);
   const dec = (await P27.balanceViews([joiner.id], 2027, { month: '2027-12', cycle })).get(joiner.id);
   ok(dec.casual.yearTotal === 5 && dec.sick.yearTotal === 4 && dec.casual.total === 5 && dec.sick.total === 4 && dec.earned.total === 9, 'joining 16 Mar 2027: Casual 5, Sick 4, Earned 9', dec);
   // somebody who has left is given nothing for the pay months that start after their last working day (founder 2026-12-18: 2027 starts fresh for the people who are here)
@@ -208,12 +212,20 @@ async function balancesAndSalary() {
   ok(!!P27.noticeProblem({ type: 'Sick Leave', fromDate: '2026-12-19', today }), 'a past date is refused');
   ok(!!P27.noticeProblem({ type: 'Earned Leave', fromDate: '2026-12-23', today }) && !P27.noticeProblem({ type: 'Earned Leave', fromDate: '2026-12-24', today }), 'Earned needs 4 days');
   const d = (type, date, amount = 1) => ({ type, date, amount });
-  ok(!!P27.casualSickProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2026-12-28')], existing: [d('Casual Leave', '2026-12-17')], cycle }), 'Casual used: no Sick in that month');
-  ok(!!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2026-12-28'), d('Casual Leave', '2026-12-29')], existing: [], cycle }), '2 Casual days in a month are refused');
-  ok(!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2027-01-18')], existing: [d('Sick Leave', '2026-12-17')], cycle }), 'the next month is free again');
-  ok(!!P27.releaseProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2026-12-28')], cycle }), 'Casual in a month that releases Sick is refused');
-  ok(!P27.releaseProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2027-01-18')], cycle }) && !P27.releaseProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2026-12-28')], cycle }), 'Casual in Feb and Sick in Jan are fine');
-  ok(!!P27.releaseProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2027-01-18')], cycle }) && !P27.releaseProblem({ type: 'Earned Leave', wanted: [d('Earned Leave', '2027-01-18')], cycle }), 'Sick in Feb is refused; Earned is not held to it');
+  const person = { cycle, gaps: [], joined: '2025-01', leftOn: null };
+  const no = (type, wanted, existing = []) => P27.carryProblem({ type, wanted, existing, person });
+  ok(!!no('Casual Leave', [d('Casual Leave', '2026-12-28')]), 'Casual before the first Casual day is released: refused');
+  ok(!no('Sick Leave', [d('Sick Leave', '2026-12-28')]) && !no('Casual Leave', [d('Casual Leave', '2027-01-18')]), 'Sick in Jan and Casual in Feb are fine');
+  ok(!no('Sick Leave', [d('Sick Leave', '2027-01-18')]), 'January\'s saved Sick day can be used in Feb');
+  ok(!no('Sick Leave', [d('Sick Leave', '2027-02-17'), d('Sick Leave', '2027-02-18')]), '2 saved Sick days together in March');
+  ok(!!no('Sick Leave', [d('Sick Leave', '2027-02-17'), d('Sick Leave', '2027-02-18'), d('Sick Leave', '2027-02-19')]), '3 Sick days when 2 are released: refused');
+  ok(!!no('Sick Leave', [d('Sick Leave', '2027-02-17'), d('Sick Leave', '2027-02-18')], [d('Sick Leave', '2026-12-28')]), 'a day already taken cannot be used again');
+  ok(!!no('Sick Leave', [d('Sick Leave', '2027-01-18')], [d('Sick Leave', '2027-02-17'), d('Sick Leave', '2027-02-18')]), 'a saved day already booked for a later month is not given twice');
+  ok(!no('Earned Leave', [d('Earned Leave', '2027-01-18')]), 'Earned is not held to this');
+  const marchDays = [d('Sick Leave', '2027-02-17'), d('Sick Leave', '2027-02-18'), d('Casual Leave', '2027-02-19'), d('Casual Leave', '2027-02-22')];
+  const w = P27.walk(marchDays, person, '2027-03').get('2027-03');
+  ok(w.used.sl === 2 && w.used.cl === 1 && w.after.el === 2, 'March (1 Casual saved): 2 Sick + 1 Casual from the saved days, the 4th from Earned', w);
+  ok(P27.savedUsed({ booked: marchDays.slice(0, 2), keys: ['2027-03'], person }).get('2027-03') === 1, 'of 2 Sick days in March, 1 is the month\'s own and 1 a saved one (the Team Lead\'s on top of 2)');
 }
 
 async function deadlineRule() {
@@ -272,7 +284,12 @@ async function applying() {
   const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: cl }, orderBy: { seq: 'asc' } });
   ok(steps.some((x) => x.level === 'TL' && x.status === 'Pending') && !steps.some((x) => x.level === 'HR' && ['Pending', 'Waiting'].includes(x.status)), 'the Team Lead alone approves (no HR step)', steps.map((x) => [x.level, x.status]));
   r = await apply(a, 'Sick Leave', '2027-01-19', hand);
-  ok(r.status === 400 && r.body.code === 'LEAVE_NOT_RELEASED', 'Sick in the pay month that releases Casual: refused', r.body);
+  ok(r.status === 201, 'Sick in the pay month that releases Casual: January\'s saved Sick day can be used', r.body);
+  if (r.body.id) { // taken back, so that January's day is free for the steps below
+    await prisma.approvalStep.deleteMany({ where: { workflow: 'leave', recordId: r.body.id } });
+    await prisma.appSetting.deleteMany({ where: { key: `leave.meta.${r.body.id}` } });
+    await prisma.leaveRequest.delete({ where: { id: r.body.id } });
+  }
   r = await call(tl, 'PATCH', `/leave/${cl}/decision`, { status: 'Approved', comment: 'ok' });
   ok(r.status === 200 && r.body.status === 'Approved', 'the Team Lead approving grants it', r.body);
   r = await apply(a, 'Sick Leave', '2026-12-17');
@@ -306,6 +323,25 @@ async function applying() {
   r = await call(b, 'GET', '/leave/availability?on=2027-01-18');
   types = r.body.types || [];
   ok(bal('Casual Leave').available === 1 && bal('Casual Leave').yearTotal === 6 && bal('Sick Leave').available === 0 && bal('Earned Leave').total === 1, 'the balance card for a February date: 1 Casual, no Sick, Earned as of now', types.map((t) => [t.type, t.available, t.total]));
+  // saved days, pay month April (16 Mar - 15 Apr): b has taken January's Sick day; saved are Casual Feb + April, Sick March
+  r = await call(b, 'GET', '/leave/availability?on=2027-04-01');
+  types = r.body.types || [];
+  ok(bal('Casual Leave').available === 2 && bal('Sick Leave').available === 1, 'April: 2 Casual and 1 Sick saved', [bal('Casual Leave'), bal('Sick Leave')]);
+  r = await apply(b, 'Casual Leave', '2027-04-01', { ...hand, handoverToIds: [a.e.id], toDate: '2027-04-05', days: 3 });
+  ok(r.status === 400 && r.body.code === 'LEAVE_NOT_RELEASED', '3 Casual days when 2 are saved: refused', r.body);
+  const splitOf = async (id) => { const m = id ? await prisma.appSetting.findUnique({ where: { key: `leave.meta.${id}` } }) : null; return m ? (JSON.parse(m.value).split || {}).kind : null; };
+  const handB = { handoverToIds: [a.e.id], handoverNotes: 'ZZLP calls' };
+  r = await apply(b, 'Casual Leave', '2027-04-01', { ...handB, toDate: '2027-04-02', days: 2 });
+  ok(r.status === 201 && r.body.days === 2 && (await splitOf(r.body.id)) === 'tl', '2 saved Casual days together: applied, all for the Team Lead', r.body);
+  r = await apply(b, 'Sick Leave', '2027-04-05');
+  ok(r.status === 201 && (await splitOf(r.body.id)) === 'tl', 'the saved Sick day on top (3rd day of the month): still the Team Lead', r.body);
+  r = await apply(b, 'Earned Leave', '2027-04-06', handB);
+  ok(r.status === 201 && (await splitOf(r.body.id)) === 'tl', '1 Earned on top of the 2 saved days: Team Lead', r.body);
+  r = await apply(b, 'Planned Leave', '2027-04-07', handB);
+  ok(r.status === 201 && (await splitOf(r.body.id)) === 'sa', 'the next day beyond 2 + saved days: the Super Admin', r.body);
+  r = await call(b, 'GET', '/leave/availability?on=2027-04-01');
+  types = r.body.types || [];
+  ok(bal('Casual Leave').available === 0 && bal('Sick Leave').available === 0, 'nothing saved is left after that', [bal('Casual Leave'), bal('Sick Leave')]);
 }
 
 async function cleanupTypes() {

@@ -145,7 +145,7 @@ async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, stat
 // and the asked one. Nothing is earned ahead: a month after the running one gets what was saved up to the running month, a later year
 // starts from zero. `ahead` = days of the SAME application in earlier months, which use saved days too.
 async function carriedInto(employee, monthKey, { cycle, settings, excludeId = null, ahead = new Map(), createdBefore = null }) {
-  if (await P27.appliesMonth(monthKey)) return 0; // the policy of 16 Dec 2026 saves no days
+  if (await P27.appliesMonth(monthKey)) return 0; // under the policy of 16 Dec 2026 the saved days are counted by savedInMonths
   if (!settings.carry || !settings.carry.effectiveFrom) return 0; // the carry-forward leave rule is not on
   const config = await require('./payrollEngine').getPolicy(); // eslint-disable-line global-require
   const free = Number(config.paidLeaveDaysPerMonth || 0);
@@ -204,7 +204,23 @@ async function recentMonths(rows, today = todayIst()) {
 // How would this application be approved? -> null (not under this rule) or
 // { limit, totalDays, months: [{ key, label, rangeText, usedBefore, carried }], parts: [{ kind: 'tl'|'sa', fromDate, toDate, days, carried }] }
 // excludeId: the application itself when it is already saved, so it is not counted as used before.
-async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeId = null, createdBefore = null }) {
+// Casual / Sick days saved from earlier pay months that this application (with the leave already booked) uses in each pay month: they are
+// the Team Lead's to approve on top of the month's first days (founder 2026-12-29). Map(monthKey -> days)
+async function savedInMonths({ employee, type, laid, keys, cycle, excludeId, createdBefore }) {
+  const rows = await prisma.leaveRequest.findMany({
+    where: { employeeId: employee.id, type: OH.NOT_LEAVE, status: { in: USES_QUOTA }, toDate: { gte: P27.FROM }, ...(excludeId ? { id: { not: excludeId } } : {}), ...(createdBefore ? { createdAt: { lt: createdBefore } } : {}) },
+    select: { type: true, fromDate: true, toDate: true, days: true, reason: true },
+  });
+  const booked = laid.map((x) => ({ date: x.date, amount: x.amount, type }));
+  for (const r of rows) { // eslint-disable-line no-restricted-syntax
+    const had = await daysOnDates({ fromDate: r.fromDate, toDate: r.toDate, days: r.days, halfDay: leaveText.halfOf(r) }); // eslint-disable-line no-await-in-loop
+    had.forEach((x) => booked.push({ ...x, type: r.type }));
+  }
+  const person = (await P27.people([employee.id], cycle)).get(employee.id);
+  return P27.savedUsed({ booked, keys, person });
+}
+
+async function plan({ employee, type = null, fromDate, toDate, days, halfDay = null, excludeId = null, createdBefore = null }) {
   if (!employee || !(Number(days) > 0)) return null;
   const s = await status();
   if (!s.applies) return null;
@@ -218,7 +234,9 @@ async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeI
   const before = await usedInMonths(employee.id, keys, cycle, excludeId, USES_QUOTA, createdBefore);
   const carried = new Map();
   const ahead = new Map(keys.map((k) => [k, { before: before.get(k) || 0, days: r2(laid.filter((x) => x.month === k).reduce((n, x) => n + x.amount, 0)) }]));
-  for (const k of keys) carried.set(k, await carriedInto(employee, k, { cycle, settings, excludeId, ahead, createdBefore })); // eslint-disable-line no-restricted-syntax, no-await-in-loop
+  const policyOn = await P27.isOn();
+  const saved = policyOn && type && keys[keys.length - 1] >= P27.FIRST_MONTH ? await savedInMonths({ employee, type, laid, keys, cycle, excludeId, createdBefore }) : new Map();
+  for (const k of keys) carried.set(k, (saved.get(k) || 0) + await carriedInto(employee, k, { cycle, settings, excludeId, ahead, createdBefore })); // eslint-disable-line no-restricted-syntax, no-await-in-loop
   const used = new Map(before);
   laid.forEach((x) => {
     const had = used.get(x.month) || 0;
@@ -230,7 +248,6 @@ async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeI
     const last = groups[groups.length - 1];
     if (last && last[0].kind === x.kind) last.push(x); else groups.push([x]);
   });
-  const policyOn = await P27.isOn();
   return {
     limit: s.limit,
     totalDays: r2(days),
@@ -380,7 +397,7 @@ async function rebalance(employeeId, { by = null, byUserId = null } = {}) {
     if (!firstApprovers(steps).length) continue; // eslint-disable-line no-continue
     if (await prisma.auditLog.count({ where: { entityId: leave.id, action: policy.PRECOUNTED } })) continue; // eslint-disable-line no-await-in-loop
     const p = await plan({ // eslint-disable-line no-await-in-loop
-      employee, fromDate: leave.fromDate, toDate: leave.toDate, days: leave.days, halfDay: leaveText.halfOf(leave), excludeId: leave.id, createdBefore: leave.createdAt,
+      employee, type: leave.type, fromDate: leave.fromDate, toDate: leave.toDate, days: leave.days, halfDay: leaveText.halfOf(leave), excludeId: leave.id, createdBefore: leave.createdAt,
     });
     if (!p || !p.parts.length || p.parts.some((x) => x.kind !== 'tl')) continue; // eslint-disable-line no-continue
     const carried = p.parts[0].carried || 0;
