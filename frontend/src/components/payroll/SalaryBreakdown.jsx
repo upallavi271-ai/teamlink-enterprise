@@ -32,6 +32,12 @@ export default function SalaryBreakdown({ entry: e, lines: l, onLop, ctcNote }) 
   const ctcPlusEsi = Math.round((ctc + esiCo) * 100) / 100;
   const matchesOld = Math.abs(ctcPlusEsi - Number(l.costThisMonth)) <= 1; // a record from before the ESI went inside the CTC (2026-12-15)
   const matchesNew = !matchesOld && Math.abs(ctc - Number(l.costThisMonth)) <= 1; // the company ESI is inside the CTC
+  // A month with unpaid days: walk from the full-month cost (= the Monthly CTC) down to this month's cost, so the two can be compared.
+  const fm = l.fullMonth;
+  const short = fm ? Math.round((fm.cutSalary + fm.notDueCompany) * 100) / 100 : 0;
+  const walkInside = !!fm && ctc > 0 && Math.abs(fm.cost - ctc) <= 1;
+  const walkOnTop = !!fm && ctc > 0 && fm.esi > 0 && !walkInside && Math.abs(fm.cost - (ctc + fm.esi)) <= 1;
+  const walk = (walkInside || walkOnTop) && short > 0.5 && Math.abs(fm.cost - short - Number(l.costThisMonth)) <= 1;
   return (
     <div className="psb" data-testid="salary-breakdown">
       <div className="psb-tiles">
@@ -105,7 +111,27 @@ export default function SalaryBreakdown({ entry: e, lines: l, onLop, ctcNote }) 
           <tfoot><tr><td>Cost to the company this month (earned + company share)</td><td>{rs(l.costThisMonth)}</td></tr></tfoot>
         </table>
       </div>
-      {ctc > 0 && esiCo > 0 && (
+      {walk && (
+        <div className="psb-ctcsum" data-testid="psb-ctc-walk">
+          <table className="psb-table psb-two">
+            <tbody>
+              <tr>
+                <td>Cost of a full month: salary {rs(fm.salary)} + company PF {rs(fm.pf)}{fm.esi > 0 ? ` + company ESI ${rs(fm.esi)}` : ''}{fm.gratuity > 0 ? ` + gratuity ${rs(fm.gratuity)}` : ''}</td>
+                <td>{rs(fm.cost)}</td>
+              </tr>
+              {fm.cutSalary > 0 && <tr><td>{join ? 'Salary not paid (days before joining / after leaving, and loss of pay)' : `Salary not paid for ${dayCount(lopDays)} unpaid day${Number(lopDays) === 1 ? '' : 's'}`}</td><td className="psb-cut">− {rs(fm.cutSalary)}</td></tr>}
+              {fm.notDueCompany > 0 && <tr><td>Company PF{fm.esi > 0 ? ' and ESI' : ''} not due on those days</td><td className="psb-cut">− {rs(fm.notDueCompany)}</td></tr>}
+            </tbody>
+            <tfoot><tr><td>Cost to the company this month</td><td>{rs(l.costThisMonth)}</td></tr></tfoot>
+          </table>
+          <div className="psb-note">
+            {walkInside
+              ? `The cost of a full month is the Monthly CTC (${rs(ctc)}): the company PF${fm.esi > 0 ? ', the company ESI' : ''}${fm.gratuity > 0 ? ' and the gratuity' : ''} are inside it. This month is less because of the unpaid days.`
+              : `The cost of a full month is the Monthly CTC (${rs(ctc)}) + the company ESI (${rs(fm.esi)}) paid on top: this salary record was made before the company ESI was put inside the CTC. This month is less because of the unpaid days.`}
+          </div>
+        </div>
+      )}
+      {!walk && ctc > 0 && esiCo > 0 && (
         <div className="psb-ctcsum" data-testid="psb-ctc-esi">
           {matchesOld && (
             <>

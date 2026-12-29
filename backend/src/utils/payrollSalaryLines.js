@@ -159,8 +159,20 @@ function salaryLines(entry, { state = null, version = null, register = false, no
   ];
   const employerTotal = sum(employer, 'amount');
   const netPay = r2(e.netPay);
+  // What a FULL month of this salary record costs (salary + the company's share), so the screen can walk from the full-month cost to this
+  // month's cost: less the salary not paid for unpaid days, less the company PF / ESI that is not due on those days (founder 2026-12-29:
+  // "ctc motham endhuku calculate kavadam ledhu"). Only for an ordinary package month made from a salary record.
+  let fullMonth = null;
+  if (version && !stipend && !sheet && !register) {
+    const vPf = r2(Number(version.employerPf) || 0);
+    const vEsi = r2(Number(version.esiEmployer) || 0);
+    const vGrat = r2(Number(version.gratuity) || 0);
+    const vEmp = r2(vPf + vEsi + vGrat);
+    fullMonth = { salary: totals.full, pf: vPf, esi: vEsi, gratuity: vGrat, cost: r2(totals.full + vEmp), cutSalary: totals.cut, notDueCompany: r2(vEmp - employerTotal) };
+  }
   return {
     days: { workingDays, paidDays, unpaidDays: r2(Number(e.daysLop) || 0) },
+    fullMonth,
     earnings, totals, deductions, deductionsTotal, netPay,
     employer, employerTotal, costThisMonth: r2(totals.earned + employerTotal),
     imported: !!sheet,

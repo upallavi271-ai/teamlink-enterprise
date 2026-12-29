@@ -94,6 +94,15 @@ function check(e, l) {
     const big = { ...rec, incentive: 20000, grossPay: 30000, lopDeduction: 12000, earnedGross: 18000, totalDeductions: 12395, netPay: 17605 };
     l = SL.salaryLines(big, {});
     ok(check(big, l).length === 0 && l.earnings.some((x) => x.key === 'further' && x.cut === 2000), 'a cut larger than the pay parts is shown on its own line', l.earnings);
+    // the walk from a full month's cost to this month's cost (founder 2026-12-29): NISH Lavanya Nov, CTC 15,000, company ESI inside, 2 unpaid days
+    const lav = { payMode: 'Package', month: '2026-11', workingDays: 30, daysLop: 2, basic: 7500, hra: 3000, conveyance: 0, specialAllowance: 3156, bonus: 0, incentive: 0, arrears: 0,
+      grossPay: 13656, lopDeduction: 910, earnedGross: 12746, pfEmployee: 840, esiEmployee: 96, professionalTax: 0, tds: 0, otherDeductions: 0, totalDeductions: 936, netPay: 11810, pfEmployer: 840, esiEmployer: 415, gratuity: 0 };
+    l = SL.salaryLines(lav, { version: { employeePf: 900, employerPf: 900, esiEmployer: 444, gratuity: 0 } });
+    const fm = l.fullMonth || {};
+    ok(fm.cost === 15000 && fm.cutSalary === 910 && fm.notDueCompany === 89 && near(fm.cost - fm.cutSalary - fm.notDueCompany, l.costThisMonth) && l.costThisMonth === 14001, 'full-month cost 15,000 - salary not paid 910 - company share not due 89 = this month 14,001', fm);
+    const old = SL.salaryLines({ ...lav, grossPay: 14100, basic: 7500, specialAllowance: 3600, lopDeduction: 940, earnedGross: 13160, esiEmployer: 428, esiEmployee: 99, totalDeductions: 939, netPay: 12221 }, { version: { employeePf: 900, employerPf: 900, esiEmployer: 459, gratuity: 0 } });
+    ok(old.fullMonth && old.fullMonth.cost === 15459 && near(old.fullMonth.cost - old.fullMonth.cutSalary - old.fullMonth.notDueCompany, old.costThisMonth), 'an older record (company ESI on top) walks from CTC + ESI: 15,459', old.fullMonth);
+    ok(SL.salaryLines(lav, {}).fullMonth === null && SL.salaryLines(stip, { version: { employerPf: 1 } }).fullMonth === null && SL.salaryLines(lav, { version: { employerPf: 900 }, register: true }).fullMonth === null, 'no walk without a salary record, for a stipend or a pay-register month');
 
     if (!process.argv.includes('--no-api')) {
       console.log('C. The Details route');
