@@ -43,6 +43,9 @@ export default function SalaryStructureCard({
   b, stipend, stipendCuts, title = 'Salary Structure', subtitle, controls, footer, empty,
 }) {
   const isStipend = stipend != null;
+  // The company's ESI is listed when it is one of the pieces of the CTC total under it (older records keep it outside the CTC).
+  const esiInCtc = !!b && !isStipend && b.esiEmployer > 0
+    && Math.abs(b.gross + (b.employerPf || 0) + (b.gratuity || 0) + b.esiEmployer - b.ctcCheck) <= 1;
   return (
     <div className="ss-card">
       <div className="ss-card-head">
@@ -87,6 +90,7 @@ export default function SalaryStructureCard({
 
             <div className="ss-sec emp">Employer Cost <span className="ss-sec-note">(not part of your take-home)</span></div>
             {b.employerPf > 0 && <Row label="Employer PF" value={rupees(b.employerPf)} />}
+            {esiInCtc && <Row label="Employer ESI" value={rupees(b.esiEmployer)} />}
             {b.gratuity > 0 && <Row label="Gratuity" value={rupees(b.gratuity)} />}
             <Row label="CTC" value={rupees(b.ctcCheck)} total />
           </>
@@ -112,6 +116,7 @@ export default function SalaryStructureCard({
 
             <div className="ss-sec emp">Employer Cost <span className="ss-sec-note">(not part of your take-home)</span></div>
             <Row label="Employer PF" value={rupees(b.employerPf)} />
+            {esiInCtc && <Row label="Employer ESI" value={rupees(b.esiEmployer)} />}
             <Row label="Gratuity" value={rupees(b.gratuity)} />
             <Row label="CTC" value={rupees(b.ctcCheck)} total />
             {b.valid === false && (
