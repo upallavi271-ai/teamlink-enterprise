@@ -8,6 +8,9 @@ import api from '../../api';
 // Shown when "Write my own (needs DLT approval)" (OWN_SMS) is picked in the Template list of an SMS (candidate tab + Create schedule).
 export const OWN_SMS = '__own_sms';
 export const OWN_SMS_LABEL = '✍ Write my own (needs DLT approval)';
+// SEND FROM MY PHONE (user 2026-12-29): own words, no DLT. At the set time it shows in Today's tasks and the recruiter sends it.
+export const PHONE_SMS = '__phone_sms';
+export const PHONE_SMS_LABEL = '📱 Send from my phone (no DLT)';
 
 export default function SmsOwnRequest() {
   const [words, setWords] = useState('');

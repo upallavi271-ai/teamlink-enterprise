@@ -8,7 +8,7 @@ import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import '../../components/reminders/compose.css';
 import PhonePreview from '../../components/reminders/PhonePreview.jsx';
-import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL } from '../../components/reminders/SmsOwnRequest.jsx';
+import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL, PHONE_SMS, PHONE_SMS_LABEL } from '../../components/reminders/SmsOwnRequest.jsx';
 import { fillTemplate, DltBlanks, dltLeft } from '../../components/reminders/MessageSide.jsx';
 import './CreateSchedule.css';
 
@@ -79,7 +79,7 @@ export default function CreateSchedule() {
     if (c) {
       api.get(`/ats/scheduled-messages/${c}`).then((r) => {
         const s = r.data.schedule || {};
-        set({ name: s.name ? `${s.name} (copy)` : '', channel: s.channel || 'WhatsApp', template: s.templateKey || '', subject: s.subject || '', body: s.body || '', mode: 'custom' });
+        set({ name: s.name ? `${s.name} (copy)` : '', channel: s.channel || 'WhatsApp', template: s.templateKey || '', subject: s.subject || '', body: s.body || '', mode: 'custom', viaPhone: !!s.viaPhone });
         if (s.candidate) setPicked([{ id: s.candidateId, name: s.candidate.name }]);
       }).catch(() => {});
     }
@@ -122,8 +122,9 @@ export default function CreateSchedule() {
   }
   const problems = [
     !f.name.trim() && 'Give the schedule a name.',
-    f.channel === 'SMS' && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
-    f.channel === 'SMS' && opt && (() => { const t = opt.templates.find((x) => x.key === f.template); const n = t ? dltLeft(t.body, f.body) : 0; return n ? `Fill the ${n} blank${n > 1 ? 's' : ''} of the SMS template.` : false; })(),
+    f.channel === 'SMS' && !f.viaPhone && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
+    f.channel === 'SMS' && f.viaPhone && who && who.eligible.length > 1 && 'From your phone: pick one candidate only.',
+    f.channel === 'SMS' && !f.viaPhone && opt && (() => { const t = opt.templates.find((x) => x.key === f.template); const n = t ? dltLeft(t.body, f.body) : 0; return n ? `Fill the ${n} blank${n > 1 ? 's' : ''} of the SMS template.` : false; })(),
     !f.body.trim() && 'Write the message (or pick a template).',
     f.channel === 'Email' && !f.subject.trim() && 'Write the email subject.',
     !who && 'Press "Find recipients" to see who gets it.',
@@ -136,7 +137,7 @@ export default function CreateSchedule() {
       const ids = who.eligible.map((p) => p.candidateId);
       const appIds = Object.fromEntries(who.eligible.map((p) => [p.candidateId, p.applicationId]));
       const r = await api.post('/ats/scheduled-messages', {
-        ...payload, channel: f.channel, body: f.body, templateKey: tplKeyOf(f.template), ...(f.channel === 'Email' ? { subject: f.subject } : {}), name: f.name, messageType: f.messageType, note: f.note,
+        ...payload, channel: f.channel, body: f.body, templateKey: tplKeyOf(f.template), ...(f.channel === 'Email' ? { subject: f.subject } : {}), ...(f.channel === 'SMS' && f.viaPhone ? { viaPhone: true } : {}), name: f.name, messageType: f.messageType, note: f.note,
         candidateIds: ids, applicationIds: appIds, idempotencyKey: idem.current,
       });
       setResult(r.data); setConfirm(false);
@@ -169,7 +170,8 @@ export default function CreateSchedule() {
   const tpl = opt.templates.find((t) => t.key === f.template);
   const isMt = !!tpl && String(tpl.key).startsWith('mt:');
   const fits = (t, ch) => (t.channel ? t.channel === ch : ch !== 'SMS');
-  const locked = f.channel === 'SMS'; // an SMS: the words are the DLT-approved template's, word for word
+  const byPhone = f.channel === 'SMS' && !!f.viaPhone;
+  const locked = f.channel === 'SMS' && !byPhone; // an SMS: the words are the DLT-approved template's, word for word (not from the phone)
   const approvedHere = opt.templates.filter((t) => t.channel === f.channel);
   const readyHere = f.channel === 'SMS' ? [] : opt.templates.filter((t) => !t.channel);
   const tplOpt = (t) => <option key={t.key} value={t.key} disabled={t.usable === false} title={t.why || ''}>{`${t.label}${t.waApproved ? ' · Meta approved' : ''}${t.usable === false ? ' (cannot be used here)' : ''}`}</option>;
@@ -181,11 +183,13 @@ export default function CreateSchedule() {
   // a way change: a template of another way does not fit; an SMS starts empty (only a DLT-approved template can go)
   const pickChannel = (ch) => {
     if (ch === f.channel) return;
-    setOwnSms(false);
+    setOwnSms(false); set({ viaPhone: false });
     if (tpl && fits(tpl, ch)) set({ channel: ch });
     else set({ channel: ch, template: '', ...(ch === 'SMS' || (tpl && tpl.locked) ? { body: '' } : {}) });
   };
-  const tplNote = f.channel === 'SMS'
+  const tplNote = byPhone
+    ? 'Your own words. At that time it shows in Today\'s tasks and you send it.'
+    : f.channel === 'SMS'
     ? (tpl ? `DLT-approved template${tpl.dlt ? ` ${tpl.dlt}` : ''}: the words go exactly as approved, with the blanks filled for each person.` : 'An SMS reaches the phone only when it is word for word a DLT-approved template, so only those are listed.')
     : f.channel === 'WhatsApp' && isMt
       ? (tpl.waApproved ? 'Approved by Meta: to a candidate who has not written in the last 24 hours, this template goes. Inside the 24 hours the words below go.' : `Not approved by Meta (${tpl.waStatus || 'None'}): to a candidate who has not written in the last 24 hours, the general approved template goes instead.`)
@@ -241,14 +245,22 @@ export default function CreateSchedule() {
                 <select value={f.messageType} onChange={(e) => set({ messageType: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select>
               </label>
               <label className="csx-f"><span className="csx-lab"><span>Template</span></span>
-                <select value={f.channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? f.template : '')} onChange={(e) => { if (e.target.value === OWN_SMS) { setOwnSms(true); set({ template: '', body: '' }); } else { setOwnSms(false); pickTemplate(e.target.value); } }} aria-label="Template">
+                <select value={byPhone ? PHONE_SMS : f.channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? f.template : '')} onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === PHONE_SMS) { setOwnSms(false); set({ viaPhone: true, template: '', ...(tpl ? { body: '' } : {}) }); return; }
+                  if (v === OWN_SMS) { setOwnSms(true); set({ viaPhone: false, template: '', body: '' }); return; }
+                  setOwnSms(false);
+                  if (byPhone) { const t = opt.templates.find((x) => x.key === v); set({ viaPhone: false, template: t ? v : '', body: t ? t.body : '' }); return; }
+                  pickTemplate(v);
+                }} aria-label="Template">
                   <option value="">{f.channel === 'SMS' ? 'Pick an approved SMS template' : 'Write my own'}</option>
+                  {f.channel === 'SMS' && <option value={PHONE_SMS}>{PHONE_SMS_LABEL}</option>}
                   {f.channel === 'SMS' && <option value={OWN_SMS}>{OWN_SMS_LABEL}</option>}
                   {approvedHere.length > 0 && <optgroup label={f.channel === 'SMS' ? 'Approved SMS templates (DLT)' : 'Approved templates'}>{approvedHere.map(tplOpt)}</optgroup>}
                   {readyHere.length > 0 && <optgroup label="Ready wordings">{readyHere.map(tplOpt)}</optgroup>}
                 </select>
                 {tplNote && <small className={f.channel === 'WhatsApp' && isMt && !tpl.waApproved ? 'csx-warn' : ''}>{tplNote}</small>}
-                {f.channel === 'SMS' && !approvedHere.length && <small className="csx-err" data-testid="cs-no-sms-tpl">No approved SMS template with a DLT id yet: add one in Administration &gt; Message templates.</small>}
+                {f.channel === 'SMS' && !byPhone && !approvedHere.length && <small className="csx-err" data-testid="cs-no-sms-tpl">No approved SMS template with a DLT id yet: add one in Administration &gt; Message templates.</small>}
               </label>
             </div>
             {f.channel === 'SMS' && ownSms && <SmsOwnRequest />}
@@ -407,10 +419,12 @@ export default function CreateSchedule() {
           <section className="csx-card" ref={previewRef}>
             <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
             <PhonePreview channel={f.channel} words={filled} subject={fillFor(f.subject, sampleCtx)} time={f.startTime} to={sampleCtx.name} />
+            {!byPhone && (
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
               <button type="button" className="btn btn-sm" disabled={!testTo.trim() || !f.body.trim()} onClick={sendTest}>Send test</button>
             </div>
+            )}
           </section>
           <section className="csx-card">
             <div className="csx-cardhead"><h2>Schedule summary</h2></div>

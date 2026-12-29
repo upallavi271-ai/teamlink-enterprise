@@ -1249,7 +1249,7 @@ async function todayTasks(user) {
     can(user, 'ats', 'candidates', 'Applications', 'view'),
     can(user, 'accounts', 'accounts', 'Invoices', 'view'),
   ]);
-  const out = { date: D.t, followUps: [], interviews: [], actions: [], invoices: [], failed: [], counts: {} };
+  const out = { date: D.t, followUps: [], interviews: [], actions: [], invoices: [], failed: [], phoneSms: [], counts: {} };
   if (ats && mayAts) {
     const appScope = applicationWhere(user);
     const mine = { OR: [{ recruiterId: me }, { recruiterIds: { contains: me } }, { bdeId: me }, RT.tlArm([me]), { stlId: me }] };
@@ -1298,6 +1298,8 @@ async function todayTasks(user) {
       stage: V.stageLabel(a.stage), what: V.nextActionForStage(a.stage), tone: 'amber', to: `/candidates/${a.candidateId}`,
     }));
   }
+  // SMS waiting to go from this person's own phone (utils/messageSchedules.js phoneTasks)
+  if (ats && mayAts) out.phoneSms = await require('./messageSchedules').phoneTasks(user).catch((e) => { console.error('[today] phone SMS:', e.message); return []; }); // eslint-disable-line global-require, no-console
   // messages that failed and this person was told about (utils/messageSchedules.js failedTasks): call them, or press Done
   if (ats && mayAts) out.failed = await require('./messageSchedules').failedTasks(user).catch((e) => { console.error('[today] failed messages:', e.message); return []; }); // eslint-disable-line global-require, no-console
   if (mayInv) {
@@ -1317,8 +1319,9 @@ async function todayTasks(user) {
     actions: out.actions.length,
     invoices: out.invoices.length,
     failed: out.failed.length,
+    phoneSms: out.phoneSms.length,
   };
-  out.total = out.followUps.length + out.interviews.length + out.actions.length + out.invoices.length + out.failed.length;
+  out.total = out.followUps.length + out.interviews.length + out.actions.length + out.invoices.length + out.failed.length + out.phoneSms.length;
   return out;
 }
 

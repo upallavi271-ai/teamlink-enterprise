@@ -43,6 +43,7 @@ export default function TodayTasks() {
 function RecruitmentToday() {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState({}); // phone SMS whose messages app was opened: only then can it be marked Sent
   const ref = useRef(null);
   const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const { pathname } = useLocation();
@@ -67,6 +68,8 @@ function RecruitmentToday() {
   if (!data) return null;
   const c = data.counts || {};
   const tone = c.followUpsOverdue || c.failed ? 'red' : data.total ? 'amber' : '';
+  const phoneSms = data.phoneSms || [];
+  const sentSms = (id) => api.post(`/ats/scheduled-messages/occurrence/${id}/sent-from-phone`).then(load).catch((e) => window.alert(e.response?.data?.error || 'Could not save. Try again.'));
   const go = (to) => { setOpen(false); navigate(to); };
   const failed = data.failed || [];
   // Done = dealt with (rang them): it leaves this list
@@ -90,6 +93,22 @@ function RecruitmentToday() {
       {open && (
         <div className="tt-pop" role="dialog" aria-label="Today's tasks">
           <div className="tt-h"><span>Today&apos;s tasks</span><span className="tt-s">{new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' })}</span></div>
+          {phoneSms.length > 0 && (
+            <>
+              <div className="tt-sec">SMS to send from your phone · {phoneSms.length}</div>
+              {phoneSms.map((x) => (
+                <div key={x.id} className="tt-fail">
+                  <button type="button" className="tt-item" onClick={() => go(x.to)}>
+                    <span className="st-chip st-amber" style={{ minWidth: 54, justifyContent: 'center' }}>{timeOf(x.at)}</span>
+                    <span className="tt-main"><div><b>{x.candidate}</b></div><div className="tt-s">{`${x.phone} · ${x.text.length > 50 ? `${x.text.slice(0, 50)}…` : x.text}`}</div></span>
+                  </button>
+                  {opened[x.id]
+                    ? <button type="button" className="btn btn-sm btn-primary" onClick={() => sentSms(x.id)}>Sent</button>
+                    : <a className="btn btn-sm" href={`sms:${x.smsTo}?body=${encodeURIComponent(x.text)}`} onClick={() => setOpened((o) => ({ ...o, [x.id]: true }))}>Open SMS</a>}
+                </div>
+              ))}
+            </>
+          )}
           {failed.length > 0 && (
             <>
               <div className="tt-sec">Messages failed · {failed.length}</div>

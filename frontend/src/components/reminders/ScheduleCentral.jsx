@@ -120,7 +120,7 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk, readOn
                     <Link to={`/candidates/${s.candidateId}?tab=scheduled`}><b>{s.candidate.name}</b></Link>
                     <div className="small-muted smd-sub">{s.candidate.phone || s.candidate.email || ''}</div>
                   </td>
-                  <td><span className={`smd-ch ch-${String(s.channel).toLowerCase()}`}>{`${ICON[s.channel] || ''} ${s.channel}`}</span></td>
+                  <td><span className={`smd-ch ch-${String(s.channel).toLowerCase()}`}>{`${ICON[s.channel] || ''} ${s.channel}${s.viaPhone ? ' · phone' : ''}`}</span></td>
                   <td>{s.automatic ? (s.triggerLabel || 'Automatic') : (s.messageType || 'Custom')}</td>
                   <td>{s.title || '—'}<div className="small-muted smd-sub">{s.frequencyLabel}</div></td>
                   <td className="smd-time">{when(s.nextAt || s.firstAt)}{s.nextAt && s.firstAt && s.nextAt !== s.firstAt && <div className="small-muted smd-sub">{`first ${when(s.firstAt)}`}</div>}</td>

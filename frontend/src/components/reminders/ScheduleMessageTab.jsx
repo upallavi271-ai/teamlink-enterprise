@@ -9,7 +9,7 @@ import AdvancedScheduler, {
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
 import MessageSide, { DeliveryTiles, fillWords, fillTemplate, T_KEYS, isDelivered, DltBlanks, dltBlanks, dltLeft } from './MessageSide.jsx';
-import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL } from './SmsOwnRequest.jsx';
+import SmsOwnRequest, { OWN_SMS, OWN_SMS_LABEL, PHONE_SMS, PHONE_SMS_LABEL } from './SmsOwnRequest.jsx';
 import './reminders.css';
 import './compose.css';
 
@@ -210,6 +210,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const previewRef = useRef(null);
   const [tplKey, setTplKey] = useState(''); // the ready message picked in Template (2026-12-08)
   const [ownSms, setOwnSms] = useState(false); // an SMS: "Write my own (needs DLT approval)" picked in Template (2026-12-21)
+  const [phoneSms, setPhoneSms] = useState(false); // an SMS that goes from the recruiter's own phone (2026-12-29)
   const [folded, setFolded] = useState({}); // the Compose steps folded shut by the person
   const [flash, setFlash] = useState(false);
   const [drafts, setDrafts] = useState([]); // this login's saved drafts for this candidate
@@ -254,7 +255,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const sendAtIso = fromIst(date, time);
 
   const resetForm = () => {
-    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); setOwnSms(false); choose('tomorrow');
+    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); setOwnSms(false); setPhoneSms(false); choose('tomorrow');
     setOthers([]); setFind(''); setFound([]); setDraftId(null); idem.current = newKey();
   };
   // the window of the company (07:00-20:00) as the default of a new recurring schedule
@@ -294,7 +295,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     const cur = d.templates.find((t) => t.key === tplKey);
     const fits = !!cur && (cur.channel ? cur.channel === ch : ch !== 'SMS');
     if (!fits) { setTplKey(''); if (ch === 'SMS' || (cur && cur.locked)) setBody(''); }
-    setOwnSms(false); setChannel(ch); setErr('');
+    setOwnSms(false); setPhoneSms(false); setChannel(ch); setErr('');
   };
   // edits and "Send again" open Compose with the form filled
   const toForm = () => { setView('compose'); setFolded({}); setTimeout(() => { try { formRef.current && formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }, 0); };
@@ -306,19 +307,21 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
 
   const submit = async () => {
     setErr(''); setSuggest(null); setNote(''); setWarn(''); setResult(null);
-    const templateKey = String(tplKey || '').startsWith('mt:') ? tplKey : null;
-    if (channel === 'SMS' && !templateKey) { setErr('Pick an approved SMS template in Template: an SMS goes only on a DLT-approved template.'); return; }
-    const smsTpl = channel === 'SMS' ? d.templates.find((t) => t.key === templateKey) : null;
+    const byPhone = channel === 'SMS' && phoneSms;
+    const templateKey = !byPhone && String(tplKey || '').startsWith('mt:') ? tplKey : null;
+    if (channel === 'SMS' && !byPhone && !templateKey) { setErr('Pick an approved SMS template in Template: an SMS goes only on a DLT-approved template.'); return; }
+    const smsTpl = channel === 'SMS' && !byPhone ? d.templates.find((t) => t.key === templateKey) : null;
     if (smsTpl && dltLeft(smsTpl.body, body)) { setErr('Fill every blank of the SMS template first (under the message).'); return; }
     if (!body.trim()) { setErr('Write the message first.'); return; }
     if (howOften === 'one' && !sendAtIso) { setErr('Pick the date and time when the message should go.'); return; }
     // a recurring message, a repeating schedule being changed, or more than one candidate: the schedule engine (/api/ats/scheduled-messages)
     if (howOften === 'dates' && !(multi.dates.length && multi.times.length)) { setErr('Add at least one date and one time.'); return; }
     const usedDraft = draftId;
-    if (howOften === 'rec' || howOften === 'dates' || editSched || others.length) {
+    // from the phone always through the schedule engine, which marks it so the SMS company never gets it
+    if (howOften === 'rec' || howOften === 'dates' || editSched || others.length || (byPhone && !editing)) {
       setBusy(true);
       try {
-        const words = { channel, body, templateKey, ...(channel === 'Email' ? { subject } : {}) };
+        const words = { channel, body, templateKey, ...(channel === 'Email' ? { subject } : {}), ...(byPhone ? { viaPhone: true } : {}) };
         if (editSched) {
           const r = await api.patch(`/ats/scheduled-messages/${editSched.id}`, { ...words, ...timing() });
           setNote(`Changes saved: ${r.data.schedule.frequencyLabel}. The messages already sent stay as they are.`);
@@ -329,7 +332,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
             ...(howOften === 'rec' || howOften === 'dates' ? timing() : { kind: 'one-time', startAt: sendAtIso }),
           });
           const s = r.data.summary;
-          setNote(`Scheduled: ${s.label}${s.first ? `, first ${when(s.first)}` : ''}${ids.length > 1 ? ` - ${r.data.message}` : ''}.`);
+          setNote(`Scheduled: ${s.label}${s.first ? `, first ${when(s.first)}` : ''}${ids.length > 1 ? ` - ${r.data.message}` : ''}.${byPhone ? " It shows in Today's tasks then, for you to send." : ''}`);
           if (ids.length > 1) setResult(r.data);
         }
         if (usedDraft) { await dropDraft(usedDraft); loadDrafts(); }
@@ -361,7 +364,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     setBusy(true);
     try {
       const form = {
-        source: 'profile', candidateId, applicationId, name: `${d.candidate.name} · ${channel} · ${cut(body, 40)}`,
+        source: 'profile', candidateId, applicationId, phoneSms: channel === 'SMS' && phoneSms, name: `${d.candidate.name} · ${channel} · ${cut(body, 40)}`,
         channel, subject, body, tplKey, howOften, rec, multi, pick, date, time,
       };
       const r = await api.post('/ats/scheduled-messages/drafts', { ...(draftId ? { id: draftId } : {}), form });
@@ -371,7 +374,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const openDraft = (x) => {
     const f = x.form || {};
     setEditing(null); setEditSched(null); setOthers([]);
-    setChannel(f.channel || 'WhatsApp'); setSubject(f.subject || ''); setBody(f.body || ''); setTplKey(f.tplKey || '');
+    setChannel(f.channel || 'WhatsApp'); setSubject(f.subject || ''); setBody(f.body || ''); setTplKey(f.tplKey || ''); setPhoneSms(!!f.phoneSms); setOwnSms(false);
     setHowOften(['one', 'rec', 'dates'].includes(f.howOften) ? f.howOften : 'one');
     if (f.rec) setRec(f.rec); if (f.multi) setMulti(f.multi);
     if (f.pick === 'custom' && f.date && f.time) { setPick('custom'); setDate(f.date); setTime(f.time); } else choose(f.pick || 'tomorrow');
@@ -385,7 +388,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   // a repeating schedule: its words and its timing come back into the form
   const editSchedule = (s) => {
     setEditing(null); setEditSched(s); setHowOften(s.kind === 'dates' ? 'dates' : 'rec'); setChannel(s.channel);
-    if (s.kind === 'dates') setMulti({ ...defaultDates(), dates: s.dates || [], times: s.times || [], timezone: s.timezone || 'Asia/Kolkata' }); setBody(s.body || ''); setSubject(s.subject || ''); setTplKey(s.templateKey || ''); setErr(''); setNote(''); setResult(null);
+    if (s.kind === 'dates') setMulti({ ...defaultDates(), dates: s.dates || [], times: s.times || [], timezone: s.timezone || 'Asia/Kolkata' }); setBody(s.body || ''); setSubject(s.subject || ''); setTplKey(s.templateKey || ''); setPhoneSms(!!s.viaPhone); setOwnSms(false); setErr(''); setNote(''); setResult(null);
     const start = s.nextAt || s.startAt;
     setRec({
       kind: 'recurring', frequency: s.frequency || 'daily', weekdays: s.weekdays && s.weekdays.length ? s.weekdays : [1], monthDay: s.monthDay || 1, intervalValue: s.intervalValue || 2, intervalUnit: s.intervalUnit || 'days',
@@ -396,7 +399,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   };
   const edit = (m) => {
     setEditSched(null); setHowOften('one');
-    setEditing(m); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setTplKey(m.templateKey || ''); setDate(istDate(m.sendAt)); setTime(istTime(m.sendAt)); setPick('custom'); setErr(''); setSuggest(null); setNote('');
+    setEditing(m); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setTplKey(m.templateKey || ''); setPhoneSms(!!m.viaPhone); setOwnSms(false); setDate(istDate(m.sendAt)); setTime(istTime(m.sendAt)); setPick('custom'); setErr(''); setSuggest(null); setNote('');
     toForm();
   };
   const cancel = async (m) => {
@@ -405,7 +408,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     try { await api.delete(`/ats/reminders/messages/${m.id}`); setNote('Cancelled.'); reload(); } catch (e) { setErr(e.response?.data?.error || 'Could not cancel it.'); } finally { setBusy(false); }
   };
   const again = (m) => {
-    setEditing(null); setEditSched(null); setHowOften('one'); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setTplKey(m.templateKey || ''); setErr(''); setSuggest(null);
+    setEditing(null); setEditSched(null); setHowOften('one'); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setTplKey(m.templateKey || ''); setPhoneSms(!!m.viaPhone); setOwnSms(false); setErr(''); setSuggest(null);
     choose('tomorrow'); setNote('The words are ready below. Pick a new time and press Schedule message.');
     toForm();
   };
@@ -437,21 +440,24 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const curCh = d.channels.find((c) => c.channel === channel) || {};
   const tpl = d.templates.find((t) => t.key === tplKey);
   const isMt = !!tpl && String(tpl.key).startsWith('mt:');
-  const locked = channel === 'SMS'; // an SMS: the words are the DLT-approved template's, word for word
+  const byPhone = channel === 'SMS' && phoneSms;
+  const locked = channel === 'SMS' && !byPhone; // an SMS: the words are the DLT-approved template's, word for word (not from the phone)
   const fillFor = isMt ? fillTemplate : fillWords;
   const smsBlanks = locked && tpl ? dltBlanks(tpl.body).length : 0; // the DLT blanks the person fills
   const blanksLeft = smsBlanks ? dltLeft(tpl.body, body) : 0;
   const approvedHere = d.templates.filter((t) => t.channel === channel);
   const readyHere = channel === 'SMS' ? [] : d.templates.filter((t) => !t.channel);
   const tplOpt = (t) => <option key={t.key} value={t.key} disabled={t.usable === false} title={t.why || ''}>{`${t.label}${t.waApproved ? ' · Meta approved' : ''}${t.usable === false ? ' (cannot be used here)' : ''}`}</option>;
-  const tplNote = channel === 'SMS'
+  const tplNote = byPhone
+    ? 'Your own words. At that time it shows in Today\'s tasks and you send it.'
+    : channel === 'SMS'
     ? (tpl ? `DLT-approved template${tpl.dlt ? ` ${tpl.dlt}` : ''}: the words go exactly as approved, with the blanks filled for each candidate.` : 'An SMS reaches the phone only when it is word for word a DLT-approved template, so only those are listed.')
     : channel === 'WhatsApp' && isMt
       ? (tpl.waApproved ? 'Approved by Meta: when the candidate has not written in the last 24 hours, this template goes. Inside the 24 hours the words below go.' : `Not approved by Meta (${tpl.waStatus || 'None'}): when the candidate has not written in the last 24 hours, the general approved template goes instead of these words.`)
       : 'A ready message fills the words below; change them as you like.';
   // the line beside the button: what is still missing, else "Ready to schedule" (2026-12-08)
   const readyWhy = d.blocked ? 'This candidate cannot be messaged.'
-    : (channel === 'SMS' && !isMt) ? 'Pick an approved SMS template.'
+    : (channel === 'SMS' && !byPhone && !isMt) ? 'Pick an approved SMS template.'
     : blanksLeft ? `Fill the ${blanksLeft} blank${blanksLeft > 1 ? 's' : ''} of the SMS template.`
     : !body.trim() ? 'Write the message, or pick a template.'
       : over ? 'The message is too long.'
@@ -463,9 +469,9 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     : (preview2.summary && preview2.summary.lines && preview2.summary.lines.length ? preview2.summary.lines.map(([k, v]) => `${k}: ${v}`).slice(0, 2).join(' · ') : (preview2.busy ? 'Working it out…' : 'Pick the start, how often and how many times'));
   const checks = [
     { ok: !d.blocked, text: d.blocked ? d.blocked : 'The candidate can be messaged' },
-    { ok: curCh.offered !== false, text: curCh.offered === false ? `${channel} cannot be used: ${curCh.reason || 'not available'}` : `${channel} is available` },
+    { ok: byPhone || curCh.offered !== false, text: !byPhone && curCh.offered === false ? `${channel} cannot be used: ${curCh.reason || 'not available'}` : `${channel} is available` },
     { ok: !!body.trim() && !over, text: !body.trim() ? 'Message is empty' : over ? `Message is too long (${body.length} / ${d.maxLength})` : `Message written (${body.length} / ${d.maxLength})` },
-    ...(channel === 'SMS' ? [{ ok: isMt, text: isMt ? `Approved DLT template: ${tpl.label}` : 'No approved SMS template picked' }] : []),
+    ...(channel === 'SMS' ? [byPhone ? { ok: true, text: 'You send it from your phone' } : { ok: isMt, text: isMt ? `Approved DLT template: ${tpl.label}` : 'No approved SMS template picked' }] : []),
     ...(smsBlanks ? [{ ok: !blanksLeft, text: blanksLeft ? `${blanksLeft} of ${smsBlanks} blank${smsBlanks > 1 ? 's' : ''} still empty` : `All ${smsBlanks} blank${smsBlanks > 1 ? 's' : ''} filled` }] : []),
     ...(channel === 'WhatsApp' ? [{ ok: true, soft: !(tpl && tpl.waApproved), text: tpl && tpl.waApproved ? 'Meta-approved template: it goes even outside 24 hours' : 'Outside 24 hours of the candidate\'s last message, the general approved template goes' }] : []),
     ...(unknown.length ? [{ ok: false, text: `Unknown placeholder${unknown.length > 1 ? 's' : ''}: ${unknown.map((k) => `{${k}}`).join(', ')}` }] : []),
@@ -595,17 +601,23 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
               </div>
             </Section>
 
-            <Section n={3} title="Template" summary={tpl ? tpl.label : channel === 'SMS' ? (ownSms ? 'My own words (needs DLT approval)' : 'Pick an approved SMS template') : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
+            <Section n={3} title="Template" summary={byPhone ? 'From my phone (no DLT)' : tpl ? tpl.label : channel === 'SMS' ? (ownSms ? 'My own words (needs DLT approval)' : 'Pick an approved SMS template') : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
               <label className="csx-f">
-                <select aria-label="Template" value={channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? tplKey : '')} onChange={(e) => { if (e.target.value === OWN_SMS) { setOwnSms(true); setTplKey(''); setBody(''); setErr(''); } else { setOwnSms(false); pickTemplate(e.target.value); } }}>
+                <select aria-label="Template" value={byPhone ? PHONE_SMS : channel === 'SMS' && ownSms ? OWN_SMS : (tpl ? tplKey : '')} onChange={(e) => {
+                  const v = e.target.value; setErr('');
+                  if (v === PHONE_SMS) { setOwnSms(false); setPhoneSms(true); if (tplKey) setBody(''); setTplKey(''); return; }
+                  if (v === OWN_SMS) { setPhoneSms(false); setOwnSms(true); setTplKey(''); setBody(''); return; }
+                  setOwnSms(false); if (phoneSms) { setPhoneSms(false); setBody(''); } pickTemplate(v);
+                }}>
                   <option value="">{channel === 'SMS' ? 'Pick an approved SMS template' : 'Write my own message'}</option>
+                  {channel === 'SMS' && <option value={PHONE_SMS}>{PHONE_SMS_LABEL}</option>}
                   {channel === 'SMS' && <option value={OWN_SMS}>{OWN_SMS_LABEL}</option>}
                   {approvedHere.length > 0 && <optgroup label={channel === 'SMS' ? 'Approved SMS templates (DLT)' : 'Approved templates (Administration > Message templates)'}>{approvedHere.map(tplOpt)}</optgroup>}
                   {readyHere.length > 0 && <optgroup label="Ready wordings">{readyHere.map(tplOpt)}</optgroup>}
                 </select>
                 <small className={channel === 'WhatsApp' && isMt && !tpl.waApproved ? 'csx-warn' : ''}>{tplNote}</small>
               </label>
-              {channel === 'SMS' && !approvedHere.length && <div className="rem-warn" data-testid="sm-no-sms-tpl">No approved SMS template with a DLT id yet. Add one in Administration &gt; Message templates; until then SMS cannot be scheduled.</div>}
+              {channel === 'SMS' && !byPhone && !approvedHere.length && <div className="rem-warn" data-testid="sm-no-sms-tpl">No approved SMS template with a DLT id yet. Add one in Administration &gt; Message templates; until then SMS cannot be scheduled.</div>}
               {channel === 'SMS' && ownSms && <SmsOwnRequest />}
             </Section>
 

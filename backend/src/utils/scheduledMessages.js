@@ -137,25 +137,28 @@ function checkTime(sendAtRaw, settings, now = new Date()) {
   return { t };
 }
 // the words / channel / contact / opt-out checks shared by create and edit. `cand` has phone, email, flags.
-async function checkMessage(cand, { channel, subject, body, templateKey }, settings) {
+async function checkMessage(cand, { channel, subject, body, templateKey, viaPhone }, settings) {
   if (!CHANNELS.includes(channel)) return { status: 400, error: 'Pick WhatsApp, SMS or Email.' };
   // an approved template of Administration > Message templates (utils/schedTemplates.js); an SMS goes ONLY on one, word for word
   const TP = require('./schedTemplates'); // eslint-disable-line global-require
   const pk = await TP.pick(templateKey, channel);
   if (pk.error) return { status: 400, error: pk.error };
-  const tpl = pk.t || null;
-  if (channel === 'SMS' && !tpl) return { status: 400, error: 'An SMS goes only on an approved DLT template (in India other words do not reach the phone): pick one in Template. They are kept in Administration > Message templates.' };
+  // FROM MY PHONE (user 2026-12-29): the recruiter sends it from their own phone, so it takes their own words and needs no DLT template
+  // or SMS company. Do-not-contact, consent, STOP and the number are still checked below.
+  const byPhone = viaPhone === true && channel === 'SMS';
+  const tpl = byPhone ? null : (pk.t || null);
+  if (channel === 'SMS' && !byPhone && !tpl) return { status: 400, error: 'An SMS goes only on an approved DLT template (in India other words do not reach the phone): pick one in Template. They are kept in Administration > Message templates.' };
   // an SMS template with DLT blanks ({#var#}): the words come filled from the screen; the fixed words must be untouched (said at the end,
   // after the candidate's own checks, so the recipients preview still leaves out who cannot get it)
-  let smsWords = channel === 'SMS' ? tpl.body : null;
+  let smsWords = channel === 'SMS' ? (byPhone ? body : tpl.body) : null;
   let blankErr = null;
-  if (channel === 'SMS' && TP.blanksOf(tpl.body)) {
+  if (channel === 'SMS' && tpl && TP.blanksOf(tpl.body)) {
     if (TP.blankValues(tpl.body, body)) smsWords = body;
     else blankErr = `Fill every blank of the SMS template "${tpl.name}" (at most 30 characters each) and keep its other words exactly as they are: an SMS that is not word for word the DLT template does not reach the phone.`;
   }
-  const text = txtML(channel === 'SMS' ? smsWords : body, channel === 'SMS' ? 5000 : MAX_BODY + 1);
+  const text = txtML(channel === 'SMS' ? smsWords : body, channel === 'SMS' && !byPhone ? 5000 : MAX_BODY + 1);
   if (!text) return { status: 400, error: 'Write the message first.' };
-  if (text.length > MAX_BODY && channel !== 'SMS') return { status: 400, error: `The message is too long: the most is ${MAX_BODY} characters.` };
+  if (text.length > MAX_BODY && (channel !== 'SMS' || byPhone)) return { status: 400, error: `The message is too long: the most is ${MAX_BODY} characters.` };
   // with a template, its own blanks ({{name}} {{role}} ...) are known too
   const MT = require('./messageTemplates'); // eslint-disable-line global-require
   const bad = unknownPlaceholders(text).filter((n) => !(tpl && TP.FILLABLE.includes(MT.canonOf(n))));
@@ -176,9 +179,9 @@ async function checkMessage(cand, { channel, subject, body, templateKey }, setti
     if (!m.ok) return { status: 409, error: 'This candidate has no valid mobile number, so a WhatsApp or SMS message cannot be scheduled.' };
     if (await require('./messageDelivery').optedOut(channel, m.e164)) return { status: 409, error: `${cand.name} replied STOP on ${channel}, so nothing more can be sent there.` }; // eslint-disable-line global-require
   }
-  const chs = await SR.channelsFor(cand, settings);
-  const c = chs.find((o) => o.channel === channel);
-  if (!c.ready) return { status: 409, error: `${channel} is not connected yet, so it cannot be used (${String(c.reason || '').replace(/^Not ready: /, '') || 'ask an Admin'}).` };
+  const chs = byPhone ? null : await SR.channelsFor(cand, settings);
+  const c = chs && chs.find((o) => o.channel === channel);
+  if (c && !c.ready) return { status: 409, error: `${channel} is not connected yet, so it cannot be used (${String(c.reason || '').replace(/^Not ready: /, '') || 'ask an Admin'}).` };
   if (blankErr) return { status: 400, error: blankErr };
   return { text, subj, tplKey: tpl ? TP.keyOf(tpl.id) : null };
 }
@@ -205,13 +208,14 @@ function shape(r, full = true) {
     createdBy: r.createdBy, editedBy: r.editedBy, createdAt: r.createdAt, updatedAt: r.updatedAt, sentAt: r.sentAt, deliveryStatus: r.deliveryStatus,
     attempts: Number(r.attempts) || 0, nextAttemptAt: r.nextAttemptAt,
     ...(full ? { providerRef: r.providerRef || null } : {}), // the provider's own reference, for the Delivery reports tab (2026-12-08)
+    viaPhone: r.viaPhone === '1' && r.channel === 'SMS',
   };
 }
 // the person's own ONE-TIME messages (a repeating or automatic schedule is listed with its schedule: utils/messageSchedules.js)
 const MS = () => require('./messageSchedules'); // eslint-disable-line global-require
 const customRows = async (candidateId) => {
   await MS().ensure();
-  return q(`SELECT r.* FROM "ScheduledReminder" r LEFT JOIN "MessageSchedule" s ON s."id" = r."scheduleId"
+  return q(`SELECT r.*, s."viaPhone" AS "viaPhone" FROM "ScheduledReminder" r LEFT JOIN "MessageSchedule" s ON s."id" = r."scheduleId"
     WHERE r."kind" = 'custom' AND r."candidateId" = ? AND (s."id" IS NULL OR (s."kind" = 'one-time' AND s."trigger" IS NULL)) ORDER BY r."sendAt"`, String(candidateId));
 };
 const ONE_TIME_WAITING = `SELECT COUNT(*) AS n FROM "ScheduledReminder" r LEFT JOIN "MessageSchedule" s ON s."id" = r."scheduleId"
@@ -328,8 +332,10 @@ async function edit(user, id, b = {}) {
   if (got.error) return got;
   const { r, cand } = got;
   if (r.status !== 'planned') return { status: 409, error: r.status === 'cancelled' ? 'This message was cancelled.' : (r.status === 'sending' ? 'This message is going out right now.' : 'This message has already been handled and cannot be changed. Schedule a new one instead.') };
+  let byPhone = false;
   if (r.scheduleId) {
     const s = await MS().internals.getSched(r.scheduleId);
+    byPhone = MS().isPhone(s);
     if (s && (s.kind === 'recurring' || s.trigger)) return { status: 409, error: 'This message is one of a repeating or automatic schedule: change the schedule itself (Edit on the schedule), or cancel just this one message.' };
   }
   const settings = await SR.loadSettings();
@@ -341,7 +347,7 @@ async function edit(user, id, b = {}) {
     templateKey: b.templateKey !== undefined ? b.templateKey : r.templateKey,
   };
   if (b.body === undefined && b.channel === undefined && b.subject === undefined && b.sendAt === undefined && b.templateKey === undefined) return { status: 400, error: 'Nothing to change.' };
-  const m = await checkMessage(cand, next, settings);
+  const m = await checkMessage(cand, { ...next, viaPhone: byPhone }, settings);
   if (m.error) return m;
   const timeChanged = b.sendAt !== undefined && (Number.isNaN(new Date(b.sendAt).getTime()) || new Date(b.sendAt).toISOString() !== r.sendAt);
   let iso = r.sendAt;
@@ -397,13 +403,22 @@ async function failBell(row, reason) {
     });
   } catch { /* the bell is a courtesy */ }
 }
+// rings once, when its time comes
+async function phoneBell(row) {
+  try {
+    const ids = String(row.notifyIds || row.createdById || '').split(',').filter(Boolean);
+    const c = await prisma.candidate.findUnique({ where: { id: String(row.candidateId) }, select: { name: true } });
+    const name = (c && c.name) || 'Candidate';
+    await SR.internals.bell(ids, { title: `SMS to send from your phone: ${name}`, message: `Open Today's tasks and send it. It was set for ${stamp(row.sendAt)}.`, key: `schedmsg|phone|${row.id}`, open: `/candidates/${row.candidateId}?tab=scheduled` });
+  } catch { /* the bell is a courtesy */ }
+}
 async function logToCandidate(row, cand, text, subject, res, label = null) {
   try {
     await prisma.candidateMessage.create({
       data: {
         candidateId: row.candidateId, applicationId: row.applicationId || null, channel: row.channel, template: 'SCHEDULED_MESSAGE', templateLabel: label || 'Scheduled message',
         trigger: 'Scheduled message', recipient: row.channel === 'Email' ? (cand.email || '') : (cand.phone || ''), subject: row.channel === 'Email' ? subject : null, body: text,
-        status: 'SENT', statusDetail: `Accepted by the provider${res && res.response ? ` - ${String(res.response).slice(0, 200)}` : ''}`, providerRef: res.providerRef || null, sentAt: new Date(), attempts: 1,
+        status: 'SENT', statusDetail: res.detail || `Accepted by the provider${res && res.response ? ` - ${String(res.response).slice(0, 200)}` : ''}`, providerRef: res.providerRef || null, sentAt: new Date(), attempts: 1,
         senderUserId: row.createdById || null, senderName: row.createdBy || 'TeamLink',
       },
     });
@@ -484,6 +499,14 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   }
   const done = async (out) => { await MS().after(r, now); return out; };
   const skip = async (why) => { await I.setStatus(r.id, 'skipped', why); await failBell(r, why); return done({ kind: 'skipped', status: 'skipped', reason: why }); };
+  // FROM MY PHONE: never given to the SMS company. It waits in Today's tasks until the person sends it; after a day it is closed.
+  if (g && MS().isPhone(g.schedule)) {
+    if (t - Date.parse(r.sendAt) > MS().PHONE_OPEN_MS) return skip('Not sent from the phone within a day.');
+    const p = await prisma.candidate.findUnique({ where: { id: String(r.candidateId) }, select: { doNotContact: true, consentStatus: true } });
+    if (!p || p.doNotContact || p.consentStatus === 'WITHDRAWN') return skip('The candidate asked not to be contacted.'); // never ring "send it" for them
+    await phoneBell(r);
+    return { kind: 'none' };
+  }
   // too late (the server was down): not sent any more, and its person is told
   if (t - Date.parse(r.sendAt) > I.STALE_MS && !r.attempts) {
     const why = 'Too late to send: its time passed more than 3 hours ago. Schedule it again.';
@@ -579,5 +602,5 @@ function labelOf(r, g) {
 
 module.exports = {
   CHANNELS, MAX_PLANNED, MAX_BODY, PLACEHOLDERS, TEMPLATES, FOOTER, DEFAULT_SUBJECT, templatesForScreens,
-  accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders, interviewUtility, selectionUtility, utilityFor, autoSchedule,
+  accessOf, list, create, edit, cancel, runRow, failBell, logToCandidate, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders, interviewUtility, selectionUtility, utilityFor, autoSchedule,
 };

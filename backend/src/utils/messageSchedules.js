@@ -393,7 +393,7 @@ function ensure() {
       await x('ALTER TABLE "MessageSchedule" ADD COLUMN "slots" TEXT').catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); // kind dates: {dates, times}
       // the create screen (founder 2026-12-07): a schedule name, its message type, the batch it was made in (one create = one batch, its
       // recipients each a schedule of their own) and an internal note
-      for (const col of ['name', 'messageType', 'batchId', 'note', 'templateKey']) { // templateKey: an approved template "mt:<id>" (utils/schedTemplates.js)
+      for (const col of ['name', 'messageType', 'batchId', 'note', 'templateKey', 'viaPhone']) { // templateKey: an approved template "mt:<id>" (utils/schedTemplates.js)
         // eslint-disable-next-line no-await-in-loop
         await x(`ALTER TABLE "MessageSchedule" ADD COLUMN "${col}" TEXT`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
       }
@@ -497,6 +497,7 @@ function shapeSchedule(s, occ, extra = {}, full = true) {
   const bad = occ.filter((o) => ['failed', 'skipped'].includes(o.status));
   return {
     late: bad.length && bad.every((o) => tooLate(s, o)) ? tooLate(s, bad[0]) : '',
+    viaPhone: isPhone(s),
     id: s.id, candidateId: s.candidateId, applicationId: s.applicationId || null, requirementId: s.requirementId || null, recruiterId: s.recruiterId || null, interviewId: s.interviewId || null,
     candidate: extra.candidate || null, requirement: extra.requirement || null, recruiter: extra.recruiter || null,
     channel: s.channel, kind: s.kind, frequency: s.frequency, frequencyLabel: frequencyLabel(spec), frequencyWords: frequencyWords(spec),
@@ -705,6 +706,8 @@ async function create(user, b = {}, { now = new Date() } = {}) {
   const SM = require('./scheduledMessages'); // eslint-disable-line global-require
   const channel = b.channel;
   if (!CHANNELS.includes(channel)) return { status: 400, error: 'Pick WhatsApp, SMS or Email.' };
+  if (b.viaPhone === true && channel !== 'SMS') return { status: 400, error: 'Only an SMS can go from your phone.' };
+  if (b.viaPhone === true && ids.length > 1) return { status: 400, error: 'From your phone: one candidate at a time.' };
   const created = [];
   const refused = [];
   const skipped = [];
@@ -730,7 +733,9 @@ async function createOne(user, cid, ctx) {
   if (acc.error) return { refused: { candidateId: cid, status: acc.status === 404 ? 403 : acc.status, reason: acc.status === 404 ? 'Not one of your candidates (outside your scope), so nothing was scheduled.' : acc.error } };
   if (!acc.canCreate) return { refused: { candidateId: cid, name: acc.cand.name, status: 403, reason: READ_ONLY_MSG } };
   const { cand } = acc;
-  const m = await SM.checkMessage(cand, { channel, subject: b.subject, body: b.body, templateKey: b.templateKey }, settings);
+  const viaPhone = b.viaPhone === true && channel === 'SMS';
+  if (viaPhone && acc.hideContact) return { refused: { candidateId: cid, name: cand.name, status: 403, reason: 'You cannot see this number, so it cannot go from your phone.' } };
+  const m = await SM.checkMessage(cand, { channel, subject: b.subject, body: b.body, templateKey: b.templateKey, viaPhone }, settings);
   if (m.error) {
     const hard = m.status === 400;
     return hard ? { refused: { candidateId: cid, name: cand.name, status: 400, reason: m.error } } : { skipped: { candidateId: cid, name: cand.name, status: m.status, reason: m.error } };
@@ -777,6 +782,7 @@ async function createOne(user, cid, ctx) {
     spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), t, t, idem, hist);
     if (spec.kind === 'dates') await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', JSON.stringify({ dates: spec.dates, times: spec.times }), sid);
+    if (viaPhone) await x('UPDATE "MessageSchedule" SET "viaPhone" = \'1\' WHERE "id" = ?', sid); // before extend(): the worker must never see it without the mark
     await x('UPDATE "MessageSchedule" SET "name" = ?, "messageType" = ?, "batchId" = ?, "note" = ?, "templateKey" = ? WHERE "id" = ?',
       txt(b.name, 100) || null, MESSAGE_TYPES.includes(b.messageType) ? b.messageType : null, ctx.batchId || null, txt(b.note, 500) || null, m.tplKey || null, sid);
   } catch (e) {
@@ -875,7 +881,7 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
   const SM = require('./scheduledMessages'); // eslint-disable-line global-require
   const cand = await prisma.candidate.findUnique({ where: { id: s.candidateId }, select: { id: true, name: true, phone: true, email: true, doNotContact: true, consentStatus: true } });
   const channel = b.channel !== undefined ? b.channel : s.channel;
-  const m = await SM.checkMessage(cand, { channel, subject: b.subject !== undefined ? b.subject : s.subject, body: b.body !== undefined ? b.body : s.body, templateKey: b.templateKey !== undefined ? b.templateKey : s.templateKey }, settings);
+  const m = await SM.checkMessage(cand, { channel, subject: b.subject !== undefined ? b.subject : s.subject, body: b.body !== undefined ? b.body : s.body, templateKey: b.templateKey !== undefined ? b.templateKey : s.templateKey, viaPhone: isPhone(s) }, settings);
   if (m.error) return m;
   const base = { ...s, weekdays: String(s.weekdays || '').split(',').filter((v) => v !== '').map(Number), ...slotsOfRow(s) };
   const startGiven = b.startDate !== undefined || b.startTime !== undefined || b.startAt !== undefined;
@@ -1591,6 +1597,53 @@ async function markHandled(user, occId) {
   return { status: 200, message: 'Done.' };
 }
 
+// ------------------------------------------------------------------ SMS FROM MY PHONE (user 2026-12-29: "can we work on the sms without dlt")
+// A schedule marked viaPhone is never given to the SMS company. When its time comes it waits in Today's tasks of the people the bell goes to;
+// they open it in their own phone's messages app and press Sent. Not sent within a day, it is closed (utils/scheduledMessages.runRow).
+const PHONE_OPEN_MS = 24 * 60 * 60000;
+const isPhone = (s) => !!(s && s.viaPhone && s.channel === 'SMS');
+async function phoneTasks(user, { now = new Date() } = {}) {
+  await ensure();
+  const acc = await scopeOf(user);
+  if (acc.error || acc.level !== 'full' || acc.hideContact) return [];
+  const rows = await q(`SELECT r.* FROM "ScheduledReminder" r JOIN "MessageSchedule" s ON s."id" = r."scheduleId"
+    WHERE r."status" = 'planned' AND r."sendAt" <= ? AND r."sendAt" >= ? AND s."viaPhone" = '1' AND s."channel" = 'SMS' AND s."status" IN ('upcoming','active')
+    AND (',' || COALESCE(NULLIF(r."notifyIds", ''), r."createdById", '') || ',') LIKE ? ORDER BY r."sendAt" LIMIT 100`,
+  now.toISOString(), new Date(now.getTime() - PHONE_OPEN_MS).toISOString(), `%,${user.id},%`);
+  if (!rows.length) return [];
+  const seen = await visibleCandidates(user, rows.map((r) => r.candidateId));
+  const cands = await prisma.candidate.findMany({ where: { id: { in: [...seen.keys()] } } });
+  const byId = new Map(cands.map((c) => [c.id, c]));
+  const SM = require('./scheduledMessages'); // eslint-disable-line global-require
+  const core = require('./messagingCore'); // eslint-disable-line global-require
+  const delivery = require('./messageDelivery'); // eslint-disable-line global-require
+  const settings = await SR.loadSettings();
+  const out = [];
+  for (const r of rows) {
+    const c = byId.get(r.candidateId);
+    if (!c || c.doNotContact || c.consentStatus === 'WITHDRAWN') continue; // eslint-disable-line no-continue
+    const mobile = core.normalizeMobile(c.phone);
+    if (!mobile.ok || await delivery.optedOut('SMS', mobile.e164)) continue; // eslint-disable-line no-continue, no-await-in-loop
+    const ctx = await SM.contextFor(c, r.applicationId, r.createdBy, settings); // eslint-disable-line no-await-in-loop
+    out.push({ id: r.id, candidateId: c.id, candidate: c.name, phone: c.phone, smsTo: `+${mobile.e164}`, text: SM.fill(r.body || '', ctx).trim(), at: r.sendAt, to: `/candidates/${c.id}?tab=scheduled` });
+  }
+  return out;
+}
+async function sentFromPhone(user, occId) {
+  const item = (await phoneTasks(user)).find((t) => t.id === String(occId));
+  if (!item) return { status: 404, error: 'That SMS is not waiting on your list.' };
+  const [r] = await q('SELECT * FROM "ScheduledReminder" WHERE "id" = ?', item.id);
+  const t = nowIso();
+  const claimed = await x('UPDATE "ScheduledReminder" SET "status" = \'sent\', "sentAt" = ?, "deliveryStatus" = \'Sent from phone\', "message" = ?, "attempts" = 1, "reason" = NULL, "updatedAt" = ?, "history" = ? WHERE "id" = ? AND "status" = \'planned\'',
+    t, item.text, t, SR.internals.addHistory(r, who(user), 'Sent from their own phone'), r.id);
+  if (!claimed) return { status: 409, error: 'This message has just been handled.' };
+  const cand = await prisma.candidate.findUnique({ where: { id: r.candidateId } });
+  await require('./scheduledMessages').logToCandidate({ ...r, createdById: user.id, createdBy: who(user) }, cand, item.text, null, { detail: 'Sent from the recruiter\'s own phone (marked by them)' }); // eslint-disable-line global-require
+  await logAudit({ userId: user.id, actorName: who(user), action: 'SMS marked sent from own phone', entity: 'Candidate', entityId: r.candidateId, toValue: item.text.slice(0, 200) }).catch(() => {});
+  await after(r);
+  return { status: 200, ok: true };
+}
+
 // ------------------------------------------------------------------ ONE MESSAGE of a schedule (founder 2026-12-05: "each scheduled delivery individually
 // edit / cancel ... failed message retry ... without duplicating successful deliveries"). action: cancel | reschedule {sendAt} | retry
 async function occAction(user, occId, action, b = {}, { now = new Date() } = {}) {
@@ -1685,7 +1738,7 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
     const c = a.candidate;
     const row = { candidateId: c.id, applicationId: a.id, name: c.name, phone: c.phone || null, email: c.email || null, requirement: a.requirement ? a.requirement.title : null, client: a.requirement && a.requirement.client ? a.requirement.client.name : null, stage: a.stage };
     // eslint-disable-next-line no-await-in-loop
-    const m = await SM.checkMessage(c, { channel, subject: b.subject, body, templateKey: b.templateKey }, settings);
+    const m = await SM.checkMessage(c, { channel, subject: b.subject, body, templateKey: b.templateKey, viaPhone: b.viaPhone === true }, settings);
     if (m.error && m.status !== 400) { excluded.push({ ...row, reason: m.error }); continue; } // eslint-disable-line no-continue
     if (!Number.isNaN(firstMs)) {
       // eslint-disable-next-line no-await-in-loop
@@ -1828,7 +1881,7 @@ async function requestSmsWording(user, b = {}) {
   };
 }
 
-module.exports = { failedTasks, markHandled, tooLate,
+module.exports = { phoneTasks, sentFromPhone, isPhone, PHONE_OPEN_MS, failedTasks, markHandled, tooLate,
   READ_ONLY_MSG,
   recipients, sendTest, saveDraft, listDrafts, deleteDraft, requestSmsWording, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,

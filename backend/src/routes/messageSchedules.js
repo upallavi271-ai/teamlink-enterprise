@@ -73,6 +73,7 @@ router.get('/triggers', wrap(async (req, res) => {
 }));
 router.put('/triggers', wrap(async (req, res) => reply(res, await MS.saveTriggers(req.user, (req.body && req.body.triggers) || {}))));
 // ONE message of a schedule: cancel | reschedule {sendAt} | retry (2026-12-05)
+router.post('/occurrence/:occId/sent-from-phone', wrap(async (req, res) => reply(res, await MS.sentFromPhone(req.user, req.params.occId))));
 router.post('/occurrence/:occId/done', wrap(async (req, res) => reply(res, await MS.markHandled(req.user, req.params.occId))));
 router.post('/occurrence/:occId/:action', wrap(async (req, res) => reply(res, await MS.occAction(req.user, req.params.occId, req.params.action, req.body || {}))));
 router.get('/:id', wrap(async (req, res) => reply(res, await MS.getOne(req.user, req.params.id))));
