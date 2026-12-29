@@ -1181,7 +1181,7 @@ export function teamlinkFrontRouter({ root, express }) {
       if (err) return res.status(err.status || 401).json({ error: err.message });
     }
     const me = req.session.role === 'recruiter' ? String(req.session.profileId || '') : '';
-    if (req.session.role === 'recruiter' && !me) return res.status(403).json({ error: 'This chat is not available to this login.' });
+    if (req.session.role === 'recruiter' && !me) return res.status(403).json({ error: { message: 'This chat is not available to this login.' } });
     const { withUser } = await portal();
     const row = await withUser(SYSTEM, async (c) => (await c.query(
       `with who as (
@@ -1196,13 +1196,15 @@ export function teamlinkFrontRouter({ root, express }) {
                 or c.import_id in (select i.id from candidate_imports i where i.recruiter_id in (select id from who))
                 or exists (select 1 from candidate_merge_logs m join candidate_imports i on i.id = m.import_id
                             where m.candidate_id = c.id and i.recruiter_id in (select id from who))
-                or exists (select 1 from applications a where a.candidate_id = c.id and a.recruiter_id in (select id from who))) as allowed
+                or exists (select 1 from applications a where a.candidate_id = c.id and a.recruiter_id in (select id from who))
+                -- whoever may open the profile may open the chat (founder 2026-12-29: the department shares its candidates)
+                or c.id in (select pool_visible_ids($2))) as allowed
          from candidates c where c.id = $1`, [String(req.query.id || '').slice(0, 64), me])).rows[0]);
-    if (!row) return res.status(404).json({ error: 'Candidate not found.' });
-    if (!row.allowed) return res.status(403).json({ error: 'This chat is shown to the candidate\'s own recruiter, their team lead and an Admin.' });
+    if (!row) return res.status(404).json({ error: { message: 'Candidate not found.' } });
+    if (!row.allowed) return res.status(403).json({ error: { message: 'This candidate is not in your list, so the chat is not shown.' } });
     const phones = [row.phone, row.alt_phone].filter(Boolean).join(',');
     if (!phones) return res.json({ name: row.name, messages: [], note: 'No phone number on file.' });
-    if (!pushSecret()) return res.status(503).json({ error: 'The chat cannot be read just now.' });
+    if (!pushSecret()) return res.status(503).json({ error: { message: 'The chat cannot be read just now.' } });
     try {
       const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/candidate-chat?phones=${encodeURIComponent(phones)}`, {
         headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(20000),
@@ -1211,7 +1213,7 @@ export function teamlinkFrontRouter({ root, express }) {
       const chat = await out.json();
       return res.json({ name: row.name, messages: chat.messages || [], note: chat.note || '' });
     } catch {
-      return res.status(502).json({ error: 'The chat cannot be read just now. Please try again.' });
+      return res.status(502).json({ error: { message: 'The chat cannot be read just now. Please try again.' } });
     }
   }));
 
