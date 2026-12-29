@@ -110,6 +110,9 @@
 .tt-item .tt-main div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tt-item .tt-s{font-size:11px;color:var(--ink-soft)}
 .tt-none{padding:8px 14px 10px;font-size:12px;color:var(--ink-soft)}
+.tt-fail{display:flex;align-items:center;gap:6px;padding-right:10px}
+.tt-fail .tt-item{flex:1;min-width:0;width:auto}
+.tt-fail .tt-item .tt-main div{white-space:normal}
 
 @media (max-width: 900px){
   .rdb .rdb-grid{grid-template-columns:minmax(0,1fr)}

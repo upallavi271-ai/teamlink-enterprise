@@ -57,6 +57,8 @@ export function OccActions({ o, onDone }) {
     );
   }
   if (['failed', 'skipped'].includes(o.status)) {
+    // too late to send again (the server refuses it too): say what to do instead
+    if (o.late) return <div className="small-muted" style={{ fontSize: 11.5 }}>{o.late}</div>;
     return (
       <div>
         {/* THE REASON FIRST (founder 2026-12-07): Retry shows why it failed or was skipped before it is sent again */}

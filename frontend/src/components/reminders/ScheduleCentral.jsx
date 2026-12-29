@@ -129,7 +129,9 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk, readOn
                   <td>
                     <span className="smd-acts">
                       {canRetry && !readOnly
-                        ? <button type="button" className="smd-link" onClick={() => onView(s, 'history')}>↻ Retry</button>
+                        ? (s.late
+                          ? <Link className="smd-link" title={s.late} to={`/candidates/${s.candidateId}`}>📞 Call</Link>
+                          : <button type="button" className="smd-link" onClick={() => onView(s, 'history')}>↻ Retry</button>)
                         : <button type="button" className="smd-link" onClick={() => onView(s, 'preview')}>👁 View</button>}
                       <RowMenu s={s} readOnly={readOnly} busy={busy === s.id} onPick={(k) => (k === 'history' ? onView(s, 'history') : onAct(s, k))} />
                     </span>

@@ -66,8 +66,11 @@ function RecruitmentToday() {
 
   if (!data) return null;
   const c = data.counts || {};
-  const tone = c.followUpsOverdue ? 'red' : data.total ? 'amber' : '';
+  const tone = c.followUpsOverdue || c.failed ? 'red' : data.total ? 'amber' : '';
   const go = (to) => { setOpen(false); navigate(to); };
+  const failed = data.failed || [];
+  // Done = dealt with (rang them): it leaves this list
+  const done = (id) => api.post(`/ats/scheduled-messages/occurrence/${id}/done`).then(load).catch((e) => window.alert(e.response?.data?.error || 'Could not save. Try again.'));
   const Section = ({ title, items, render, none }) => (
     <>
       <div className="tt-sec">{title}{items.length ? ` · ${items.length}` : ''}</div>
@@ -87,6 +90,20 @@ function RecruitmentToday() {
       {open && (
         <div className="tt-pop" role="dialog" aria-label="Today's tasks">
           <div className="tt-h"><span>Today&apos;s tasks</span><span className="tt-s">{new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' })}</span></div>
+          {failed.length > 0 && (
+            <>
+              <div className="tt-sec">Messages failed · {failed.length}</div>
+              {failed.map((x) => (
+                <div key={x.id} className="tt-fail">
+                  <button type="button" className="tt-item" onClick={() => go(x.to)}>
+                    <span className={`st-chip st-${x.tone}`} style={{ minWidth: 54, justifyContent: 'center' }}>{x.late ? 'Call' : 'Failed'}</span>
+                    <span className="tt-main"><div><b>{x.candidate}</b></div><div className="tt-s">{[x.phone, x.what, x.channel].filter(Boolean).join(' · ')}</div></span>
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => done(x.id)}>Done</button>
+                </div>
+              ))}
+            </>
+          )}
           <Section
             title="My follow-ups due"
             items={data.followUps || []}

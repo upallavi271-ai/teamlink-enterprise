@@ -402,7 +402,7 @@ function ensure() {
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_app" ON "MessageSchedule" ("applicationId","trigger")');
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_status" ON "MessageSchedule" ("status","kind")');
       // the occurrence columns on the existing rows (utils/scheduledReminders.js "ScheduledReminder")
-      for (const [col, type] of [['scheduleId', 'TEXT'], ['seq', 'INTEGER'], ['idemKey', 'TEXT'], ['deliveredAt', 'TEXT'], ['claimedAt', 'TEXT'], ['providerCallAt', 'TEXT']]) {
+      for (const [col, type] of [['scheduleId', 'TEXT'], ['seq', 'INTEGER'], ['idemKey', 'TEXT'], ['deliveredAt', 'TEXT'], ['claimedAt', 'TEXT'], ['providerCallAt', 'TEXT'], ['handledAt', 'TEXT'], ['handledBy', 'TEXT']]) {
         // eslint-disable-next-line no-await-in-loop
         await x(`ALTER TABLE "ScheduledReminder" ADD COLUMN "${col}" ${type}`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
       }
@@ -494,7 +494,9 @@ function shapeSchedule(s, occ, extra = {}, full = true) {
   const sentRows = occ.filter((o) => o.sentAt).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
   const totalPlanned = s.kind === 'dates' ? Number(s.totalCount) : s.kind !== 'recurring' ? 1 : (s.endMode === 'count' ? Number(s.totalCount) : (s.endMode === 'until' ? (summaryOf(spec).total || occ.length) : null));
   const done = c.sent + c.failed + c.skipped;
+  const bad = occ.filter((o) => ['failed', 'skipped'].includes(o.status));
   return {
+    late: bad.length && bad.every((o) => tooLate(s, o)) ? tooLate(s, bad[0]) : '',
     id: s.id, candidateId: s.candidateId, applicationId: s.applicationId || null, requirementId: s.requirementId || null, recruiterId: s.recruiterId || null, interviewId: s.interviewId || null,
     candidate: extra.candidate || null, requirement: extra.requirement || null, recruiter: extra.recruiter || null,
     channel: s.channel, kind: s.kind, frequency: s.frequency, frequencyLabel: frequencyLabel(spec), frequencyWords: frequencyWords(spec),
@@ -820,7 +822,7 @@ async function getOne(user, id) {
       candidate: full && !acc.hideContact ? { id: cand.id, name: cand.name, phone: cand.phone || null, email: cand.email || null } : { id: cand.id, name: cand.name }, // the BDE side never sees a candidate's number or email
       requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
     }, full),
-    occurrences: occ.map((o) => shapeOcc(o, full)), history: full ? history : [], summary: full ? summaryOf(specOfRow(s)) : null,
+    occurrences: occ.map((o) => ({ ...shapeOcc(o, full), late: ['failed', 'skipped'].includes(o.status) ? tooLate(s, o) : '' })), history: full ? history : [], summary: full ? summaryOf(specOfRow(s)) : null,
   };
 }
 async function pause(user, id, reason) {
@@ -1072,7 +1074,7 @@ async function forCandidate(user, candidateId) {
   return {
     status: 200, access: acc.level,
     schedules: shaped,
-    occurrences: full ? occ.map((o) => ({ ...shapeOcc(o, true), scheduleLabel: (label.get(o.scheduleId) || {}).frequencyLabel || '', trigger: (label.get(o.scheduleId) || {}).triggerLabel || null, of: (label.get(o.scheduleId) || {}).totalPlanned })) : [],
+    occurrences: full ? occ.map((o) => ({ ...shapeOcc(o, true), late: ['failed', 'skipped'].includes(o.status) ? tooLate(rows.find((s) => s.id === o.scheduleId) || {}, o) : '', scheduleLabel: (label.get(o.scheduleId) || {}).frequencyLabel || '', trigger: (label.get(o.scheduleId) || {}).triggerLabel || null, of: (label.get(o.scheduleId) || {}).totalPlanned })) : [],
     counts: countsOf(occ),
   };
 }
@@ -1531,6 +1533,64 @@ async function preview(user, b = {}, { now = new Date() } = {}) {
   return { status: 200, ok: true, summary: v.summary };
 }
 
+// ------------------------------------------------------------------ TOO LATE TO SEND AGAIN, and FAILED MESSAGES IN TODAY'S TASKS (2026-12-29: a failed
+// message was noticed a day or two later; sending it then asks a person to confirm an interview that is over). Interview / joining messages: closed once
+// that time has passed. Every other message: closed a day after it was due. -> the words to show, or '' (it may still be tried again).
+const RETRY_LATE_MS = 24 * 60 * 60000;
+const FAIL_TASK_DAYS = 7;
+function tooLate(s, o, now = new Date()) {
+  const passed = (iso) => Number.isFinite(Date.parse(iso)) && Date.parse(iso) <= now.getTime();
+  const booked = ['interview_confirmation', 'interview_reminder', 'joining_reminder'].includes(s.trigger) ? s.triggerAnchor
+    : (['interview', 'joining'].includes(o.kind) ? o.eventAt : null);
+  if (booked) {
+    if (!passed(booked)) return '';
+    return `The ${s.trigger === 'joining_reminder' || o.kind === 'joining' ? 'joining' : 'interview'} time has passed. Call the candidate.`;
+  }
+  return now.getTime() - Date.parse(o.sentAt || o.sendAt) > RETRY_LATE_MS ? 'More than a day late. Call the candidate.' : '';
+}
+// the failed messages this person is told about (the same people the bell goes to), one line per candidate, until Done / delivered / 7 days
+const TOLD = `(',' || COALESCE(NULLIF("notifyIds", ''), "createdById", '') || ',')`;
+async function failedTasks(user, { now = new Date() } = {}) {
+  await ensure();
+  const acc = await scopeOf(user);
+  if (acc.error || acc.level !== 'full') return [];
+  const since = new Date(now.getTime() - FAIL_TASK_DAYS * DAY).toISOString();
+  const rows = await q(`SELECT * FROM "ScheduledReminder" WHERE "status" = 'failed' AND "handledAt" IS NULL AND COALESCE("sentAt", "sendAt") >= ? AND ${TOLD} LIKE ? ORDER BY COALESCE("sentAt", "sendAt") DESC LIMIT 100`, since, `%,${user.id},%`);
+  if (!rows.length) return [];
+  const ids = [...new Set(rows.map((r) => r.candidateId))];
+  const seen = await visibleCandidates(user, ids);
+  const marks = ids.map(() => '?').join(',');
+  const got = await q(`SELECT "candidateId", MAX("deliveredAt") AS "at" FROM "ScheduledReminder" WHERE "candidateId" IN (${marks}) AND "deliveredAt" IS NOT NULL GROUP BY "candidateId"`, ...ids);
+  const delivered = new Map(got.map((d) => [d.candidateId, d.at]));
+  const appIds = [...new Set(rows.map((r) => r.applicationId).filter(Boolean))];
+  const apps = appIds.length ? await prisma.application.findMany({ where: { id: { in: appIds } }, select: { id: true, stage: true } }) : [];
+  const rejected = new Set(apps.filter((a) => a.stage === 'REJECTED').map((a) => a.id));
+  const out = [];
+  const done = new Set();
+  for (const r of rows) {
+    const c = seen.get(r.candidateId);
+    if (!c || done.has(r.candidateId) || rejected.has(r.applicationId)) continue; // eslint-disable-line no-continue
+    if (String(delivered.get(r.candidateId) || '') > String(r.sentAt || r.sendAt)) continue; // eslint-disable-line no-continue -- a later message reached them
+    done.add(r.candidateId);
+    // eslint-disable-next-line no-await-in-loop
+    const s = (r.scheduleId && await getSched(r.scheduleId)) || {};
+    const def = s.trigger && TRIGGERS.find((t) => t.key === s.trigger);
+    const what = (def && def.label) || (r.kind === 'interview' ? 'Interview reminder' : (r.kind === 'joining' ? 'Joining reminder' : 'Message'));
+    out.push({ id: r.id, candidateId: r.candidateId, candidate: c.name, phone: acc.hideContact ? null : (c.phone || null), what, channel: r.channel, late: !!tooLate(s, r, now), tone: 'red', to: `/candidates/${r.candidateId}?tab=scheduled` });
+  }
+  return out;
+}
+// Done: the person has dealt with it (rang them, or nothing more to do). Every failed message of that candidate on this person's list leaves it.
+async function markHandled(user, occId) {
+  await ensure();
+  const mine = `%,${user.id},%`;
+  const [r] = await q(`SELECT * FROM "ScheduledReminder" WHERE "id" = ? AND "status" = 'failed' AND ${TOLD} LIKE ?`, String(occId), mine);
+  if (!r) return { status: 404, error: 'That failed message is not on your list.' };
+  await x(`UPDATE "ScheduledReminder" SET "handledAt" = ?, "handledBy" = ? WHERE "candidateId" = ? AND "status" = 'failed' AND "handledAt" IS NULL AND ${TOLD} LIKE ?`, nowIso(), who(user), r.candidateId, mine);
+  await logAudit({ userId: user.id, actorName: who(user), action: 'Failed message marked done', entity: 'Candidate', entityId: r.candidateId });
+  return { status: 200, message: 'Done.' };
+}
+
 // ------------------------------------------------------------------ ONE MESSAGE of a schedule (founder 2026-12-05: "each scheduled delivery individually
 // edit / cancel ... failed message retry ... without duplicating successful deliveries"). action: cancel | reschedule {sendAt} | retry
 async function occAction(user, occId, action, b = {}, { now = new Date() } = {}) {
@@ -1564,8 +1624,10 @@ async function occAction(user, occId, action, b = {}, { now = new Date() } = {})
   } else if (action === 'retry') {
     if (!['failed', 'skipped'].includes(o.status)) return { status: 409, error: 'Only a message that failed can be tried again.' };
     if (s.status === 'cancelled') return { status: 409, error: 'This schedule was cancelled.' };
+    const late = tooLate(s, o, now);
+    if (late) return { status: 409, error: late };
     const iso = new Date(now.getTime() + 2 * MIN).toISOString();
-    await x('UPDATE "ScheduledReminder" SET "status" = \'planned\', "reason" = NULL, "attempts" = 0, "nextAttemptAt" = NULL, "sendAt" = ?, "history" = ?, "updatedAt" = ? WHERE "id" = ? AND "status" IN (\'failed\',\'skipped\')', iso, hist(`Tried again by ${by}`), nowIso(), o.id);
+    await x('UPDATE "ScheduledReminder" SET "handledAt" = NULL, "status" = \'planned\', "reason" = NULL, "attempts" = 0, "nextAttemptAt" = NULL, "sendAt" = ?, "history" = ?, "updatedAt" = ? WHERE "id" = ? AND "status" IN (\'failed\',\'skipped\')', iso, hist(`Tried again by ${by}`), nowIso(), o.id);
     if (['failed', 'completed'].includes(s.status)) await x('UPDATE "MessageSchedule" SET "status" = \'active\', "updatedAt" = ? WHERE "id" = ?', nowIso(), s.id);
     note = `Message ${o.seq || ''} tried again (it goes in about 2 minutes)`;
   } else return { status: 400, error: 'Unknown action.' };
@@ -1766,7 +1828,7 @@ async function requestSmsWording(user, b = {}) {
   };
 }
 
-module.exports = {
+module.exports = { failedTasks, markHandled, tooLate,
   READ_ONLY_MSG,
   recipients, sendTest, saveDraft, listDrafts, deleteDraft, requestSmsWording, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,
