@@ -1132,8 +1132,10 @@ export function teamlinkFrontRouter({ root, express }) {
     }
     const total = (await withUser(SYSTEM, async (c) => (await c.query('select count(*)::int as n from candidates')).rows[0])).n;
     const own = await withUser(SYSTEM, async (c) => (await c.query(teamDetailSql('applied'), [me, '', day(req.query.from), day(req.query.to)])).rows[0]);
+    const departments = (await withUser(SYSTEM, async (c) => (await c.query('select department, people from department_totals($1)', [me])).rows));
     return res.json({
       total,
+      departments,
       applied: { total: own ? Number(own.total) : 0, interviewed: own ? Number(own.interviewed) : 0 },
       mine,
       present: !!present,
