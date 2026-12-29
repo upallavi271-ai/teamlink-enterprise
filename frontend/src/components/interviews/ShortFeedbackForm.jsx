@@ -68,7 +68,7 @@ function FeedbackHistory({ appId }) {
 }
 
 export default function ShortFeedbackForm({
-  row, existing, kind = 'Internal', allowNoShow = false, allowNextRound = false, rejectForm = false, onSubmit, onNoShow, onClose, startNoShow = false,
+  row, existing, kind = 'Internal', allowNoShow = false, allowNextRound = false, rejectForm = false, onSubmit, onNoShow, onClose, startNoShow = false, error = '',
 }) {
   const [rating, setRating] = useState(ratingOf(existing) || 0);
   const [comment, setComment] = useState(String((existing && existing.overall) || ''));
@@ -170,6 +170,7 @@ export default function ShortFeedbackForm({
           </>
         )}
         {result && <MissingHint items={noShow ? [['why they did not attend', !fullReason]] : [['a rating', !(rating > 0)], ['a comment', !comment.trim()]]} />}
+        {error && <div className="error-text" style={{ marginTop: 8 }}>{error}</div>}
         <TellCandidate call />
       </div>
     </Modal>

@@ -26,7 +26,7 @@ import {
 } from './rejections/rejectionUi.jsx';
 import StepPopup from './candidate/StepPopups.jsx';
 import { SelectionMailBox } from './SelectionMailPopup.jsx'; // the Selected confirmation mail the TL sends (2026-11-04)
-import { NO_SHOW_REASONS } from './interviews/ShortFeedbackForm.jsx'; // the reasons of "Interview not done", the Calendar's own
+import ShortFeedbackForm, { NO_SHOW_REASONS } from './interviews/ShortFeedbackForm.jsx'; // the reasons of "Interview not done", the Calendar's own
 import DropCandidate, { DROP, dropKind } from './candidate/DropCandidate.jsx'; // "Dropped" in Move step: reason + note
 import AskToBook, { askable, InterviewRequested } from './interviews/AskToBook.jsx'; // only the BDE books: others ask the client manager
 import { ctcAsk, CtcAsk, CtcAskButtons } from './CtcConfirm.jsx';
@@ -189,6 +189,15 @@ export function nextActionsFor(user, stage, app = null) {
     // a Recruiter (owner 2026-12-21: "recruiters ki kuda reschedule option evvu") moves the day and time of their own candidate; the rest stays with the BDE
     if (is('bde', 'tl', 'recruiter', 'hr') && (maySchedule(user) || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) out.push({ id: 'reschedule', label: 'Reschedule / edit interview', kind: 'ivedit' });
     else if (is('recruiter')) out.push({ id: 'reschedule', label: 'Reschedule interview', kind: 'ivedit', dateOnly: true });
+  } else if (stage === 'INTERVIEW_COMPLETED') {
+    // THE CLIENT'S ANSWER AFTER THE INTERVIEW (owner 2026-12-29, Dr Veena at "Interview done": "I must be able to pick Selected or Rejected or write my
+    // own"). Earlier client steps have "Client said yes / no"; this step had nothing, and Selected is not a BDE step move, so the Selected / Rejected
+    // form lived only on the Interview Calendar and the Feedback page. Selected = the same record as "Add client words" on the Feedback page (the
+    // server moves the step); Rejected = the shared Reject window, side Client. "Write my own reason" stays in Move step.
+    if (is('bde', 'tl') && app && (app.interviewAt || app.interviewStatus) && can(user, 'ats', 'interviews', 'Client Feedback', 'create')) {
+      out.push({ id: 'client_selected', label: 'Client selected', kind: 'result' });
+      if (canMoveToStage(user, 'REJECTED')) out.push({ id: 'client_rejected', label: 'Client rejected', kind: 'popup', popup: 'reject_client' });
+    }
   } else if (stage === 'SELECTED') {
     // e2e gap 2: the offer is made here (TL approves, then it is sent) —
     // "Move step" no longer jumps to Offer.
@@ -575,6 +584,8 @@ const CLOSED = ['REJECTED', 'JOINED', 'HIRED'];
 const JOIN = '__JOIN'; // "Joined" in Move to: opens the Joined window
 const OWN = '__OWN'; // "Write my own reason" in Move to: a typed reason closes this requirement for the person
 const NOTDONE = '__NOTDONE'; // "Interview not done" in Move to (user 2026-12-24): the Calendar's button, here too, for every login
+const RES_SEL = '__RESULT_SELECTED'; // "Selected" in Move to at Interview done: opens what-the-client-said (owner 2026-12-29)
+const RES_REJ = '__RESULT_REJECTED'; // "Rejected" in Move to at Interview done: opens the Reject window, side Client
 const NOTDONE_AT = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 const INTERVIEW_WINDOW = ['bde_review', 'client_submission', 'client_decision', 'interview', 'feedback'];
 
@@ -599,6 +610,8 @@ export function CandidateActions({
   const [stepPop, setStepPop] = useState(null);
   const pipelines = usePipelines(); // the steps this candidate's department does not use are not offered (2026-11-18)
   const [offerOpen, setOfferOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false); // "Client selected" at Interview done: the client's words + rating form
+  const [resultError, setResultError] = useState('');
   const moreRef = useRef(null);
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -644,7 +657,8 @@ export function CandidateActions({
   // the new day is offered only where the step is "Interview booked": from a client step the booking itself ("Ask the client manager to book") moves it
   const mayNewDay = stage === 'INTERVIEW_SCHEDULED' && (viewerStageRole(user) === 'recruiter' || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'));
   const notDoneReason = nd.why === 'Other' ? nd.more.trim() : [nd.why, nd.more.trim()].filter(Boolean).join(' — ');
-  const moveList = otherStages.length > 0 || mayDrop || mayJoinMove || notDoneNow;
+  const resultPick = next.some((a) => a.id === 'client_selected'); // Interview done: Selected / Rejected in Move step too
+  const moveList = otherStages.length > 0 || mayDrop || mayJoinMove || notDoneNow || resultPick;
   // An interview is scheduled from BDE / Client Review, or for a further round
   // after one completed — not for somebody already at Offer or Joining.
   const step = PIPELINE_STEPS[stepIndexOf(stage)];
@@ -676,6 +690,20 @@ export function CandidateActions({
       setError(err.response?.data?.error || 'Could not move to that step. Please try again.');
     } finally {
       setBusy(false);
+    }
+  }
+  // The client's answer after the interview: the same record and the same server rule as "Add client words" on the Feedback page
+  // (POST /ats/interviews/:id/client-feedback; the server moves the step to Selected / Rejected / next round).
+  async function saveResult(body) {
+    setResultError('');
+    try {
+      await api.post(`/ats/interviews/${app.id}/client-feedback`, body);
+      if (onFlash) onFlash(body.nextRound ? 'Saved. Selected for the next round.' : body.result === 'Rejected' ? 'Saved. Rejected for this requirement.' : body.result === 'Hold' ? 'Saved. On hold.' : 'Saved. Selected. Next: the offer.');
+      if (onChanged) await onChanged();
+      return true;
+    } catch (err) {
+      setResultError(err.response?.data?.error || 'Could not save. Please try again.');
+      return false;
     }
   }
   async function notDone() {
@@ -719,6 +747,7 @@ export function CandidateActions({
     else if (a.kind === 'screening') window.open('/sso/job-portal', '_blank', 'noopener'); // the Job Portal itself, signed in (one gate)
     else if (a.kind === 'link') { if (onLink) onLink(a); else window.location.assign(a.href); }
     else if (a.kind === 'prepare_offer') setOfferOpen(true);
+    else if (a.kind === 'result') { setResultError(''); setResultOpen(true); }
   }
 
   async function saveNote(e) {
@@ -797,6 +826,8 @@ export function CandidateActions({
         <div className="cdw-moveto" style={{ marginTop: 6 }}>
           <Combo value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
             <option value="">Move to…</option>
+            {resultPick && <option value={RES_SEL}>✔ Selected (the client chose them)</option>}
+            {resultPick && mayReject && <option value={RES_REJ}>✖ Rejected (the client said no)</option>}
             {mayReject && <option value={OWN}>✍ Write my own reason (close)</option>}
             {otherStages.map((s) => <option key={s} value={s}>{stageLabelFor(s, { internal: isInternalApp(app) })}</option>)}
             {mayJoinMove && <option value={JOIN} disabled={!joinNow}>{joinNow ? 'Joined' : `Joined (after ${isInternalApp(app) ? 'the offer is accepted' : 'Selected'})`}</option>}
@@ -804,7 +835,8 @@ export function CandidateActions({
             {mayDrop && <option value={DROP}>Dropped</option>}
           </Combo>
           {moveTo === JOIN && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => { setMoveTo(''); setMoveOpen(false); setStepPop('joined'); }}>Mark joined…</button>}
-          {moveTo !== DROP && moveTo !== JOIN && moveTo !== OWN && moveTo !== NOTDONE && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
+          {(moveTo === RES_SEL || moveTo === RES_REJ) && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => { const rej = moveTo === RES_REJ; setMoveTo(''); setMoveOpen(false); if (rej) setStepPop('reject_client'); else { setResultError(''); setResultOpen(true); } }}>Continue…</button>}
+          {moveTo !== DROP && moveTo !== JOIN && moveTo !== OWN && moveTo !== NOTDONE && moveTo !== RES_SEL && moveTo !== RES_REJ && <button type="button" className="btn btn-sm btn-primary" disabled={!moveTo || busy} onClick={() => move(moveTo)}>Move</button>}
         </div>
       )}
       {/* WRITE MY OWN REASON (user 2026-12-23): pick it, type the reason, done. It is the same record as the Reject button (whose decision +
@@ -972,6 +1004,17 @@ export function CandidateActions({
           onClose={() => setStepPop(null)}
           onNeedInterview={() => setSchedule(true)}
           onDone={async (x) => { if (onFlash) onFlash(x.text || 'Saved.'); if (onChanged) await onChanged(); }}
+        />
+      )}
+      {resultOpen && app && (
+        <ShortFeedbackForm
+          kind="Client"
+          row={{ id: app.id, round: app.interviewRound, stage: app.stage, requirement: app.requirement, candidate: { name: c.name } }}
+          existing={{ recommendation: 'Selected' }}
+          allowNextRound
+          error={resultError}
+          onClose={() => { setResultOpen(false); setResultError(''); }}
+          onSubmit={saveResult}
         />
       )}
       {offerOpen && app && (
