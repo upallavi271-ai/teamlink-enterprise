@@ -312,7 +312,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   // a thank you or okay is answered once, never again (founder 2026-12-21), and always with the same line: no "interview" in it (founder 2026-12-22)
   const thanks = async () => {
     if (cur.thanked) return { ctx, calls, reply: '', silent: true, written: true, trusted };
-    await save({ ...cur, thanked: true });
+    await save({ ...cur, thanked: true, askedAttend: false });
     return { ctx, calls, reply: THANKS_ONCE, written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;

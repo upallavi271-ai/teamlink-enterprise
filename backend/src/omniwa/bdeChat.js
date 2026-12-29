@@ -21,6 +21,7 @@ async function isBdeNumber(numberId) {
 /** While the founder tries the bot: phones listed in omni.wa.bdeTestPhones only; no list = everybody. Other numbers: always true. */
 async function allowed(conv, deps = {}) {
   try {
+    if (conv.sentNumberId) return true; // sent here by its promotion (promoRoute.js): the limit is that of the number they write to
     if (!(await (deps.isNumber || isBdeNumber)(conv.numberId))) return true;
     const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
     const row = await prisma.appSetting.findUnique({ where: { key: TEST_KEY } });

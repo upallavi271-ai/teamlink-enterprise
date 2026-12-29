@@ -17,6 +17,7 @@ const TEST_KEY = 'omni.wa.manufacturingTestPhones';
 /** While the founder tries the bot: with phones listed here, nobody else is answered on a manufacturing number. No list = everybody. Other numbers: always true. */
 async function allowed(conv, deps = {}) {
   try {
+    if (conv.sentNumberId) return true; // sent here by its promotion (promoRoute.js): the limit is that of the number they write to
     if (!(await (deps.isNumber || isMfgNumber)(conv.numberId))) return true;
     const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
     const row = await prisma.appSetting.findUnique({ where: { key: TEST_KEY } });

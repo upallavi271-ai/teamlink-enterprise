@@ -446,6 +446,14 @@ async function askModel(conv, cfg, input) {
   // their answer to the details read from their resume (omniwa/resumeConfirm.js, founder 2026-12-26)
   const checked = await require('./resumeConfirm').reply(conv, input); // eslint-disable-line global-require
   if (checked) return checked;
+  // the promotion decides the chatbot, whatever department the number is (omniwa/promoRoute.js, founder 2026-12-29)
+  const as = await require('./promoRoute').route(conv); // eslint-disable-line global-require
+  if (as) {
+    const there = { ...conv, numberId: as, sentNumberId: conv.numberId };
+    const out = await askModel(there, await Cfg.forNumber(await Cfg.read(), as), input);
+    conv.collected = there.collected;
+    return out;
+  }
   const mem = JSON.parse(conv.collected || '{}');
   let owed = '';
   if (!(await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) && !(await require('./education').isEducationNumber(conv.numberId).catch(() => false))) { // eslint-disable-line global-require
