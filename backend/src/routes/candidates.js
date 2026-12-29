@@ -586,7 +586,7 @@ function ownerUserIdOf(app, followUp) {
 // hold / selected / joined -> that sub-tab, rejected -> all + Rejected.
 // ---------------------------------------------------------------------------
 const candidateCode = (id) => `CAN-${String(id || '').slice(-8).toUpperCase()}`;
-const PIPELINE_SUBS = ['all', 'active', 'hold', 'selected', 'joined', 'rejected'];
+const PIPELINE_SUBS = ['all', 'active', 'hold', 'selected', 'joined', 'rejected', 'available'];
 const MASTER_SUBS = ['all', 'duplicates', 'inactive', 'noreq', 'archived'];
 // PEOPLE ON NO REQUIREMENT (founder 2026-12-02: "if i want to see the list how can i see?" - "Yes, add the tab"): a person with no
 // application at all - not in the ATS and not in Job Portal screening. Read from the applications themselves (not the login's view of
@@ -603,7 +603,7 @@ function normaliseViewSub(view, sub) {
   const s = String(sub || '').toLowerCase();
   if (v === 'master') return { view: 'master', sub: MASTER_SUBS.includes(s) ? s : 'all' };
   const legacy = {
-    any: 'all', all: 'all', active: 'active', hold: 'hold', selected: 'selected', joined: 'joined', rejected: 'rejected',
+    any: 'all', all: 'all', active: 'active', hold: 'hold', selected: 'selected', joined: 'joined', rejected: 'rejected', available: 'available',
   };
   if (legacy[v]) return { view: 'pipeline', sub: legacy[v] };
   return { view: 'pipeline', sub: PIPELINE_SUBS.includes(s) ? s : 'active' };
@@ -612,11 +612,12 @@ function inPipelineSub(sub, r) {
   switch (sub) {
     case 'all': return true;
     case 'hold': return r.pipelineStatus === 'Hold';
-    case 'rejected': return r.pipelineStatus === 'Rejected';
+    case 'rejected': return r.pipelineStatus === 'Rejected' && !r.freeAgain;
+    case 'available': return r.pipelineStatus === 'Rejected' && !!r.freeAgain; // closed for that job, free for another
     case 'joined': return r.pipelineStatus === 'Joined';
     case 'selected': return ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(r.currentStage);
     // ACTIVE = STILL IN PROGRESS, BEFORE SELECTED (founder 2026-12-07: "count tally avvatledhu" - Active 4,489 held the 478 Selected too, so the
-    // tabs added up to more than All). All = Active + On hold + Selected + Joined + Rejected.
+    // tabs added up to more than All). All = Active + On hold + Selected + Joined + Rejected + Available.
     default: return r.pipelineStatus === 'Active' && !['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(r.currentStage);
   }
 }
@@ -884,6 +885,8 @@ async function buildPagedRows(user, st, s, shared = false) {
   const fxIdx = await FX.loadIndex();
   await JRULE.refresh().catch(() => null); // who left after joining (the Dropped step) - read synchronously below
   const linkIdx = await RP.linkIndex(user).catch((e) => { console.error('[candidates] replacement chips:', e.message); return new Map(); }); // who replaced whom
+  const RJ = require('../utils/rejections'); // eslint-disable-line global-require
+  const freeIx = viewerKind(user) === 'internal' ? await RJ.index().catch(() => null) : null; // "Available": closed for one job only
   return candidates.map((c) => {
     const row = decorate(c, { user, sharedIds, followUps: st.followUps });
     // Came on: the date + how far to trust it (utils/cameOn.js). TeamLink logins only (a client / the candidate is served none).
@@ -893,6 +896,7 @@ async function buildPagedRows(user, st, s, shared = false) {
     row.pipelineStatus = pipelineStatusOf(row.currentStage);
     // joined and then dropped: shown as Dropped (closed, outside Joined), not as Joined
     if (latest && leftAfterJoining(latest)) { row.pipelineStatus = 'Rejected'; row.currentStageLabel = 'Dropped'; row.stageDetailLabel = 'Dropped'; row.stageGroupLabel = 'Dropped'; row.left = true; const di = JRULE.dropInfo(latest.id); if (di) { row.leftOn = di.droppedOn || null; row.leftReason = di.reason || null; } }
+    RJ.showAsFree(row, freeIx, row.latestApplicationId);
     if (row.latestApplicationId) RP.put(row, linkIdx.get(row.latestApplicationId));
     // The joining date (user, 2026-10-22): the day the person joined, from the joined application this login sees (the shown one first).
     const ji = JL.joinInfoOfPerson(apps, row.latestApplicationId, joinMoves);
@@ -1323,6 +1327,7 @@ async function buildPipelineRows(user, st, s, snap) {
         || String(r.recruiterIds || '').split(',').includes(me)))
         || (SC_POOL(user) && a.ownerRecruiterId === me); // NISH: the application's own recruiter
       if (row.left) { const di = JRULE.dropInfo(a.id); if (di) { row.leftOn = di.droppedOn || null; row.leftReason = di.reason || null; } }
+      require('../utils/rejections').showAsFree(row, rjIx, a.id); // eslint-disable-line global-require
       RP.put(row, linkIdx.get(a.id));
       row.interviewToday = !!a.interviewAt && istDay(a.interviewAt) === today
         && !['CANCELLED', 'NO_SHOW'].includes(a.interviewStatus);
@@ -3217,6 +3222,16 @@ router.get('/:id', async (req, res) => {
         nextAction: !info ? 'Record the drop: the day and the reason' : (info.within ? 'Replacement may be due (see Joining & Drop)' : 'Closed: left after the replacement period'),
         dueDate: null, dueStatus: null, overdue: false, lifeStatus: 'Closed',
       });
+    });
+  }
+
+  // "Available" (owner 2026-12-29): a job closed as not interested / did not attend / not selected reads so on the profile, not "Rejected"
+  if (kind === 'internal') {
+    const RJ = require('../utils/rejections'); // eslint-disable-line global-require
+    const ix = await RJ.index().catch(() => null);
+    if (ix && !ix.doNotUse.has(candidate.id)) applications.forEach((row) => {
+      const word = row.stage === 'REJECTED' && !row.left ? RJ.freeWordOf(ix.byApplication.get(row.id)) : null;
+      if (word) Object.assign(row, { stageLabel: word, stageDetailLabel: word, stageGroupLabel: 'Available' });
     });
   }
 

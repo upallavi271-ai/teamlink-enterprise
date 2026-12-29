@@ -41,6 +41,41 @@ function detailOf(e) {
 function sideLabel(side) {
   return side ? (REJECTED_BY_LABEL[side] || side) : 'Not recorded';
 }
+// CLOSED FOR THIS JOB, STILL FREE FOR ANOTHER (owner 2026-12-29: "not interested / interview not attended / not selected must not go
+// into Rejected - we send their profile to another requirement"). Lists show such a row under "Available"; the step stays REJECTED, so
+// the job's history, reports and "Open again" are unchanged. The imported sheets' wordings mean the same three things.
+const FREE_WORDS = new Map([
+  ['not interested', 'Not interested'],
+  ['did not attend interview', 'Did not attend'],
+  ['did not attend the interview', 'Did not attend'],
+  ['not selected', 'Not selected'],
+  ['rejected after the interview', 'Not selected'],
+  ['rejected in interview', 'Not selected'],
+  ['rejected in the interview', 'Not selected'],
+]);
+// a typed reason ("Write my own reason") is filed under "Other": it counts when it STARTS with one of the three
+const FREE_TYPED = /^\s*(not interested|interview not attended|not attended|did not attend|not selected)\b/i;
+/** The word to show for an index record that leaves the person free for another job, else null. */
+function freeWordOf(rec) {
+  if (!rec || rec.kind === 'do_not_use') return null;
+  const reason = String(rec.reason || '').trim().toLowerCase();
+  if (FREE_WORDS.has(reason)) return FREE_WORDS.get(reason);
+  const typed = reason === 'other' ? FREE_TYPED.exec(String(rec.detail || '')) : null;
+  if (!typed) return null;
+  const said = typed[1].toLowerCase();
+  return said === 'not interested' ? 'Not interested' : (said === 'not selected' ? 'Not selected' : 'Did not attend');
+}
+/** A list row of such a person: flag it and change the WORDS only. ix = index(). */
+function showAsFree(row, ix, applicationId) {
+  if (!ix || !row || row.left || row.currentStage !== 'REJECTED' || ix.doNotUse.has(row.candidateId || row.id)) return row;
+  const word = freeWordOf(ix.byApplication.get(applicationId));
+  if (!word) return row;
+  row.freeAgain = true;
+  row.currentStageLabel = word;
+  row.stageDetailLabel = word;
+  row.stageGroupLabel = 'Available';
+  return row;
+}
 // "Client" / "Our team · TL Deela" / "Candidate" (plain words, spec §10).
 function byLabel(rec) {
   if (rec.side === 'Internal') {
@@ -288,7 +323,7 @@ async function attachRejectionBadges(user, rows, idOf = (r) => r.candidateId || 
     const h = hist.get(idOf(r));
     r.rejectedTimes = h ? h.count : 0;
     if (!h) return;
-    r.rejectedTimes = h.count;
+    r.rejectedTimes = h.count - h.visible.filter((x) => freeWordOf(x)).length; // "Available" closings are not counted as rejections
     r.rejectedHistory = h.visible.slice(0, 6).map((x) => ({
       requirementTitle: x.requirementTitle, clientName: x.clientName, byLabel: x.byLabel, reason: x.reason, at: x.at, kind: x.kind,
     }));
@@ -502,6 +537,8 @@ module.exports = {
   DNU_REASONS,
   index,
   invalidate,
+  freeWordOf,
+  showAsFree,
   rejectionIndex,
   scopedHistory,
   attachRejectionBadges,

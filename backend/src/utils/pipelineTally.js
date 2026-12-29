@@ -17,7 +17,8 @@
 //   Joined   = the person started the job (stage Joined / HRMS employee)
 //   On hold  = stage Hold                  (paused, not moving, not Active)
 //   Rejected = stage Rejected              (closed, never deleted, not Active)
-//   Active + Joined + On hold + Rejected = ALL applications (always).
+//   Available = stage Rejected for "not interested / did not attend / not selected": closed for that job only (utils/rejections.js)
+//   Active + Joined + On hold + Rejected + Available = ALL applications (always).
 //
 // The sum is computed over the rows that match the login's AREA (its scope)
 // and every filter on the screen EXCEPT the step / tab / quick queue the
@@ -88,13 +89,14 @@ function tally(rows, seenIds = null) {
   STEPS.forEach((s) => { step[s.id] = 0; });
   let hold = 0;
   let rejected = 0;
+  let available = 0;
   let other = 0; // active, but at a step the strip does not know (should stay 0)
   const imported = {};
   AFTER_CLIENT.forEach((id) => { imported[id] = 0; });
   const people = new Set();
   rows.forEach((r) => {
     people.add(r.candidateId);
-    if (r.pipelineStatus === 'Rejected') { rejected += 1; return; }
+    if (r.pipelineStatus === 'Rejected') { if (r.freeAgain) available += 1; else rejected += 1; return; }
     if (r.pipelineStatus === 'Hold') { hold += 1; return; }
     const id = STEP_OF_KEY.get(r.stageKey);
     if (!id) { other += 1; return; }
@@ -111,11 +113,12 @@ function tally(rows, seenIds = null) {
     joined,
     hold,
     rejected,
+    available,
     other,
     steps: STEPS.map((s) => ({ id: s.id, label: s.label, hint: s.hint, keys: s.keys, count: step[s.id], importedCount: AFTER_CLIENT.includes(s.id) && seenIds ? imported[s.id] : null })),
     // Interview step: how many came in from imported sheets with no client step in TeamLink.
     importedAtInterview: seenIds ? imported.interview : null,
-    ok: active + joined + hold + rejected === total,
+    ok: active + joined + hold + rejected + available === total,
   };
 }
 

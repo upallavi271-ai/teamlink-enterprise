@@ -246,11 +246,13 @@ const MAIN_VIEWS = [
 ];
 const PIPE_SUBS = [
   { id: 'all', label: 'All', hint: 'Every application, any status', say: 'Every application you can see, whatever its status.' },
-  { id: 'active', label: 'Active', hint: 'Still in progress, before Selected (All = Active + On hold + Selected + Joined + Rejected)', say: 'Applications still moving through the steps before Selected. Move them to the next step here.' },
+  { id: 'active', label: 'Active', hint: 'Still in progress, before Selected (All = Active + On hold + Selected + Joined + Rejected + Available)', say: 'Applications still moving through the steps before Selected. Move them to the next step here.' },
   { id: 'hold', label: 'On hold', hint: 'Applications on hold', say: 'Applications paused for now. Open one to start it again.' },
   { id: 'selected', label: 'Selected', hint: 'Selected, offer made or offer accepted', say: 'Selected, offer made or offer accepted — waiting to join.' },
   { id: 'joined', label: 'Joined', hint: 'Joined / hired', say: 'People who joined, with the joining date.' },
   { id: 'rejected', label: 'Rejected', hint: 'Rejected applications — kept, never deleted', say: 'Rejected applications. Kept, never deleted.' },
+  // owner 2026-12-29: not interested / did not attend / not selected close that job only - those people are sent to another requirement
+  { id: 'available', label: 'Available', hint: 'Not interested, did not attend or not selected — free for another requirement', say: 'Free for another requirement. Tick the rows, then “Add to requirement”.' },
 ];
 const MASTER_SUBS = [
   { id: 'all', label: 'All people', hint: 'Every person you can see — one row each, however many requirements' },
@@ -1092,7 +1094,7 @@ export default function Candidates() {
     ].filter(Boolean);
   }
   const rowCtx = {
-    user, onAct: rowAct, menuFor: rowMenuFor, busyId: rowBusy, rejectedTab: main === 'pipeline' && pipeSub === 'rejected', reload,
+    user, onAct: rowAct, menuFor: rowMenuFor, busyId: rowBusy, rejectedTab: main === 'pipeline' && ['rejected', 'available'].includes(pipeSub), reload,
     onAddSalary: (r) => setSalaryFor({ candidateId: r.candidateId || r.id, name: r.name }),
   };
 
@@ -1317,10 +1319,11 @@ export default function Candidates() {
     createCandidate(null, { override: true });
   }
 
-  const rejectedTab = main === 'pipeline' && pipeSub === 'rejected' && quick !== 'client_feedback';
+  // Available is shown with the Rejected columns (whose decision, reason, other matching jobs)
+  const rejectedTab = main === 'pipeline' && ['rejected', 'available'].includes(pipeSub) && quick !== 'client_feedback';
   // The Joined list always shows the Joining date (user, 2026-10-17: "when did they join").
   const joinedTab = main === 'pipeline' && pipeSub === 'joined' && quick !== 'client_feedback';
-  const visibleCols = rejectedTab ? REJECTED_COLUMNS : quick === 'client_feedback'
+  const visibleCols = rejectedTab ? REJECTED_COLUMNS.map((c) => (c.id === 'rjby' && pipeSub === 'available' ? { ...c, label: 'Closed by' } : c)) : quick === 'client_feedback'
     ? FEEDBACK_COLUMNS.map((id) => ({ id, label: { candidate: 'Candidate', client: 'Client', requirement: 'Requirement', ivdate: 'Interview date', waiting: 'Days waiting', next: 'Next step' }[id], locked: id === 'candidate' }))
     : (() => {
       let vc = COLUMNS.filter((c) => c.locked || cols.includes(c.id) || (joinedTab && c.id === 'joining'));
@@ -1355,7 +1358,7 @@ export default function Candidates() {
     if (!ov) return null;
     // Active = before Selected, as on the status tabs (founder 2026-12-07: the card said 4,500 = Active 4,022 + Selected 478)
     const selN = tl ? (((tl.steps || []).find((x) => x.id === 'offer') || {}).count || 0) : 0;
-    const t = tl && ({ all: tl.applications, active: tl.active - selN, joined: tl.joined, hold: tl.hold, rejected: tl.rejected, selected: selN })[k];
+    const t = tl && ({ all: tl.applications, active: tl.active - selN, joined: tl.joined, hold: tl.hold, rejected: tl.rejected, available: tl.available, selected: selN })[k];
     return Number(t ?? ov.subs[k] ?? 0);
   };
   const nIn = (n) => Number(n || 0).toLocaleString('en-IN');
@@ -1458,6 +1461,7 @@ export default function Candidates() {
     { key: 'joined', label: 'Joined', value: st.joined || 0, filter: stripFilter(STRIP_STEPS[6]) },
     { key: 'hold', label: 'On hold', value: subN('hold') || 0, tab: 'hold' },
     { key: 'rejected', label: 'Rejected', value: subN('rejected') || 0, tab: 'rejected' },
+    { key: 'available', label: 'Available', value: subN('available') || 0, tab: 'available' },
   ].map((d) => ({ ...d, onClick: () => (d.tab ? goTile(d.tab) : pickStageFilter(d.filter)) }));
   const donutOn = (DONUT.find((d) => (d.tab ? pipeSub === d.tab && plainList : d.filter && stageOn(d.filter))) || {}).key || '';
   const cardNote = cardOn && main !== 'job-portal' && main !== 'duplicates' && main !== 'sources' && main !== 'tools' && main !== 'contacts' && (
@@ -1572,7 +1576,7 @@ export default function Candidates() {
             </FBox>
             <FacetSelect multi label="Auto-screen" allLabel="Any" value={filters.screening} onChange={(v) => setFilter({ screening: v })} options={SCREEN_OPTIONS} title="The automatic screening result of the application (jobs with Auto-screen on)" />
             <FacetSelect multi label="Rejected before" allLabel="Either" value={filters.rejectedBefore} onChange={(v) => setFilter({ rejectedBefore: v })} options={withCurrent(facets.rejectedBefore, filters.rejectedBefore)} loading={facetsLoading} />
-            {(pipeSub === 'rejected' || filters.status === 'Rejected' || filters.rejSide || filters.rejReason) && (
+            {(pipeSub === 'rejected' || pipeSub === 'available' || filters.status === 'Rejected' || filters.rejSide || filters.rejReason) && (
               <>
                 <FacetSelect multi label="Rejected by" allLabel="Anyone" value={filters.rejSide} onChange={(v) => setFilter({ rejSide: v })} options={withCurrent(facets.rejSide, filters.rejSide)} loading={facetsLoading} />
                 <FacetSelect multi label="Reject reason" allLabel="Any reason" value={filters.rejReason} onChange={(v) => setFilter({ rejReason: v })} options={withCurrent(facets.rejReason, filters.rejReason)} loading={facetsLoading} />
@@ -2471,12 +2475,13 @@ export default function Candidates() {
                       steps={[
                         { key: 'hold', label: 'On hold', icon: 'pause', tone: 'amber', value: ov ? subN('hold') : null, loading: !ov, active: pipeSub === 'hold' && plainList, onClick: () => goTile('hold'), title: 'Paused on purpose. Not counted in Active.' },
                         { key: 'rejected', label: 'Rejected', icon: 'x', tone: 'red', value: ov ? subN('rejected') : null, loading: !ov, active: pipeSub === 'rejected' && plainList, onClick: () => goTile('rejected'), title: 'Closed, never deleted. Not counted in Active.' },
+                        { key: 'available', label: 'Available', icon: 'users', tone: 'teal', value: ov ? subN('available') : null, loading: !ov, active: pipeSub === 'available' && plainList, onClick: () => goTile('available'), title: 'Closed for one job only. Free for another requirement.' },
                       ]}
                     />
                   </div>
                   {tl && (
                     <p className="cv4-eq" role="note">
-                      {(() => { const sel = ((tl.steps || []).find((s) => s.id === 'offer') || {}).count || 0; return <><b>{`Active ${nIn(tl.active - sel)}`}</b>{` + Selected ${nIn(sel)} + Joined ${nIn(tl.joined)} + On hold ${nIn(tl.hold)} + Rejected ${nIn(tl.rejected)} = `}</>; })()}
+                      {(() => { const sel = ((tl.steps || []).find((s) => s.id === 'offer') || {}).count || 0; return <><b>{`Active ${nIn(tl.active - sel)}`}</b>{` + Selected ${nIn(sel)} + Joined ${nIn(tl.joined)} + On hold ${nIn(tl.hold)} + Rejected ${nIn(tl.rejected)} + Available ${nIn(tl.available)} = `}</>; })()}
                       <b>{`All applications ${nIn(tl.applications)}`}</b>
                       {` (${nIn(tl.people)} people — one person can have several applications)`}
                       {tallyFilters > 0 && <span className="cv4-eq-note">{' · Your filters are on, so only the matching applications are counted.'}</span>}
