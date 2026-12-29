@@ -33,7 +33,11 @@ api.interceptors.request.use((config) => {
 // reloads (a deploy, a dev-server restart) it answers nothing for a few
 // seconds, and a screen that loaded in that window used to show its empty
 // state — "No recruiters in your scope" — as if that were the truth.
-const RETRY_DELAYS = [700, 1200, 1800, 2500];
+// A restart after a deploy takes 10-30 seconds (2026-12-29: "Could not load the list" reached the staff), so when the server cannot be
+// REACHED a read keeps trying for about a minute. A slow answer (504 / timeout) is only tried the first few times, so a heavy report
+// is not asked for again and again.
+const RETRY_DELAYS = [700, 1200, 1800, 2500, 3000, 4000, 5000, 6000, 8000, 8000, 10000, 10000];
+const SLOW_RETRIES = 4;
 // A SAVE THAT MEETS A RESTARTING SERVER IS KEPT AND SENT AGAIN (founder 2026-10-30: "employees edit chesi ok click chestunappudu ...
 // server restart avuthuntey vallu edit chesindhii antha pothundhii"). Only when the web server says the TeamLink server could not be
 // REACHED at all (502 / 503, or the dev proxy's empty 500): then the save never arrived, so sending it again cannot save it twice.
@@ -41,15 +45,19 @@ const RETRY_DELAYS = [700, 1200, 1800, 2500];
 // screen keeps everything that was typed and gets the server's answer as if nothing had happened. It gives up after about 3 minutes.
 const SAVE_WAIT_MS = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 10000, 10000, 15000, 15000, 15000, 15000, 15000, 15000, 15000, 15000];
 let waitingSaves = 0;
-function savingBar(on) {
+let waitingReads = 0;
+// one small bar for both: a save that is waiting says so first
+function waitBar() {
   if (typeof document === 'undefined') return;
   let el = document.getElementById('tl-save-wait');
-  if (!on) { if (el) el.remove(); return; }
-  if (el) return;
+  const text = waitingSaves ? 'TeamLink is updating for a few seconds. Your change is kept and will be saved by itself - do not close this page.'
+    : waitingReads ? 'TeamLink is updating for a few seconds. This page will load by itself.' : '';
+  if (!text) { if (el) el.remove(); return; }
+  if (el) { el.textContent = text; return; }
   el = document.createElement('div');
   el.id = 'tl-save-wait';
   el.setAttribute('role', 'status');
-  el.textContent = 'TeamLink is updating for a few seconds. Your change is kept and will be saved by itself - do not close this page.';
+  el.textContent = text;
   el.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1f3a5f;color:#fff;padding:10px 16px;border-radius:8px;font-size:13.5px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw;text-align:center';
   document.body.appendChild(el);
 }
@@ -67,14 +75,14 @@ api.interceptors.response.use(undefined, async (error) => {
       if (config.saveRetry <= SAVE_WAIT_MS.length) {
         // config is shared with the resent call below, so "is this the first wait" is noted here, before it changes
         const first = config.saveRetry === 1;
-        if (first) { waitingSaves += 1; savingBar(true); }
+        if (first) { waitingSaves += 1; waitBar(); }
         await new Promise((resolve) => { setTimeout(resolve, SAVE_WAIT_MS[config.saveRetry - 1]); });
         try {
           const res = await api(config);
           return res;
         } finally {
           // the nested call above finishes its own waits first; only the outermost one counts this save as done
-          if (first) { waitingSaves = Math.max(0, waitingSaves - 1); if (!waitingSaves) savingBar(false); }
+          if (first) { waitingSaves = Math.max(0, waitingSaves - 1); waitBar(); }
         }
       }
     }
@@ -85,11 +93,21 @@ api.interceptors.response.use(undefined, async (error) => {
     }
     throw error;
   }
-  if (!config || !unreachable) throw error;
+  // a request the screen cancelled itself (a newer search, a closed box) is not a server problem
+  if (!config || !unreachable || error.code === 'ERR_CANCELED' || config.signal?.aborted) throw error;
+  const slow = status === 504 || error.code === 'ECONNABORTED';
   config.retryCount = (config.retryCount || 0) + 1;
-  if (config.retryCount > RETRY_DELAYS.length) throw error;
-  await new Promise((resolve) => { setTimeout(resolve, RETRY_DELAYS[config.retryCount - 1]); });
-  return api(config);
+  if (config.retryCount > (slow ? SLOW_RETRIES : RETRY_DELAYS.length)) throw error;
+  // more than a blink (the third try): say so. config is shared with the retries below, so this happens once per request
+  const shows = config.retryCount === 3;
+  if (shows) { waitingReads += 1; waitBar(); }
+  try {
+    await new Promise((resolve) => { setTimeout(resolve, RETRY_DELAYS[config.retryCount - 1]); });
+    if (config.signal?.aborted) throw error;
+    return await api(config);
+  } finally {
+    if (shows) { waitingReads = Math.max(0, waitingReads - 1); waitBar(); }
+  }
 });
 
 // PASSWORD CHANGED ELSEWHERE (reset link / Admin reset): the server ends older
