@@ -3,6 +3,7 @@
 // entry - the only deletes the app allows) used to remove it for good; the only way back was a database backup. Now the row and
 // its applications are kept here for 90 days and an Admin restores them in one click (Administration -> Audit Logs -> Recycle bin),
 // with the same ids, so links and history line up again. Raw table "RecycleBin" (created on first use, no migration).
+//   (entities: 'Candidate' with its applications; 'Application' alone, from "Remove a wrong application", utils/removeApplication.js)
 //   put({ entity, entityId, name, data, user, reason })
 //   list()                         the last 90 days
 //   restore(id, user)              -> { ok, entity, entityId } | { error }
@@ -54,6 +55,20 @@ async function restore(id, user) {
       }
     }, { maxWait: 10000, timeout: 30000 }); // the history rows take longer than the 5 seconds a transaction gets by default
     try { require('./candidateListCache').markCandidateDirty(r.entityId); } catch { /* the list catches up */ } // eslint-disable-line global-require
+  } else if (r.entity === 'Application') {
+    const a = data.application || {};
+    if (await prisma.application.findUnique({ where: { id: r.entityId }, select: { id: true } })) return { error: 'An application with this id is already back.' };
+    if (!(await prisma.candidate.findUnique({ where: { id: a.candidateId }, select: { id: true } }))) return { error: 'The person is not on file any more, so this application cannot come back. Restore the person first.' };
+    if (!(await prisma.requirement.findUnique({ where: { id: a.requirementId }, select: { id: true } }))) return { error: 'The requirement is not on file any more, so this application cannot come back.' };
+    if (await prisma.application.findFirst({ where: { candidateId: a.candidateId, requirementId: a.requirementId }, select: { id: true } })) return { error: 'The person is on this requirement again with a new application, so this one cannot come back.' };
+    await prisma.$transaction(async (tx) => {
+      await tx.application.create({ data: scalarsOf(a) });
+      for (const [model, rows] of Object.entries(data.more || {})) {
+        // eslint-disable-next-line no-await-in-loop
+        for (const row of rows || []) await tx[model].create({ data: scalarsOf(row) });
+      }
+    }, { maxWait: 10000, timeout: 30000 });
+    try { require('./candidateListCache').markCandidateDirty(a.candidateId); } catch { /* the list catches up */ } // eslint-disable-line global-require
   } else return { error: `Restoring a ${r.entity} is not supported.` };
   await prisma.$executeRawUnsafe('UPDATE "RecycleBin" SET "restoredAt" = ?, "restoredByName" = ? WHERE "id" = ?', new Date().toISOString(), user && user.name, Number(id));
   await logAudit({ userId: user && user.id, action: `${r.entity} restored from the recycle bin`, entity: r.entity, entityId: r.entityId, toValue: r.name, reason: `Deleted ${new Date(r.deletedAt).toLocaleDateString('en-GB')} by ${r.deletedByName || '—'}` });

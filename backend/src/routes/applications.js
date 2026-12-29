@@ -1602,6 +1602,14 @@ router.post('/:id/move', async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// REMOVE A WRONG APPLICATION (owner 2026-12-29): Super Admin only; kept 90 days in the Recycle bin, then gone. See utils/removeApplication.js.
+router.post('/:id/remove-wrong', async (req, res, next) => {
+  try {
+    const out = await require('../utils/removeApplication').removeWrong(req.user, req.params.id, req.body); // eslint-disable-line global-require
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+});
+
 router.patch('/:id/stage', async (req, res, next) => {
   try {
     // OUTSIDE YOUR AREA FIRST (lifecycle test 2026-11-17): somebody who cannot see this candidate is told so before any form check

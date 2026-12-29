@@ -62,6 +62,7 @@ export function AddApplicationSlot({ c, user, internal, onAddToJob }) {
     <>
       <AddApplicationCard c={c} onAddToJob={onAddToJob} />
       <MoveApplicationCard c={c} />
+      <RemoveWrongApplicationCard c={c} user={user} />
       <OwnershipPanel candidateId={c.id} />
       <TrailCard c={c} />
     </>
@@ -117,6 +118,43 @@ function MoveApplicationCard({ c }) {
               setBusy(true); setMsg(null);
               try { const r = await api.post(`/applications/${fromId}/move`, { requirementId: to, reason }); setMsg({ ok: true, text: r.data.message }); setTimeout(() => window.location.reload(), 1200); } catch (e) { if (!e.alreadyApplied) setMsg({ ok: false, text: e.response?.data?.error || 'Could not move.' }); } finally { setBusy(false); }
             }}>{busy ? 'Moving…' : 'Move'}</button>
+        </div>
+        {msg && <div className={msg.ok ? 'notice green' : 'error-text'}>{msg.text}</div>}
+      </div>
+    </div>
+  );
+}
+
+// --- Remove a wrong application (Super Admin; backend POST /applications/:id/remove-wrong) ------------------------------------
+// For a job the person was put on by mistake. A copy stays 90 days in Administration -> Audit Logs -> Recycle bin; the person stays.
+const NOT_REMOVABLE = ['OFFER_ACCEPTED', 'JOINED', 'HIRED'];
+function RemoveWrongApplicationCard({ c, user }) {
+  const apps = (c.applications || []).filter((a) => !NOT_REMOVABLE.includes(a.stage));
+  const [pick, setPick] = useState('');
+  const [reason, setReason] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (!user || user.role !== 'SUPER_ADMIN' || user.hrSuper || !apps.length) return null;
+  const app = apps.find((a) => a.id === pick) || apps[0];
+  const reqCode = (app.requirement && (app.requirement.reqCode || app.requirement.title)) || '';
+  const ready = reason.trim().length >= 5 && reqCode && code.trim().toLowerCase() === String(reqCode).toLowerCase();
+  return (
+    <div className="c360t-card">
+      <div className="c360t-label">Remove a wrong application</div>
+      <div className="small-muted" style={{ marginBottom: 6 }}>Only for a job the person was put on by mistake. Its interview and history go too. A copy stays 90 days in the Recycle bin.</div>
+      <div style={{ display: 'grid', gap: 8 }}>
+        <select value={app.id} onChange={(e) => { setPick(e.target.value); setCode(''); setMsg(null); }}>
+          {apps.map((a) => <option key={a.id} value={a.id}>{`${(a.requirement && (a.requirement.reqCode || a.requirement.title)) || 'requirement'} (${a.stageLabel || a.stage})`}</option>)}
+        </select>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why?" />
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={`Type ${reqCode} to confirm`} />
+        <div>
+          <button type="button" className="btn btn-danger" disabled={busy || !ready}
+            onClick={async () => {
+              setBusy(true); setMsg(null);
+              try { const r = await api.post(`/applications/${app.id}/remove-wrong`, { reason, confirmCode: code }); setMsg({ ok: true, text: r.data.message }); setTimeout(() => window.location.reload(), 1500); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'Nothing was removed.' }); setBusy(false); }
+            }}>{busy ? 'Removing…' : 'Remove application'}</button>
         </div>
         {msg && <div className={msg.ok ? 'notice green' : 'error-text'}>{msg.text}</div>}
       </div>
