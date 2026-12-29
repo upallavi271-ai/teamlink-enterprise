@@ -60,6 +60,8 @@ import AppOmniPanel from '../components/omni/AppOmniPanel.jsx'; // the shared te
 import WaResume from '../components/wa/WaResume.jsx';
 import { useWaConfig, waMayUse } from '../components/wa/waKit.js';
 import NoticeDays from '../components/employees/NoticeDays.jsx';
+import VerifyTag from '../components/VerifyTag.jsx'; // Verified / Not verified beside a number (2026-12-29)
+import AadhaarCheck, { aadhaarCheckWords } from '../components/AadhaarCheck.jsx';
 
 // HRMS -> Employee Management — the prototype's employeeMgmtView() (line 9754)
 // and openAddEmployeeModal() (line 2857).
@@ -1379,7 +1381,18 @@ export default function Employees() {
               {detail.emailVerification.verified ? '✓ Verified' : 'Not verified'}
             </span>
           )}</span></div>
-          {!FL.paused('phone') && <div className="kv"><span className="k">{FL.label('phone', 'Mobile')}</span><span>{detail.phone || '—'}</span></div>}
+          {!FL.paused('phone') && <div className="kv"><span className="k">{FL.label('phone', 'Mobile')}</span><span>{detail.phone || '—'}{detail.phone ? <VerifyTag ok={!!detail.phoneVerified} testId="phone-verify-tag" /> : null}</span></div>}
+          {/* the emergency contact's number and the Aadhaar, each with its Verified / Not verified (founder 2026-12-29). The server cuts or masks them for the roles that may not see them. */}
+          {!FL.paused('emergencyContactName') && (detail.emergencyContactName || detail.emergencyContactPhone) && (
+            <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{detail.emergencyContactName || '—'}{detail.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? ` (${detail.emergencyContactRelation})` : ''}{detail.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? ` — ${detail.emergencyContactPhone}` : ''}
+              {detail.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? <VerifyTag ok={!!detail.emergencyContactVerified} testId="emergency-verify-tag" /> : null}</span></div>
+          )}
+          {!FL.paused('aadhaarNumber') && detail.aadhaarCheck && (
+            <>
+              <div className="kv"><span className="k">{FL.label('aadhaarNumber', 'Aadhaar')}</span><span>{detail.aadhaarLast4 ? `XXXX XXXX ${String(detail.aadhaarLast4).slice(-4)}` : '—'}<AadhaarCheck check={detail.aadhaarCheck} inline /></span></div>
+              <div className="small-muted" style={{ fontSize: 11.5, margin: '2px 0 6px' }} data-testid="aadhaar-check-line">{aadhaarCheckWords(detail.aadhaarCheck).line}</div>
+            </>
+          )}
           <div className="kv"><span className="k">{FL.label('department', 'Department')}</span><span>{detail.department || '—'}</span></div>
           <div className="kv"><span className="k">{FL.label('designation', 'Designation')}</span><span>{detail.designation || '—'}</span></div>
           <div className="kv"><span className="k">Role</span><span>{detail.role ? atsRoleLabel(detail.role) : '—'}</span></div>

@@ -18,6 +18,7 @@ import ExportMenu from '../components/ExportMenu.jsx';
 import NoticeDays from '../components/employees/NoticeDays.jsx';
 import CompanyEmailCard from '../components/employees/CompanyEmailCard.jsx'; // the personal email stays, the company email becomes the login (2026-11-06)
 import AadhaarCheck, { aadhaarCheckWords } from '../components/AadhaarCheck.jsx';
+import VerifyTag from '../components/VerifyTag.jsx'; // Verified / Not verified beside a number (2026-12-29)
 // Manage Fields: HR's labels, order and Pause for the built-in fields.
 import { useFieldLayout } from '../utils/employeeFieldLayout';
 
@@ -737,7 +738,7 @@ export default function EmployeeDetail() {
               ['dateOfJoining', 'Date of Joining', employee.dateOfJoining ? new Date(employee.dateOfJoining).toLocaleDateString() : ''],
               ['reportingManagerId', 'Reporting Manager', employee.reportingManager?.name],
             ]).map(([col, label, v]) => (
-              <div className="kv" key={col}><span className="k">{FL.label(col, label)}</span><span>{v || '—'}</span></div>
+              <div className="kv" key={col}><span className="k">{FL.label(col, label)}</span><span>{v || '—'}{col === 'phone' && employee.phone ? <VerifyTag ok={!!employee.phoneVerified} testId="phone-verify-tag" /> : null}</span></div>
             ))}
           </div>
 
@@ -752,7 +753,7 @@ export default function EmployeeDetail() {
             {!FL.paused('emergencyContactName') && (
               <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{employee.emergencyContactName || '—'} {employee.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? `(${employee.emergencyContactRelation})` : ''} {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? `— ${employee.emergencyContactPhone}` : ''}
                 {/* proved by a code sent to that number (the employee does it on their own profile) */}
-                {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? <span className={`status ${employee.emergencyContactVerified ? 'approved' : 'pending'}`} style={{ marginLeft: 8 }}>{employee.emergencyContactVerified ? '✓ number verified' : 'not verified'}</span> : null}
+                {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? <VerifyTag ok={!!employee.emergencyContactVerified} testId="emergency-verify-tag" /> : null}
               </span></div>
             )}
             <div className="kv"><span className="k">Login Account</span><span>{employee.user ? `${employee.user.name} · ${employee.user.role}` : 'Not linked'}</span></div>

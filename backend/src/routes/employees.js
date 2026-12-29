@@ -2840,6 +2840,16 @@ router.put('/management/:id/last-working-date', requirePerm(null, 'hrms', 'Emplo
   return res.json({ ok: true, lastWorkingDate: date, previous: out.from, recordId: out.recordId, warnings: out.warnings, created: !live });
 });
 
+// IS THE AADHAAR ON FILE CHECKED? (founder 2026-12-07) Not for a login that may not see the number at all. The record view and the Employee Management
+// View window both use this, so they say the same thing.
+async function aadhaarCheckFor(user, employee) {
+  if (require('../utils/employeeRedact').levelFor(user) === 'HIDDEN') return null; // eslint-disable-line global-require
+  const checkedAt = employee.aadhaarVerifyNote ? ((await prisma.auditLog.findFirst({
+    where: { entity: 'Employee', entityId: employee.id, action: empVerify.AADHAAR_CHECKED_ACTION }, orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  }).catch(() => null)) || {}).createdAt || null : null;
+  return empVerify.aadhaarCheckOf(employee, { checkedAt });
+}
+
 router.get('/management/:id', requirePerm(null, 'hrms', 'Employee Management', 'view'), async (req, res) => {
   const employee = await prisma.employee.findUnique({ where: { id: req.params.id }, include: EMP_MGMT_INCLUDE });
   if (!employee) return res.status(404).json({ error: 'Employee not found' });
@@ -2873,6 +2883,16 @@ router.get('/management/:id', requirePerm(null, 'hrms', 'Employee Management', '
     transferHistory: transferHistoryOf(transferAudit, seats),
     seatHistory: seats,
     emailVerification: await emailVerify.emailState(employee),
+    // VERIFIED / NOT VERIFIED tags for HR and the Super Admin (founder 2026-12-29): the mobile number, the emergency contact's number and the Aadhaar.
+    // The proof itself is the employee's own OTP in My Profile; nothing here sends a code or writes a number. The emergency and Aadhaar values go through the
+    // same role redaction as everywhere else (utils/employeeRedact.js: a Team Lead / Manager gets them cut or masked), so the tag is only worked out for those who may see the number.
+    phoneVerified: empVerify.mobileVerifiedFor(employee, employee.phone),
+    emergencyContactName: employee.emergencyContactName || null,
+    emergencyContactRelation: employee.emergencyContactRelation || null,
+    emergencyContactPhone: employee.emergencyContactPhone || null,
+    emergencyContactVerified: (() => { const R = require('../utils/employeeRedact'); return R.levelFor(req.user) === R.FULL || R.isOwn(employee, req.user) ? empVerify.emergencyVerifiedFor(employee, employee.emergencyContactPhone) : null; })(), // eslint-disable-line global-require
+    aadhaarLast4: employee.aadhaarLast4 || (employee.aadhaarNumber ? String(employee.aadhaarNumber).replace(/\D/g, '').slice(-4) || null : null),
+    aadhaarCheck: await aadhaarCheckFor(req.user, employee),
     activity: activity.map((a) => ({ action: a.action, date: new Date(a.createdAt).toLocaleString(), by: a.user?.name || 'System' })),
   });
 });
@@ -2960,12 +2980,10 @@ router.get('/:id', async (req, res) => {
     ...withComputed(employee),
     // was the emergency number on the record proved by a code sent to it? (worked out here: the hash itself never leaves the server)
     emergencyContactVerified: empVerify.emergencyVerifiedFor(employee, employee.emergencyContactPhone),
+    // is the mobile number on the record the one that was proved by a code? (founder 2026-12-29: the tag shows to HR and the Super Admin too)
+    phoneVerified: empVerify.mobileVerifiedFor(employee, employee.phone),
     // is the Aadhaar on file checked? (founder 2026-12-07) Not for a login that may not see the number at all.
-    aadhaarCheck: require('../utils/employeeRedact').levelFor(req.user) === 'HIDDEN' ? null : empVerify.aadhaarCheckOf(employee, { // eslint-disable-line global-require
-      checkedAt: employee.aadhaarVerifyNote ? ((await prisma.auditLog.findFirst({
-        where: { entity: 'Employee', entityId: employee.id, action: empVerify.AADHAAR_CHECKED_ACTION }, orderBy: { createdAt: 'desc' }, select: { createdAt: true },
-      }).catch(() => null)) || {}).createdAt || null : null,
-    }),
+    aadhaarCheck: await aadhaarCheckFor(req.user, employee),
     // the edit form draws the bank boxes read-only for anyone but the HR desk (PUT /:id refuses them too)
     canChangeBank: require('../utils/employeeRedact').mayChangeBank(req.user), // eslint-disable-line global-require
     notice: noticeMap.get(employee.id) || null,
