@@ -199,7 +199,8 @@ export function LeaveFacts({ leave, handoffs, early = null, source = null, pulse
 // APPROVE · REJECT · REASSIGN, for the login whose turn it is (or a Super
 // Admin deciding directly). The TL rule note and the disabled Approve come
 // from the server's `tl` verdict; the API refuses the same things.
-// HR / Super Admin take back an approved leave (founder 2026-12-11). The server says who may (r.canRevoke).
+// HR / Super Admin take back an approved leave (founder 2026-12-11), or the automatic rejection of a leave nobody decided by its date
+// (founder 2026-12-29). The server says who may (r.canRevoke).
 export function RevokeButton({ r, name, onDone, onError }) {
   const [busy, setBusy] = useState(false);
   if (!r.canRevoke) return null;
@@ -207,7 +208,9 @@ export function RevokeButton({ r, name, onDone, onError }) {
   async function revoke(ev) {
     ev.stopPropagation();
     const when = r.toDate && r.toDate !== r.fromDate ? `${day(r.fromDate)} to ${day(r.toDate)}` : day(r.fromDate);
-    const reason = window.prompt(`Revoke the approval of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave goes back to waiting, so this employee's own Team Lead / Super Admin can approve it again. The days go back to the balance. If the salary of that month is already worked out, press Calculate again.\n\nReason (needed):`, '');
+    const reason = window.prompt(r.status === 'Rejected'
+      ? `Revoke the automatic rejection of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave goes back to waiting, so this employee's own Team Lead / Super Admin can approve or reject it. It will not be rejected by itself again.\n\nType the reason:`
+      : `Revoke the approval of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave goes back to waiting, so this employee's own Team Lead / Super Admin can approve it again. The days go back to the balance. If the salary of that month is already worked out, press Calculate again.\n\nReason (needed):`, '');
     if (reason === null) return; // closed the box: nothing happens
     if (!reason.trim()) { onError('Type a reason to revoke a leave.'); return; }
     setBusy(true);
@@ -217,7 +220,7 @@ export function RevokeButton({ r, name, onDone, onError }) {
       onDone();
     } catch (e) { onError(e.response?.data?.error || 'Could not revoke this leave'); } finally { setBusy(false); }
   }
-  return <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={revoke} title="Take back the approval of this leave">Revoke</button>;
+  return <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={revoke} title={r.status === 'Rejected' ? 'Take back the automatic rejection: the leave waits for approval again' : 'Take back the approval of this leave'}>Revoke</button>;
 }
 
 export function LeaveDecidePanel({ data, onDone }) {

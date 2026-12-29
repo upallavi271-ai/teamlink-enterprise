@@ -114,6 +114,32 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
     const t0 = await taken();
     const again = await Z.call('PATCH', `/api/leave/${a.id}/decision`, sa.token, { status: 'Approved' });
     Z.check('H1 the Super Admin approves it again', again.status === 200 && (await read(a)).status === 'Approved' && (await taken()) >= t0, [again.status, again.text.slice(0, 160), t0, await taken()]);
+    // THE AUTOMATIC REJECTION (founder 2026-12-29): a leave frozen as rejected (not decided by its date) can be revoked too
+    const deadline = require('../src/utils/leaveDeadline');
+    const rejected = async (date, by = deadline.BY) => {
+      const l = await leave('Rejected', date);
+      await prisma.leaveRequest.update({ where: { id: l.id }, data: { decidedBy: by, decidedAt: new Date(), rejectReason: deadline.WHY, createdAt: new Date(`${date}T03:00:00Z`) } });
+      return l;
+    };
+    const auto = await rejected('2026-12-18');
+    const byHand = await rejected('2026-12-21', 'ZZ Some Approver');
+    Z.check('I1 the list offers Revoke on the automatically rejected leave, not on one a person rejected', (await inList(sa, auto)).canRevoke === true && (await inList(hr, auto)).canRevoke === true && (await inList(sa, byHand)).canRevoke === false && (await inList(emp, auto)).canRevoke === false, [await inList(sa, auto), await inList(sa, byHand)]);
+    const tlTry = await revoke(tl, auto);
+    Z.check('I2 a TL cannot revoke it', tlTry.status === 403 && (await read(auto)).status === 'Rejected', [tlTry.status, tlTry.text.slice(0, 120)]);
+    const t1 = await taken();
+    const back = await revoke(sa, auto, 'approver was on leave');
+    const waiting = await read(auto);
+    Z.check('I3 the Super Admin revokes it: waiting again, nobody has decided it, no days move', back.status === 200 && waiting.status === 'Pending' && !waiting.decidedBy && !waiting.decidedAt && !waiting.rejectReason && (await taken()) === t1, [back.status, back.text.slice(0, 200), waiting]);
+    Z.check('I4 it is not rejected by itself again', (await deadline.isOverdue(waiting)) === false, waiting);
+    Z.check('I5 history and message to the employee', !!(await prisma.auditLog.findFirst({ where: { entityId: auto.id, action: 'Leave rejection revoked' } })) && (await prisma.notification.count({ where: { userId: emp.u.id, title: { startsWith: 'Leave is waiting again' } } })) >= 1);
+    const decided = await Z.call('PATCH', `/api/leave/${auto.id}/decision`, sa.token, { status: 'Approved' });
+    Z.check('I6 it can be approved now', decided.status === 200 && (await read(auto)).status === 'Approved', [decided.status, decided.text.slice(0, 200)]);
+    const old = await rejected('2026-12-22');
+    await leave('Pending', '2026-12-22'); // the employee applied for that day again
+    const dup = await revoke(sa, old);
+    Z.check('I7 another request for the same day: not brought back', dup.status === 409 && dup.body.code === 'DUPLICATE_LEAVE' && (await read(old)).status === 'Rejected', [dup.status, dup.text.slice(0, 160)]);
+    const hand = await revoke(sa, byHand);
+    Z.check('I8 a leave a person rejected stays rejected', hand.status === 409 && (await read(byHand)).status === 'Rejected', [hand.status, hand.text.slice(0, 120)]);
   } catch (err) { Z.fail += 1; console.log('FAIL  crashed', err && err.stack ? err.stack.slice(0, 900) : err); } finally {
     try {
       if (freeze) await prisma.hrPayFreeze.deleteMany({ where: { id: freeze.id } });

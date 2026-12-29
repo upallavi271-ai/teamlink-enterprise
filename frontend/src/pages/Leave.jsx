@@ -588,12 +588,6 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
     try { await api.patch(`/leave/${r.id}/decision`, { status: 'Cancelled' }); onReload(); } catch (e) { setError(e.response?.data?.error || 'Could not cancel'); }
   }
   async function requestCancel(id) { await api.patch(`/leave/${id}/cancel-request`); onReload(); }
-  // Super Admin: a leave request made twice by mistake goes completely
-  const mayDeleteRequest = user && user.role === 'SUPER_ADMIN' && !user.hrSuper;
-  async function deleteRequest(r) {
-    if (!window.confirm(`Delete this ${r.type} request of ${r.employee?.name || 'this employee'} (${r.fromDate})? It cannot be brought back.`)) return;
-    try { await api.delete(`/leave/${r.id}`); onReload(); } catch (e) { window.alert(e.response?.data?.error || 'Could not delete it.'); }
-  }
 
   return (
     <div>
@@ -669,7 +663,6 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
                   <OwnCancelButton r={r} onDone={onReload} onError={setError} />
                   <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
                   {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
-                  {mayDeleteRequest && !['Approved', 'Cancellation Requested'].includes(r.status) && <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRequest(r)}>Delete</button>}
                 </>
               )}
             />

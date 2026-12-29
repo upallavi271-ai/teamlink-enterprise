@@ -10,6 +10,9 @@ const P27 = require('./policy2027');
 
 const WF = 'leave';
 const BY = 'Automatic (not decided by the leave date)';
+// the audit lines a revoke writes (routes/leave.js POST /:id/revoke)
+const REVOKED_APPROVAL = 'Leave approval revoked';
+const REVOKED_REJECTION = 'Leave rejection revoked';
 const WHY = 'Not approved or rejected by the leave date, so it is rejected automatically (Leave Policy).';
 
 const todayIst = (now = Date.now()) => new Date(now + 330 * 60000).toISOString().slice(0, 10);
@@ -21,7 +24,8 @@ async function isOverdue(leave, today = todayIst()) {
   if (!last || last >= today || !(await P27.appliesTo(leave.fromDate))) return false;
   if (leave.createdAt && istDay(leave.createdAt) > last) return false;
   if (/Marked as Leave in attendance|Pulse HRM sync/i.test(String(leave.reason || ''))) return false;
-  return !(await prisma.auditLog.count({ where: { entityId: leave.id, action: 'Leave approval revoked' } }));
+  // a leave HR / Super Admin revoked (the approval, or the automatic rejection) waits for a person: it is not rejected by itself again
+  return !(await prisma.auditLog.count({ where: { entityId: leave.id, action: { in: [REVOKED_APPROVAL, REVOKED_REJECTION] } } }));
 }
 
 async function reject(leave) {
@@ -64,4 +68,4 @@ function start() {
   if (TIMER.unref) TIMER.unref();
 }
 
-module.exports = { BY, WHY, isOverdue, reject, run, start };
+module.exports = { BY, WHY, REVOKED_APPROVAL, REVOKED_REJECTION, isOverdue, reject, run, start };
