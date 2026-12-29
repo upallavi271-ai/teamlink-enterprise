@@ -180,6 +180,53 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     ok('S01', std.status === 200 && sv.basic === 10000 && sv.hra === 4000 && sv.bonus === 1000 && sv.conveyance === 0 && sv.otherDeductions === 100, JSON.stringify(sv)); // the typed extra stays, the structure's own deduction goes
     ok('S02', std.data.breakup && !std.data.breakup.lines, JSON.stringify(std.data.breakup));
     ok('S03', (await ST.linesOf(sv.id)) === null);
+
+    // ---- company ESI inside the CTC on a named structure, and Pause / Resume (founder 2026-12-29)
+    const ESIDEF = { name: `ZZ ESI ${stamp}`, components: [
+      { name: 'Basic', kind: 'earning', calc: 'pctCtc', value: 50 }, { name: 'HRA', kind: 'earning', calc: 'pctBasic', value: 40 }, { name: 'Special Allowance', kind: 'earning', calc: 'rest' },
+    ], pf: { on: true, employeePct: 12, employerPct: 12, cap: 3000 }, gratuity: { on: false }, pt: { on: true } };
+    const made2 = await call('POST', '/payroll/structures', ESIDEF);
+    ok('Z01', made2.status === 200 && !made2.data.paused, JSON.stringify(made2.data));
+    const zid = made2.data.id; made.push(zid);
+    const zpv = await call('POST', '/payroll/structures/preview', { structureId: zid, monthlyCtc: 15000 });
+    const zb = zpv.data.breakup || {};
+    ok('Z02', zb.gross === 13656 && zb.special === 3156 && zb.esiEmployer === 444 && zb.ctcCheck === 15000, JSON.stringify(zb));
+    const zset = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: zid, effectiveFrom: '2027-01' });
+    const zv = zset.data.version || {};
+    ok('Z03', zset.status === 200 && zv.basic === 7500 && zv.hra === 3000 && zv.specialAllowance === 3156 && zv.esiEmployer === 444 && zv.esiEmployee === 103, JSON.stringify(zv));
+    ok('Z04', zset.data.breakup && zset.data.breakup.ctcCheck === 15000 && zset.data.breakup.structureName === ESIDEF.name, JSON.stringify(zset.data.breakup));
+    const zoff = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: zid, effectiveFrom: '2027-01', esiApplicable: false });
+    ok('Z05', zoff.status === 200 && zoff.data.version.specialAllowance === 3600 && zoff.data.version.esiEmployer === 0, JSON.stringify(zoff.data.version));
+    await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: zid, effectiveFrom: '2027-01', esiApplicable: null });
+
+    // pause: only the right to configure; the list says so; nothing new can be worked out from it
+    ok('Z06', (await call('POST', `/payroll/structures/${zid}/pause`, null, empToken)).status === 403);
+    const paused = await call('POST', `/payroll/structures/${zid}/pause`);
+    ok('Z07', paused.status === 200 && paused.data.paused === true, JSON.stringify(paused.data));
+    ok('Z08', (await call('GET', '/payroll/structures')).data.structures.find((x) => x.id === zid).paused === true);
+    const pvp = await call('POST', '/payroll/structures/preview', { structureId: zid, monthlyCtc: 15000 });
+    ok('Z09', pvp.data.breakup === null && /paused/i.test(pvp.data.error || ''), JSON.stringify(pvp.data));
+    const newCtc = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 16000, structureId: zid, effectiveFrom: '2027-01' });
+    ok('Z10', newCtc.status === 400 && /paused/i.test(newCtc.data.error || ''), JSON.stringify(newCtc.data));
+    const sameCtc = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, effectiveFrom: '2027-01', tds: 20 });
+    ok('Z11', sameCtc.status === 200 && sameCtc.data.version.specialAllowance === 3156 && sameCtc.data.version.tds === 20, JSON.stringify(sameCtc.data.version));
+    const leave = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: 'standard', effectiveFrom: '2027-02' });
+    ok('Z12', leave.status === 200, JSON.stringify(leave.data));
+    const moveOn = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: zid, effectiveFrom: '2027-03' });
+    ok('Z13', moveOn.status === 400 && /paused/i.test(moveOn.data.error || ''), JSON.stringify(moveOn.data));
+    const editedWhilePaused = await call('PUT', `/payroll/structures/${zid}`, { ...ESIDEF, components: ESIDEF.components.map((c) => (c.name === 'HRA' ? { ...c, value: 35 } : c)) });
+    ok('Z14', editedWhilePaused.status === 200 && editedWhilePaused.data.paused === true, JSON.stringify(editedWhilePaused.data));
+    const zsnap = await ST.linesOf((await prisma.salaryStructureVersion.findFirst({ where: { employeeId: emp.id, effectiveFrom: '2027-01-01' } })).id);
+    ok('Z15', zsnap && zsnap.definition && zsnap.definition.paused === undefined && zsnap.structureName === ESIDEF.name, JSON.stringify(zsnap && zsnap.definition));
+    ok('Z16', (await call('POST', '/payroll/structures/st_nothere/pause')).status === 404);
+
+    // resume: usable again
+    const resumed = await call('POST', `/payroll/structures/${zid}/resume`);
+    ok('Z17', resumed.status === 200 && !resumed.data.paused, JSON.stringify(resumed.data));
+    const back = await call('PUT', `/payroll/structure/${emp.id}`, { payMode: 'Package', monthlyCtc: 15000, structureId: zid, effectiveFrom: '2027-03' });
+    ok('Z18', back.status === 200 && back.data.version.hra === 2625 && back.data.version.esiEmployer === 444 && back.data.version.specialAllowance === 3531, JSON.stringify(back.data.version || back.data));
+    const aud = await prisma.auditLog.findMany({ where: { entityId: zid, action: { in: ['Salary structure paused', 'Salary structure resumed'] } } });
+    ok('Z19', aud.length === 2, JSON.stringify(aud.map((a) => a.action)));
   } finally {
     const versions = await prisma.salaryStructureVersion.findMany({ where: { employeeId: emp.id }, select: { id: true } });
     for (const v of versions) await ST.setLines(v.id, null); // eslint-disable-line no-await-in-loop

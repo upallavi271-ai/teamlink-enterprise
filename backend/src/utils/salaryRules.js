@@ -153,5 +153,5 @@ function structureFromRow(ss) {
 }
 
 module.exports = {
-  PT_SLAB, PT_STATE, DEFAULT_RULES, professionalTaxFor, computeStructure, structureFromRow, rulesFrom, ctcSum,
+  PT_SLAB, PT_STATE, DEFAULT_RULES, professionalTaxFor, computeStructure, structureFromRow, rulesFrom, ctcSum, esiInsideCtc,
 };

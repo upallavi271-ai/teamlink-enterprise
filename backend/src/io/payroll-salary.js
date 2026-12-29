@@ -183,6 +183,9 @@ function plan(versions, x, cfg, rules = new Map(), notes = new Map(), templates 
     }
     const ctcChanged = Math.round(annual) !== Math.round(Number(base.ctc) || 0);
     const live = templates.get(baseNote.structureId);
+    if (live && ST.isPaused(live) && ctcChanged) {
+      return { error: { field: 'Monthly CTC', message: ST.pausedMessage(live) } };
+    }
     // the file's "Other Deductions" is the whole figure, as the export writes it
     const wholeOther = x.otherDeductions !== null ? x.otherDeductions : base.otherDeductions;
     const built = ST.versionData({

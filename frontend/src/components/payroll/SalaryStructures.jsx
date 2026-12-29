@@ -204,6 +204,20 @@ export default function SalaryStructures({ isAdmin, onChanged }) {
     } catch (err) { setError(err.response?.data?.error || 'Could not delete the structure.'); }
   }
 
+  // Pause / Resume (founder 2026-12-29): a paused structure cannot be chosen or used for a new salary; saved salaries on it stay as they are.
+  async function pause(t, paused) {
+    if (paused) {
+      const used = t.usedBy ? ` ${t.usedBy} employee(s) are on it now; their saved salaries stay exactly as they are.` : '';
+      if (!window.confirm(`Pause the salary structure "${t.name}"? Nobody can be put on it and no new salary can be worked out from it until you resume it.${used}`)) return;
+    }
+    setError(''); setMessage('');
+    try {
+      await api.post(`/payroll/structures/${t.id}/${paused ? 'pause' : 'resume'}`);
+      setMessage(`"${t.name}" ${paused ? 'paused' : 'resumed'}.`);
+      load(); onChanged?.();
+    } catch (err) { setError(err.response?.data?.error || `Could not ${paused ? 'pause' : 'resume'} the structure.`); }
+  }
+
   return (
     <Panel style={{ marginTop: 16 }}>
       <PanelHead title="Extra salary structures">
@@ -216,14 +230,15 @@ export default function SalaryStructures({ isAdmin, onChanged }) {
       {error && <div className="error-text" style={{ padding: '8px 18px 0' }}>{error}</div>}
       {data && data.structures.length === 0 && <EmptyMini>No extra structure yet.</EmptyMini>}
       {data && data.structures.map((t) => (
-        <div className="st-item" key={t.id} data-testid="st-item">
+        <div className={`st-item${t.paused ? ' st-paused' : ''}`} key={t.id} data-testid="st-item">
           <div style={{ minWidth: 0 }}>
-            <b>{t.name}</b> <span className="cell-muted" style={{ fontSize: 11.5 }}>· {t.usedBy} employee(s)</span>
+            <b>{t.name}</b> <span className="cell-muted" style={{ fontSize: 11.5 }}>· {t.usedBy} employee(s)</span>{t.paused && <span className="st-pill-paused" title="Cannot be chosen or used for a new salary until it is resumed">Paused</span>}
             <div className="cell-muted st-summary">{structureSummary(t)}</div>
           </div>
           {isAdmin && (
             <div className="st-actions">
               <button className="btn btn-sm" onClick={() => { setMessage(''); setEditing(t); }}>Edit</button>
+              <button className="btn btn-sm" onClick={() => pause(t, !t.paused)} data-testid="st-pause">{t.paused ? 'Resume' : 'Pause'}</button>
               <button className="btn btn-sm" onClick={() => remove(t)}>Delete</button>
             </div>
           )}

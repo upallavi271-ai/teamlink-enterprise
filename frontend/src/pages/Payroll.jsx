@@ -320,7 +320,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
           <label>Salary structure</label>
           <Combo value={structureId || 'standard'} onChange={(e) => chooseStructure(e.target.value)} aria-label="Salary structure">
             <option value="standard">Standard Package</option>
-            {structures.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            {structures.map((t) => <option key={t.id} value={t.id} disabled={!!t.paused && !(saved && saved.structureId === t.id)}>{t.paused ? `${t.name} (paused)` : t.name}</option>)}
             {deleted && <option value={deleted.structureId}>{`${deleted.structureName} (deleted)`}</option>}
           </Combo>
         </div>

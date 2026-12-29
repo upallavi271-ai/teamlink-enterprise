@@ -18,7 +18,7 @@
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
 const prisma = require('../db');
-const { professionalTaxFor, rulesFrom } = require('./salaryRules');
+const { professionalTaxFor, rulesFrom, esiInsideCtc, ctcSum } = require('./salaryRules');
 
 const TEMPLATE = 'payroll.salaryTemplate:';
 const LINES = 'payroll.structureLines:';
@@ -105,7 +105,10 @@ function cleanDefinition(input, policy) {
 }
 
 // A definition + a monthly CTC -> every figure. Pure. `ok: false` with `error` when the parts do not fit the CTC.
-function compute(definition, monthlyCtc) {
+// `esi` = { cfg, esiApplicable }: THE COMPANY ESI IS PART OF THE CTC here too (founder 2026-12-15 for the Standard Package, 2026-12-29 for these
+// structures: "ESI 1" still added it on top). The one "rest" component gives up what the company pays as ESI, with the same rule and
+// rounding as the Standard Package (salaryRules.esiInsideCtc). Without `esi` nothing is taken off (the old behaviour).
+function compute(definition, monthlyCtc, esi = null) {
   const d = definition;
   const ctc = Math.max(0, Math.round(Number(monthlyCtc) || 0));
   const basicRow = d.components.find((c) => isBasic(c.name));
@@ -122,7 +125,11 @@ function compute(definition, monthlyCtc) {
   const gratuity = d.gratuity.on ? Math.round((basic * d.gratuity.pct) / 100) : 0;
   const earningRows = d.components.filter((c) => c.kind === 'earning');
   const named = earningRows.reduce((n, c) => n + (c.calc === 'rest' ? 0 : amountOf(c)), 0);
-  const left = ctc - named - employerPf - gratuity;
+  const gross0 = ctc - employerPf - gratuity;
+  const inside = esi ? esiInsideCtc(gross0, esi.cfg, esi.esiApplicable) : null;
+  const esiCut = inside ? gross0 - inside.gross : 0;
+  const esiEmployer = inside ? inside.esiEmployer : 0;
+  const left = ctc - named - employerPf - gratuity - esiCut;
   const earnings = earningRows.map((c) => ({ name: c.name, column: columnOf(c.name), amount: c.calc === 'rest' ? left : amountOf(c) }));
   const gross = total(earnings);
   const deductionLines = d.components.filter((c) => c.kind === 'deduction').map((c) => ({
@@ -136,12 +143,13 @@ function compute(definition, monthlyCtc) {
   const net = gross - deductions;
   let error = null;
   if (!(ctc > 0)) error = 'Enter the monthly CTC.';
-  else if (left < 0) error = `The components, PF and gratuity add up to ₹${(ctc - left).toLocaleString('en-IN')}, more than the monthly CTC of ₹${ctc.toLocaleString('en-IN')}.`;
+  else if (left < 0) error = `The components, PF, gratuity${esiCut > 0 ? ' and the company ESI' : ''} add up to ₹${(ctc - left).toLocaleString('en-IN')}, more than the monthly CTC of ₹${ctc.toLocaleString('en-IN')}.`;
   else if (net < 0) error = 'The deductions are more than the gross pay.';
   return {
     ok: !error, error, monthlyCtc: ctc, annualCtc: ctc * 12,
     basic, hra: column('hra'), bonus: column('bonus'), conveyance: column('conveyance'), special: column('specialAllowance'),
-    gross, employeePf, professionalTax, otherDeductions, deductions, net, employerPf, gratuity, ctcCheck: gross + employerPf + gratuity,
+    gross, employeePf, professionalTax, otherDeductions, deductions, net, employerPf, gratuity, esiEmployer,
+    ctcCheck: ctcSum({ monthlyCtc: ctc, gross, employerPf, gratuity, esiEmployer }),
     earnings, deductionLines,
   };
 }
@@ -158,9 +166,9 @@ function breakupOfResult(res, structureName) {
 // A saved salary on a structure: the fields of a SalaryStructureVersion plus the note kept with it. esiFor comes from salaryVersions.
 // `extraOther` = "Other deductions" typed on the employee's salary, on top of the structure's own deductions.
 function versionData({ structureId, definition, annualCtc, cfg, esiApplicable, tds, extraOther, esiFor }) {
-  const res = compute(definition, (Number(annualCtc) || 0) / 12);
-  if (!res.ok) return { error: res.error };
   const applicable = esiApplicable === true || esiApplicable === false ? esiApplicable : null;
+  const res = compute(definition, (Number(annualCtc) || 0) / 12, { cfg, esiApplicable: applicable });
+  if (!res.ok) return { error: res.error };
   const esi = esiFor(res.gross, cfg, applicable);
   const extra = Math.max(0, Math.round(Number(extraOther) || 0));
   return {
@@ -172,7 +180,7 @@ function versionData({ structureId, definition, annualCtc, cfg, esiApplicable, t
       tds: tds === null || tds === undefined || tds === '' ? null : Math.max(0, Math.round(Number(tds) || 0)),
       otherDeductions: res.otherDeductions + extra,
     },
-    snapshot: { structureId, structureName: definition.name, definition, earnings: res.earnings, deductions: res.deductionLines },
+    snapshot: { structureId, structureName: definition.name, definition: withoutPause(definition), earnings: res.earnings, deductions: res.deductionLines },
   };
 }
 
@@ -204,9 +212,20 @@ function breakupWithNames(base, snapshot, row) {
   const deductions = base.employeePf + base.professionalTax + total(lines);
   return {
     ...base, conveyance: Number(row.conveyance) || 0, gross, deductions, net: gross - deductions, otherDeductions: total(lines),
-    ctcCheck: gross + base.employerPf + base.gratuity, valid: true, structureName: snapshot.structureName,
+    ctcCheck: ctcSum({ monthlyCtc: base.monthlyCtc, gross, employerPf: base.employerPf, gratuity: base.gratuity, esiEmployer: base.esiEmployer }), valid: true, structureName: snapshot.structureName,
     lines: { earnings, deductions: lines },
   };
+}
+
+// ---- paused structures (founder 2026-12-29: "Pause and Resume, and a paused structure must not work") -------------------------------
+// A paused structure cannot be chosen for anybody and cannot work out a new salary (a new CTC, or a person moved onto it). Salaries already
+// saved on it stay exactly as they are and payroll keeps reading them; Resume makes it usable again. The flag lives in the structure's own record.
+const isPaused = (t) => !!(t && t.paused);
+const pausedMessage = (t) => `The salary structure "${(t && t.name) || ''}" is paused, so it cannot be used. Resume it under Extra salary structures, or choose another structure.`;
+function withoutPause(t) {
+  if (!t || typeof t !== 'object') return t;
+  const { paused, pausedAt, pausedByName, ...rest } = t; // eslint-disable-line no-unused-vars
+  return rest;
 }
 
 // ---- storage -----------------------------------------------------------------------------------------------------------------------
@@ -225,9 +244,20 @@ async function get(id, db = prisma) {
 }
 async function save(id, definition, actor, db = prisma) {
   const useId = id || `st_${crypto.randomBytes(8).toString('hex')}`;
-  const data = { value: JSON.stringify(definition), updatedById: (actor && actor.id) || null, updatedByName: (actor && actor.name) || null };
+  // editing a structure does not un-pause it (or pause it)
+  const before = id ? parse(await db.appSetting.findUnique({ where: { key: TEMPLATE + useId } })) : null;
+  const stored = before && before.paused ? { ...definition, paused: true, pausedAt: before.pausedAt || null, pausedByName: before.pausedByName || null } : definition;
+  const data = { value: JSON.stringify(stored), updatedById: (actor && actor.id) || null, updatedByName: (actor && actor.name) || null };
   await db.appSetting.upsert({ where: { key: TEMPLATE + useId }, update: data, create: { key: TEMPLATE + useId, ...data } });
-  return { ...definition, id: useId };
+  return { ...stored, id: useId };
+}
+async function setPaused(id, paused, actor, db = prisma) {
+  const t = parse(await db.appSetting.findUnique({ where: { key: TEMPLATE + id } }));
+  if (!t) return null;
+  const next = withoutPause(t);
+  if (paused) { next.paused = true; next.pausedAt = new Date().toISOString(); next.pausedByName = (actor && actor.name) || null; }
+  await db.appSetting.update({ where: { key: TEMPLATE + id }, data: { value: JSON.stringify(next), updatedById: (actor && actor.id) || null, updatedByName: (actor && actor.name) || null } });
+  return { ...next, id };
 }
 const remove = (id, db = prisma) => db.appSetting.deleteMany({ where: { key: TEMPLATE + id } });
 
@@ -252,5 +282,5 @@ async function setLines(versionId, snapshot, db = prisma) {
 
 module.exports = {
   STANDARD, COLUMNS, columnOf, cleanDefinition, compute, breakupOfResult, versionData, matches, splitOther, extraOtherOf, breakupWithNames,
-  list, get, save, remove, linesFor, linesOf, setLines,
+  list, get, save, remove, linesFor, linesOf, setLines, isPaused, pausedMessage, setPaused,
 };

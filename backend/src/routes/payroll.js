@@ -428,6 +428,10 @@ router.put('/structure/:employeeId', requirePerm(null, 'hrms', 'Payroll & Compen
   // version's stored components carry over as overrides.
   const overrides = {};
   const ctcGiven = (body.monthlyCtc != null && body.monthlyCtc !== '') || (body.ctc != null && body.ctc !== '');
+  // a paused structure works nothing out: not for a person moved onto it, not for a new CTC. Saved salaries on it stay as they are.
+  if (custom && ST.isPaused(custom.definition) && (structureChanged || !base || (ctcGiven && annual !== (Number(base.ctc) || 0)))) {
+    return res.status(400).json({ error: ST.pausedMessage(custom.definition) });
+  }
   if (!ctcGiven && !structureChanged && base && payMode === 'Package' && Number(base.basic) > 0) COMPONENT_FIELDS.forEach((f) => { overrides[f] = Number(base[f]) || 0; });
   const typed = body.components && typeof body.components === 'object' ? body.components : {};
   for (const f of COMPONENT_FIELDS) {
@@ -524,9 +528,12 @@ router.post('/structures/preview', requirePerm(null, 'hrms', 'Payroll & Compensa
   const saved = body.structureId ? await ST.get(String(body.structureId)) : null;
   const typed = saved || body.definition;
   if (!typed) return res.status(404).json({ error: 'That salary structure no longer exists.' });
-  const cleaned = ST.cleanDefinition({ ...typed, name: typed.name || 'New structure' }, await getPolicy());
+  if (saved && ST.isPaused(saved)) return res.json({ error: ST.pausedMessage(saved), breakup: null, paused: true });
+  const policy = await getPolicy();
+  const cleaned = ST.cleanDefinition({ ...typed, name: typed.name || 'New structure' }, policy);
   if (cleaned.error) return res.json({ error: cleaned.error, breakup: null });
-  const result = ST.compute(cleaned.definition, Number(body.monthlyCtc) || 0);
+  // the same figures a save would store: company ESI inside the CTC
+  const result = ST.compute(cleaned.definition, Number(body.monthlyCtc) || 0, { cfg: policy, esiApplicable: body.esiApplicable === true || body.esiApplicable === false ? body.esiApplicable : null });
   let breakup = ST.breakupOfResult(result, cleaned.definition.name);
   if (!result.error && breakup) {
     const named = breakup.lines.deductions.reduce((n, x) => n + x.amount, 0);
@@ -558,6 +565,15 @@ async function saveStructure(req, res, id) {
 const configureStructures = requirePerm(null, 'hrms', 'Payroll & Compensation', 'configure');
 router.post('/structures', configureStructures, (req, res) => saveStructure(req, res, null));
 router.put('/structures/:id', configureStructures, (req, res) => saveStructure(req, res, req.params.id));
+// Pause / Resume (founder 2026-12-29): a paused structure cannot be chosen or used for a new salary; saved salaries stay.
+async function pauseStructure(req, res, paused) {
+  const t = await ST.setPaused(req.params.id, paused, req.user);
+  if (!t) return res.status(404).json({ error: 'That salary structure no longer exists.' });
+  await logAudit({ userId: req.user.id, action: paused ? 'Salary structure paused' : 'Salary structure resumed', entity: 'SalaryTemplate', entityId: t.id, toValue: t.name });
+  return res.json(t);
+}
+router.post('/structures/:id/pause', configureStructures, (req, res) => pauseStructure(req, res, true));
+router.post('/structures/:id/resume', configureStructures, (req, res) => pauseStructure(req, res, false));
 router.delete('/structures/:id', configureStructures, async (req, res) => {
   const t = await ST.get(req.params.id);
   if (!t) return res.status(404).json({ error: 'That salary structure no longer exists.' });
