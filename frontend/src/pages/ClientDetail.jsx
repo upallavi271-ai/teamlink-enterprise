@@ -873,7 +873,7 @@ export default function ClientDetail() {
         {mayTick && ticked.size > 0 && (
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', margin: '8px 0' }}>
             <b>{`${ticked.size} requirement${ticked.size === 1 ? '' : 's'} ticked`}</b>
-            {kinds.includes('assign-tl') && <button type="button" className="btn btn-sm btn-primary" onClick={() => setAssignKind('assign-tl')}>Assign team leads</button>}
+            {kinds.includes('assign-tl') && c.clientType !== 'Internal' && <button type="button" className="btn btn-sm btn-primary" onClick={() => setAssignKind('assign-tl')}>Assign team leads</button>}
             {kinds.includes('assign-recruiter') && <button type="button" className="btn btn-sm" onClick={() => setAssignKind('assign-recruiter')}>Assign recruiters</button>}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTicked(new Set())}>Clear</button>
           </div>

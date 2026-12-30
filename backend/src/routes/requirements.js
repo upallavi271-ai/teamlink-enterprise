@@ -239,7 +239,7 @@ function requirementNextAction(r, counts) {
     return { nextAction: 'Complete the client agreement', owner: r.bde ? r.bde.name : (r.accountManager || null), ownerRole: 'BDE' };
   }
   if (!r.recruiterId) {
-    return { nextAction: 'Assign a recruiter', owner: r.tlName || r.stlName || null, ownerRole: 'TL' };
+    return { nextAction: 'Assign a recruiter', owner: r.internal ? null : (r.tlName || r.stlName || null), ownerRole: r.internal ? 'HR' : 'TL' };
   }
   if (!counts.total) {
     return { nextAction: 'Start sourcing candidates', owner: r.recruiter ? r.recruiter.name : null, ownerRole: 'Recruiter' };
@@ -248,7 +248,7 @@ function requirementNextAction(r, counts) {
     return { nextAction: `Review ${counts.recruiterReview} candidate(s)`, owner: r.recruiter ? r.recruiter.name : null, ownerRole: 'Recruiter' };
   }
   if (counts.tlReview) {
-    return { nextAction: `TL review — ${counts.tlReview} candidate(s)`, owner: r.tlName || null, ownerRole: 'TL' };
+    return { nextAction: `${r.internal ? 'HR' : 'TL'} review — ${counts.tlReview} candidate(s)`, owner: r.internal ? null : (r.tlName || null), ownerRole: r.internal ? 'HR' : 'TL' };
   }
   if (counts.bde) {
     return { nextAction: `Share ${counts.bde} candidate(s) with the client`, owner: r.bde ? r.bde.name : null, ownerRole: 'BDE' };
@@ -930,7 +930,7 @@ function roleViewDefs(user, q = {}) {
     // no recruiter — the TL's tool. "NEEDS A TL": open jobs with no TL at all
     // — Admin / Manager / STL assign a department TL first.
     unassigned: { key: 'unassigned', label: 'Needs a recruiter', hint: bdeSide(user) ? 'Open requirements with a TL but no recruiter yet — the team lead gives them to recruiters' : 'Open requirements with a TL but no recruiter yet — tick them and press Assign recruiter', where: { AND: [NEEDS_RECRUITER_WHERE, LIVE_WHERE] }, test: (r) => needsRecruiter(r) && live(r) },
-    needstl: { key: 'needstl', label: 'Needs a TL', hint: 'Open requirements with no TL yet — tick them and press Assign TL', where: { AND: [NEEDS_TL_WHERE, LIVE_WHERE] }, test: (r) => !effectiveTl(r) && live(r) },
+    needstl: { key: 'needstl', label: 'Needs a TL', hint: 'Open requirements with no TL yet — tick them and press Assign TL', where: { AND: [NEEDS_TL_WHERE, LIVE_WHERE] }, test: (r) => !r.internal && !effectiveTl(r) && live(r) },
     team: { key: 'team', label: 'My Team', hint: "Requirements assigned to you and your team's recruiters", where: team, test: (r) => matches(r, team) },
     myclients: { key: 'myclients', label: 'My Clients', hint: 'Requirements of the clients you own', where: null, test: () => true },
     joined: { key: 'joined', label: 'Joined / Billing', hint: 'Requirements with joined candidates — the ones that bill', where: null, test: () => true },
@@ -989,18 +989,20 @@ function roleViewDefs(user, q = {}) {
 // "Needs a TL" — it is "Needs a recruiter". The two wheres below are rebuilt
 // from the team-lead directory on every request (refreshNeeds, below).
 const NO_RECRUITER = [{ recruiterId: null }, { OR: [{ recruiterIds: null }, { recruiterIds: '' }] }];
-let NEEDS_TL_WHERE = { tlId: null };
-let NEEDS_RECRUITER_WHERE = { AND: [{ tlId: { not: null } }, ...NO_RECRUITER] };
+// TEAMLINK'S OWN OPENINGS ARE HR'S (owner 2026-12-30: "for hr dont keep any tl assign"): they never need a team lead, only a recruiter.
+const INTERNAL_NO_TL = "TeamLink's own openings are run by HR: there is no team lead to assign.";
+let NEEDS_TL_WHERE = { internal: false, tlId: null };
+let NEEDS_RECRUITER_WHERE = { AND: [{ OR: [{ tlId: { not: null } }, { internal: true }] }, ...NO_RECRUITER] };
 function refreshNeeds() {
   const raw = defaultTl.singleDepartmentNames();
   NEEDS_TL_WHERE = raw.length
-    ? { AND: [{ tlId: null }, { OR: [{ department: null }, { department: { notIn: raw } }] }] }
-    : { tlId: null };
-  NEEDS_RECRUITER_WHERE = { AND: [raw.length ? { OR: [{ tlId: { not: null } }, { department: { in: raw } }] } : { tlId: { not: null } }, ...NO_RECRUITER] };
+    ? { AND: [{ internal: false }, { tlId: null }, { OR: [{ department: null }, { department: { notIn: raw } }] }] }
+    : { internal: false, tlId: null };
+  NEEDS_RECRUITER_WHERE = { AND: [{ OR: [{ tlId: { not: null } }, { internal: true }, ...(raw.length ? [{ department: { in: raw } }] : [])] }, ...NO_RECRUITER] };
 }
 // A job has a TL when one is named, or its department has exactly one.
 const effectiveTl = (r) => (r && r.tlId ? { id: r.tlId } : defaultTl.defaultFor(r && r.department));
-const needsRecruiter = (r) => !!r && !!effectiveTl(r) && !r.recruiterId && !csv(r.recruiterIds).length;
+const needsRecruiter = (r) => !!r && (r.internal || !!effectiveTl(r)) && !r.recruiterId && !csv(r.recruiterIds).length;
 
 // "MY" as a where — the ?mine=1 filter and the My Requirements tab (review
 // #3 §4) share it, so the tab count and the tab's rows can never disagree.
@@ -1146,8 +1148,8 @@ async function enrichRows(found, user, { activity = false } = {}) {
       client: clientForRole(rest.client, policy),
       commercial: r.internal ? undefined : commercialOf(rest.client, policy),
       // The department's ONE team lead stands in for an empty TL (default TL).
-      tlName: r.tlId ? (people.get(r.tlId) || r.tl || null) : ((defaultTl.defaultFor(r.department) || {}).name || r.tl || null),
-      tlIsDefault: !r.tlId && !!defaultTl.defaultFor(r.department),
+      tlName: r.tlId ? (people.get(r.tlId) || r.tl || null) : (r.internal ? null : ((defaultTl.defaultFor(r.department) || {}).name || r.tl || null)),
+      tlIsDefault: !r.internal && !r.tlId && !!defaultTl.defaultFor(r.department),
       // SEVERAL TEAM LEADS (2026-10-14): tlId stays the main one; the rest are 'also assigned'.
       extraTlIds: RT.extrasOf(r.id),
       extraTlNames: RT.extrasOf(r.id).map((id) => people.get(id)).filter(Boolean),
@@ -1218,7 +1220,7 @@ async function enrichRows(found, user, { activity = false } = {}) {
       // Plain-words owner gap for the row badge (change list §22 "No owner").
       // Every OPEN (not Closed) job can be given its TL / recruiter - also one waiting for the client agreement, a draft or a
       // paused one (founder 2026-10-30: "req open lo vunna kuda closed ani chupisthundhi, assign cheyyadaniki raavatledhu").
-      row.needs = r.status !== 'CLOSED' ? (!effectiveTl(r) ? 'tl' : (needsRecruiter(r) ? 'recruiter' : null)) : null;
+      row.needs = r.status !== 'CLOSED' ? (!r.internal && !effectiveTl(r) ? 'tl' : (needsRecruiter(r) ? 'recruiter' : null)) : null;
       // §8.2 Days Open (live requirements only) and the 15+ days overdue flag.
       row.daysOpen = row.live ? row.ageDays : null;
       row.ageOverdue = row.live && row.ageDays !== null && row.ageDays >= 15;
@@ -2176,6 +2178,7 @@ router.post('/bulk', async (req, res, next) => {
       const base = { id, reqCode: r ? r.reqCode : null, title: r ? r.title : null };
       if (!r) { results.push({ ...base, ok: false, error: 'Requirement not found' }); continue; }
       if (!matches(r, scopeW)) { results.push({ ...base, ok: false, error: 'Outside your access' }); continue; }
+      if (action === 'assign-tl' && r.internal) { results.push({ ...base, ok: false, error: INTERNAL_NO_TL }); continue; }
       const unclaimed = !r.tlId && !r.recruiterId && !r.recruiterIds;
       const owned = s.global || isAssignedTo(user, r) || (perm === 'assign' && unclaimed) || (action === 'assign-tl' && bdeSide(user) && !r.internal);
       // the shared Medical clients (founder 2026-12-04): the other desk's TL gives the job to their own recruiters (crossDesk below)
@@ -2204,7 +2207,8 @@ router.post('/bulk', async (req, res, next) => {
       const field = action === 'assign-tl' ? 'tlId' : 'recruiterId';
       const teamIds = targets ? targets.map((t) => t.id) : null;
       // The job's TL — or, when none is named, its department's one default TL.
-      const eff = r.tlId ? { id: r.tlId } : defaultTl.defaultFor(r.department);
+      // TeamLink's own opening is HR's: no team lead and no team-lead rule about who may be its recruiter (owner 2026-12-30).
+      const eff = r.internal ? null : (r.tlId ? { id: r.tlId } : defaultTl.defaultFor(r.department));
       const wantTlExtras = action === 'assign-tl' ? (tlTargets ? tlTargets.slice(1).map((t) => t.id) : []) : null;
       if (action === 'assign-tl' && r.tlId === target.id && RT.extrasOf(r.id).join(',') === wantTlExtras.join(',')) { results.push({ ...base, ok: false, skipped: true, error: `Already with ${tlTargets ? tlTargets.map((t) => t.name).join(', ') : target.name}` }); continue; }
       if (action === 'assign-tl' ? false : teamIds ? (r.recruiterId === teamIds[0] && csv(r.recruiterIds).join(',') === teamIds.slice(1).join(',')) : r[field] === target.id) { results.push({ ...base, ok: false, skipped: true, error: `Already with ${target.name}` }); continue; }
@@ -2221,7 +2225,7 @@ router.post('/bulk', async (req, res, next) => {
       if (viaShared && !crossDesk) { results.push({ ...base, ok: false, error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' }); continue; }
       const jobTlIds = [...new Set([eff && eff.id, ...RT.tlsOf(r)].filter(Boolean))]; // the main team lead (or the department's default) and the ones also assigned
       // eslint-disable-next-line no-await-in-loop
-      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target));
+      let misfit = action === 'assign-recruiter' && !r.internal && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target));
       if (misfit && r.clientId && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         deskTls = await otherDeskTls(targets || [target], tlTeam);
@@ -2798,10 +2802,10 @@ router.post('/:id/copy', JC.requireJobCreate({ needs: 'any', internalOf: (req) =
   // The creator sits on the chain in their own role (same as Add job); every
   // other assignment, date and posting row starts empty.
   const role = scopeOf(req.user).atsRole;
-  if (role === 'TL') { data.tlId = req.user.id; data.tl = req.user.name || null; }
+  if (role === 'TL' && !before.internal) { data.tlId = req.user.id; data.tl = req.user.name || null; }
   if (role === 'STL') { data.stlId = req.user.id; data.stl = req.user.name || null; }
   if (role === 'BDE' && !before.internal) data.bdeId = req.user.id;
-  await defaultTl.applyDefault(data); // department with one team lead -> that TL
+  if (!before.internal) await defaultTl.applyDefault(data); // department with one team lead -> that TL
   const copy = await prisma.requirement.create({
     data: {
       ...data,
@@ -3695,16 +3699,17 @@ router.post('/', JC.requireJobCreate({ needs: 'any', internalOf: hrInternalInten
   // saved. Whoever raises it is put on the chain in their own role when that
   // slot is empty; an explicit choice is never overridden.
   const role = scopeOf(req.user).atsRole;
-  if (role === 'TL' && !data.tlId && !isBdeTlUser(req.user)) { data.tlId = req.user.id; data.tl = data.tl || req.user.name || null; }
+  if (role === 'TL' && !data.tlId && !data.internal && !isBdeTlUser(req.user)) { data.tlId = req.user.id; data.tl = data.tl || req.user.name || null; }
   if (role === 'STL' && !data.stlId) { data.stlId = req.user.id; data.stl = data.stl || req.user.name || null; }
   if ((role === 'BDE' || isBdeTlUser(req.user)) && !data.internal && !data.bdeId) data.bdeId = req.user.id;
   // A department with ONE team lead gives that TL to the job (default TL).
   const autoTl = await defaultTl.applyDefault(data);
+  if (data.internal) { data.tlId = null; data.tl = null; }
 
   const assigneeProblem = await badAssignee(data);
   if (assigneeProblem) return res.status(400).json({ error: assigneeProblem });
-  const newExtraTls = extraTlsOf(req.body);
-  if (Array.isArray(req.body.tlIds)) {
+  const newExtraTls = data.internal ? undefined : extraTlsOf(req.body);
+  if (!data.internal && Array.isArray(req.body.tlIds)) {
     const tlCheck = await checkTlTeam(req.body.tlIds, null);
     if (tlCheck.error) return res.status(400).json({ error: tlCheck.error });
     if (data.tlId) data.tl = tlCheck.names.get(data.tlId) || data.tl || null;
@@ -3976,6 +3981,8 @@ router.put('/:id', JC.requireJobManage(), requirePerm('ats', 'requirements', 'Re
     const touchedAssignment = ASSIGNMENT_FIELDS
       .filter((k) => k in data && !sameValue(data[k], before[k]));
     let wantTlExtras = extraTlsOf(req.body);
+    // TeamLink's own openings take no new team lead
+    if (before.internal) { if (data.tlId && data.tlId !== before.tlId) { delete data.tlId; delete data.tl; } wantTlExtras = undefined; }
     if (wantTlExtras !== undefined && RT.extrasOf(before.id).join(',') !== wantTlExtras.join(',') && !touchedAssignment.includes('tlId')) touchedAssignment.push('tlId');
     if (touchedAssignment.length && !perms.assign) {
       return res.status(403).json({
@@ -4175,12 +4182,14 @@ router.post('/:id/assign', requirePerm('ats', 'requirements', 'Requirement Detai
     data.tl = data.tlId ? (tlCheck.names.get(data.tlId) || null) : null;
   }
 
+  if (before.internal && ((data.tlId && data.tlId !== before.tlId) || (wantTlExtras && wantTlExtras.length))) return res.status(400).json({ error: INTERNAL_NO_TL });
+
   // Assigning a recruiter to a live requirement advances the workflow.
   const willHaveRecruiter = (data.recruiterId !== undefined ? data.recruiterId : before.recruiterId)
     || csv(data.recruiterIds !== undefined ? data.recruiterIds : before.recruiterIds).length;
   if (willHaveRecruiter && before.status === 'OPEN') data.status = 'RECRUITER_ASSIGNED';
   // The department's one default TL is written onto the job with its recruiter.
-  if (willHaveRecruiter && !(data.tlId !== undefined ? data.tlId : before.tlId)) {
+  if (willHaveRecruiter && !before.internal && !(data.tlId !== undefined ? data.tlId : before.tlId)) {
     const dtl = defaultTl.defaultFor(before.department);
     if (dtl) { data.tlId = dtl.id; data.tl = dtl.name; }
   }
@@ -4235,7 +4244,7 @@ async function assignOwnTeam(req, res, before) {
   const main = before.recruiterId && others.includes(before.recruiterId) ? before.recruiterId : (all[0] || null);
   const data = { recruiterId: main, recruiterIds: all.filter((id) => id !== main).join(',') || null };
   if (main && before.status === 'OPEN') data.status = 'RECRUITER_ASSIGNED';
-  if (!before.tlId) { const dtl = defaultTl.defaultFor(before.department); data.tlId = dtl ? dtl.id : user.id; data.tl = dtl ? dtl.name : user.name; }
+  if (!before.tlId && !before.internal) { const dtl = defaultTl.defaultFor(before.department); data.tlId = dtl ? dtl.id : user.id; data.tl = dtl ? dtl.name : user.name; }
   if (data.recruiterId === (before.recruiterId || null) && (data.recruiterIds || null) === (csv(before.recruiterIds).join(',') || null)) return res.json({ ...before, tlIds: RT.tlsOf(before) });
   const requirement = await prisma.requirement.update({ where: { id: before.id }, data });
   if (requirement.tlId && requirement.tlId !== user.id && !RT.extrasOf(requirement.id).includes(user.id)) await RT.setExtras(requirement.id, requirement.tlId, [...RT.extrasOf(requirement.id), user.id]);

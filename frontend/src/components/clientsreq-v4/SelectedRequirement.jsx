@@ -92,7 +92,7 @@ export default function SelectedRequirement({
 
       <div className="crq4-sel-kvs">
         {kv('Openings', `${nf(r.openings || 1)}${r.filled ? ` · ${nf(r.filled)} filled` : ''}`)}
-        {kv('Team lead', <PersonName name={r.tlName} others={r.extraTlNames} full tone="red" live={live} />)}
+        {!r.internal && kv('Team lead', <PersonName name={r.tlName} others={r.extraTlNames} full tone="red" live={live} />)}
         {kv('Recruiter', <PersonName name={r.workedBy} others={r.coRecruiterNames} full tone="amber" live={live} />)}
         {r.bde?.name && kv('Client manager', r.bde.name)}
         {kv('Priority', r.priority ? <PriorityChip value={r.priority} /> : null)}

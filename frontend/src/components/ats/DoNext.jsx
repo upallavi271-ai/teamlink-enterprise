@@ -78,7 +78,7 @@ export function ReqWork({ requirementId, inProcess = 0, onChanged }) {
       <div className="do-btns">
         {p.pipelineEdit && r.status !== 'CLOSED' && <button type="button" className="btn btn-sm btn-primary" aria-expanded={add} onClick={() => setAdd(!add)}>Add candidate</button>}
         {p.assign && kinds.includes('assign-recruiter') && <button type="button" className="btn btn-sm" onClick={() => setGive('assign-recruiter')}>Give to a recruiter</button>}
-        {p.assign && kinds.includes('assign-tl') && <button type="button" className="btn btn-sm" onClick={() => setGive('assign-tl')}>Give to a team lead</button>}
+        {p.assign && !r.internal && kinds.includes('assign-tl') && <button type="button" className="btn btn-sm" onClick={() => setGive('assign-tl')}>Give to a team lead</button>}
         <button type="button" className="btn btn-sm" onClick={() => setLog(true)}>Follow-ups</button>
         <JobLifecycleBar requirementId={requirementId} onChanged={changed} />
       </div>

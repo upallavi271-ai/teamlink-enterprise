@@ -871,7 +871,8 @@ export default function Requirements() {
         // SEVERAL TEAM LEADS (2026-10-14): the main one, then "+2"; hover shows everyone.
         return (
           <td key={c.key} className="jl-people" title={r.extraTlNames?.length ? [r.tlName, ...r.extraTlNames].filter(Boolean).join(', ') : undefined}>
-            <PersonName name={r.tlName} others={r.extraTlNames} tone="red" live={r.live !== false} />
+            {/* TeamLink's own opening is HR's: no team lead to name (owner 2026-12-30) */}
+            {r.internal && !r.tlName ? <span className="cell-muted">—</span> : <PersonName name={r.tlName} others={r.extraTlNames} tone="red" live={r.live !== false} />}
           </td>
         );
       case 'recruiter':

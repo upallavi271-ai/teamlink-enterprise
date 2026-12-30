@@ -97,7 +97,7 @@ const directory = () => ({ byDept: snap.byDept, singles: snap.singles, all: snap
 // Fill an EMPTY team lead on a job's data (create / copy / request / import).
 // Returns the TL it put there, or null. Never touches a TL already named.
 async function applyDefault(data) {
-  if (!data || data.tlId) return null;
+  if (!data || data.tlId || data.internal) return null; // TeamLink's own openings are HR's: no team lead (owner 2026-12-30)
   await prime();
   const tl = defaultFor(data.department);
   if (!tl) return null;
@@ -111,6 +111,7 @@ async function applyDefault(data) {
 // the new department's default (or off it, if the new department has none);
 // any other TL — a manual choice — stays.
 function tlAfterDepartmentChange(job, newDepartment) {
+  if (job.internal) return undefined;
   const old = job.tlId ? defaultFor(job.department) : null;
   if (!job.tlId) {
     const next = defaultFor(newDepartment);

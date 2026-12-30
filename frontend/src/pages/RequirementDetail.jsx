@@ -1319,7 +1319,7 @@ export default function RequirementDetail() {
               : (r.clientLink ? <Link className="rr-client-link" to={`/clients/${r.clientId}`} title="Open client">{clientName}</Link> : <span>{clientName}</span>)}
             {!r.internal && <ClientPausedBadge lifecycle={r.client?.lifecycle} />}
             <span>{[deptLabel(r.department), r.location].filter(Boolean).join(' · ')}</span>
-            {requirementIsLive(r.status) && (!r.tlId || (!r.recruiterId && !(r.coRecruiters || []).length)) && <span className="rr-unassigned">{!r.tlId ? 'Needs a team lead' : 'Needs a recruiter'}</span>}
+            {requirementIsLive(r.status) && ((!r.internal && !r.tlId) || (!r.recruiterId && !(r.coRecruiters || []).length)) && <span className="rr-unassigned">{!r.internal && !r.tlId ? 'Needs a team lead' : 'Needs a recruiter'}</span>}
             {r.daysOpen !== null && r.daysOpen !== undefined && <span className={`rr-days${r.daysOpen >= 15 ? ' overdue' : ''}`}>{`Open ${r.daysOpen} days`}</span>}
           </div>
         </div>
@@ -1364,7 +1364,7 @@ export default function RequirementDetail() {
           )}
           {/* Department-wise: only this job's department's people are offered. */}
           {/* The BDE side assigns team leads, a team lead assigns recruiters (founder 2026-11-05, reqActions.js assignKinds). */}
-          {p.assign && assignKinds(user).includes('assign-tl') && (!r.tlId || !assignKinds(user).includes('assign-recruiter')) && <button className="btn btn-sm" onClick={() => setBulkAssign('assign-tl')}>{r.tlId ? 'Change team lead' : 'Assign team lead'}</button>}
+          {p.assign && !r.internal && assignKinds(user).includes('assign-tl') && (!r.tlId || !assignKinds(user).includes('assign-recruiter')) && <button className="btn btn-sm" onClick={() => setBulkAssign('assign-tl')}>{r.tlId ? 'Change team lead' : 'Assign team lead'}</button>}
           {p.assign && assignKinds(user).includes('assign-recruiter') && <button className="btn btn-sm" onClick={() => setBulkAssign('assign-recruiter')}>Assign recruiter</button>}
           {/* The one main button: add people to this job. */}
           {p.pipelineEdit && <button className={`btn btn-sm${isNewRequest ? '' : ' btn-primary'}`} onClick={() => setTab('candidates')}>Add candidate</button>}
@@ -1397,7 +1397,7 @@ export default function RequirementDetail() {
           ['Location', r.location || '—'],
           ['Urgency', <PriorityChip key="pr" value={r.priority} />],
           ['Due date', <span key="dl" style={dl.overdue ? { color: 'var(--red)', fontWeight: 600 } : undefined}>{dl.text}</span>],
-          ['Team', [r.tlName || r.tl ? `TL ${[r.tlName || r.tl, ...(r.extraTlNames || [])].join(', ')}` : 'No TL yet', recruiters.length ? recruiters.join(', ') : 'No recruiter yet'].join(' · ')],
+          ['Team', [r.tlName || r.tl ? `TL ${[r.tlName || r.tl, ...(r.extraTlNames || [])].join(', ')}` : (r.internal ? 'HR' : 'No TL yet'), recruiters.length ? recruiters.join(', ') : 'No recruiter yet'].join(' · ')],
         ];
         return (
           <div className="ccr-jobhead" role="group" aria-label="Requirement summary">
@@ -1483,6 +1483,7 @@ export default function RequirementDetail() {
           {people === null && <div className="small-muted" style={{ marginBottom: 8 }}>Loading people…</div>}
           {/* 2026-10-05: any department's team lead; recruiters = that team lead's team, least busy first. */}
           <TeamPickers job={r} value={assign} onChange={setAssign} fallback={peopleList} />
+          {!r.internal && (
           <label className="field">
             <span>Client manager (BDE)</span>
             <Combo value={assign.bdeId} onChange={(e) => setAssign({ ...assign, bdeId: e.target.value })}>
@@ -1490,6 +1491,7 @@ export default function RequirementDetail() {
               {byRole('BDE').map((t) => <option key={t.id} value={t.id}>{t.bdeLabel || t.name}</option>)}
             </Combo>
           </label>
+          )}
           <label className="field">
             <span>Senior team lead</span>
             <Combo value={assign.stlId} onChange={(e) => setAssign({ ...assign, stlId: e.target.value })}>

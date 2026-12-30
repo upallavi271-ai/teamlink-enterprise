@@ -110,7 +110,7 @@ export function secondaryActions(r, { mayExport = false, kinds = BOTH_ASSIGN } =
   if (r.mayEdit) out.push({ key: 'edit', label: 'Edit requirement' });
   if (r.mayAssign) {
     if (kinds.includes('assign-recruiter')) out.push({ key: 'assign-recruiter', label: 'Assign recruiter' });
-    if (kinds.includes('assign-tl')) out.push({ key: 'assign-tl', label: 'Assign team lead' });
+    if (kinds.includes('assign-tl') && !r.internal) out.push({ key: 'assign-tl', label: 'Assign team lead' });
   }
   if (r.mayApprove) {
     if (r.status !== 'CLOSED' && r.status !== 'ON_HOLD') out.push({ key: 'hold', label: 'Put on hold' }); // founder 2026-12-01: a hold option beside open / close

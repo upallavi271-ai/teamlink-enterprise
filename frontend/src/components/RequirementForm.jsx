@@ -1117,9 +1117,10 @@ export default function RequirementForm({
               )}
               <div className="rf-teamhelp">{sendsOnly ? 'Tick the team leads to send this requirement to. It shows on their dashboard; they give it to recruiters and post it.' : 'Pick who works on this requirement. Leave empty to assign later.'}</div>
               <div className="rf-chain">
-                <span>Requirement → Team lead → Recruiter → Client manager (BDE) → Client</span>
-                <Help text="This chain decides who can see the requirement: a recruiter sees the requirements given to them, a team lead the ones they lead, a BDE their clients' requirements." />
+                <span>{internal ? 'Requirement → HR recruiter' : 'Requirement → Team lead → Recruiter → Client manager (BDE) → Client'}</span>
+                <Help text={internal ? "TeamLink's own opening is run by HR: no team lead or client manager." : "This chain decides who can see the requirement: a recruiter sees the requirements given to them, a team lead the ones they lead, a BDE their clients' requirements."} />
               </div>
+              {!internal && (
               <div className="field" id="rf-tls">
                 <span>Team leads<Help text={`Any department's team leads. Tick a department to take all its team leads. The first one is the main team lead; the others see this requirement too.${editing ? ` It stays a ${form.department || ''} requirement whichever department you tick.` : ''}`} /></span>
                 <TlChecklist
@@ -1132,6 +1133,7 @@ export default function RequirementForm({
                   onChange={setTeamLeads}
                 />
               </div>
+              )}
               {/* A client manager (BDE) or the BDE TL does not pick recruiters (founder, 2026-10-23, 2026-11-05): the requirement goes to the team lead, and the team lead
                   gives it to the right recruiters. Everybody else (team leads, managers, admins) keeps this field. */}
               {user?.atsRole !== 'BDE' && !user?.workflow?.bdeTl && (

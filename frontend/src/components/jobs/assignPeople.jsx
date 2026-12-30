@@ -166,6 +166,7 @@ export function TeamPickers({ job, value, onChange, fallback = [] }) {
   const tlList = value.tlIds || (value.tlId ? [value.tlId] : []);
   return (
     <>
+      {!job.internal && (
       <div className="field">
         <span>Team leads</span>
         <TlChecklist
@@ -177,6 +178,7 @@ export function TeamPickers({ job, value, onChange, fallback = [] }) {
           onChange={(list) => onChange({ ...value, tlIds: list, tlId: list[0] || '' })}
         />
       </div>
+      )}
       <div className="field">
         <span>Recruiters</span>
         <RecruiterMulti bench={bench} keep={keep} value={{ recruiterId: value.recruiterId, recruiterIds: value.recruiterIds || [] }} onChange={(r) => onChange({ ...value, ...r })} />
