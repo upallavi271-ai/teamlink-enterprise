@@ -29,7 +29,6 @@ export default function DashNotes() {
   const [editId, setEditId] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [showPaid, setShowPaid] = useState(false);
   const [payFor, setPayFor] = useState(''); // the entry whose paid date is being asked
   const [payDate, setPayDate] = useState(todayIso());
   const [payMode, setPayMode] = useState('Bank Transfer');
@@ -192,10 +191,11 @@ export default function DashNotes() {
           </table>
         </div>
       )}
-      {months.length > 0 && (
+      {(months.length > 0 || paidList.length > 0) && (
         <div style={{ marginTop: 10 }}>
-          <button type="button" className="btn btn-sm" aria-expanded={showMonths} data-testid="acd-paid-months-btn" onClick={() => setShowMonths((o) => !o)}>{showMonths ? 'Hide what we paid, month by month' : 'What we paid, month by month'}</button>
-          {showMonths && (
+          {/* one button for everything paid (founder 2026-12-30: "renduuu same aa kadhaa") */}
+          <button type="button" className="btn btn-sm" aria-expanded={showMonths} data-testid="acd-paid-months-btn" onClick={() => setShowMonths((o) => !o)}>{showMonths ? 'Hide what we paid' : 'What we paid'}</button>
+          {showMonths && months.length > 0 && (
             <div className="tbl-wrap" style={{ marginTop: 8, maxHeight: 300, overflow: 'auto' }}>
               <table data-testid="acd-paid-months">
                 <thead><tr><th>Month</th><th style={{ textAlign: 'right' }}>Bills paid</th><th style={{ textAlign: 'right' }}>Amount paid</th></tr></thead>
@@ -207,12 +207,7 @@ export default function DashNotes() {
             </div>
           )}
           <div className="small-muted" style={{ marginTop: 4 }}>The bills marked paid on Office &amp; Expenses, by the day they were paid (amount after GST and TDS).</div>
-        </div>
-      )}
-      {paidList.length > 0 && (
-        <div style={{ marginTop: 10 }}>
-          <button type="button" className="btn btn-sm" aria-expanded={showPaid} onClick={() => setShowPaid((o) => !o)}>{showPaid ? 'Hide paid entries' : `Paid entries (${paidList.length})`}</button>
-          {showPaid && (
+          {showMonths && paidList.length > 0 && (
             <div className="tbl-wrap" style={{ marginTop: 8, maxHeight: 300, overflow: 'auto' }}>
               <table data-testid="acd-notes-paid">
                 <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Amount</th><th>Paid on</th><th>How</th><th /></tr></thead>
