@@ -22,6 +22,40 @@ export function useSavedQr(owner, onFound) {
   return [saved, save];
 }
 
+// The vendor's bank details as a file (PDF / photo): attach once, open whenever paying by bank.
+export function BankDoc({ owner, doc, setDoc, onError }) {
+  const { kind, name } = owner;
+  useEffect(() => {
+    let live = true;
+    setDoc(null);
+    if (name) api.get('/saved-qr/bank-doc', { params: { kind, name } }).then((r) => { if (live) setDoc(r.data.doc); }).catch(() => {});
+    return () => { live = false; };
+  }, [kind, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function attach(f) {
+    if (!f) return;
+    const fd = new FormData(); fd.append('file', f);
+    try { setDoc((await api.post(`/saved-qr/bank-doc?${new URLSearchParams({ kind, name })}`, fd)).data.doc); } catch (e) { onError(e.response?.data?.error || 'The file could not be attached.'); }
+  }
+  async function view() {
+    try {
+      const r = await api.get('/saved-qr/bank-doc/file', { params: { kind, name }, responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a'); a.href = url; a.download = doc.name || 'bank-details'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch { onError('The file could not be opened.'); }
+  }
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '0 0 12px' }} data-testid="bank-doc">
+      <b>Bank details</b>
+      {doc && <button type="button" className="btn btn-sm" onClick={view}>Open {doc.name}</button>}
+      <label className="btn btn-sm" style={{ cursor: 'pointer' }}>{doc ? 'Replace' : 'Attach PDF / photo'}
+        <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(e.target.files && e.target.files[0]); e.target.value = ''; }} />
+      </label>
+      {doc && <span className="small-muted">by {doc.by} on {String(doc.at).slice(0, 10)}</span>}
+    </div>
+  );
+}
+
 export function SavedQrCard({ saved, amount, onChange, disabled }) {
   // the QR with the amount being paid in it, made again as the amount changes
   const [shown, setShown] = useState(null);

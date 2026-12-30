@@ -8,7 +8,7 @@ import QrScanner from './QrScanner.jsx';
 import { parseUpiQr, appLinks } from '../../../utils/upiQr';
 import { money2, todayIso } from '../../invoices/invFormat';
 import { NEW_BILL, createBill } from './newBill';
-import { qrOwner, useSavedQr, SavedQrCard } from './SavedQr.jsx';
+import { qrOwner, useSavedQr, SavedQrCard, BankDoc } from './SavedQr.jsx';
 import { useVendorDues, DuesList } from './VendorDues.jsx';
 import './smartPay.css';
 
@@ -45,6 +45,9 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
     setRescan(false);
     saveQr(text).catch((e) => setErr(e.response?.data?.error || 'The QR could not be saved for next time.'));
   };
+  const [doc, setDoc] = useState(null); // the payee's bank details file: paying by bank needs no QR
+  const canPay = !!qr || !!doc;
+  const mode = qr ? 'UPI' : 'Bank Transfer';
   const n = Number(pay);
   // paying from a bill: everything pending for that vendor / category, paid oldest first on one proof
   const dues = useVendorDues(!note && billId ? owner : null, billId);
@@ -73,7 +76,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
       try {
         for (const b of covered) {
           await api.post(`/office-expenses/${b.id}/proof?keepStatus=1`, fd);
-          await api.patch(`/office-expenses/${b.id}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: 'UPI' });
+          await api.patch(`/office-expenses/${b.id}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: mode });
           done += 1;
         }
         onDone(`${done} bill(s) marked paid, the proof is on each of them.`);
@@ -85,10 +88,10 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
     }
     try {
       let id = bill;
-      if (id === NEW_BILL) { id = await createBill({ text: note.text, amount: n > 0 ? n : amount, date, dueDate: note.date, mode: 'UPI' }); setBill(id); }
+      if (id === NEW_BILL) { id = await createBill({ text: note.text, amount: n > 0 ? n : amount, date, dueDate: note.date, mode }); setBill(id); }
       if (id !== NONE) {
         await api.post(`/office-expenses/${id}/proof?keepStatus=1`, fd);
-        await api.patch(`/office-expenses/${id}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: 'UPI' });
+        await api.patch(`/office-expenses/${id}/status`, { action: 'mark_paid', paymentDate: date, paymentMode: mode });
       } else if (note) {
         await api.post(`/dashboard-notes/${note.id}/proof`, fd);
       }
@@ -104,7 +107,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
       footer={(
         <>
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !file || !qr} onClick={save}>{busy ? 'Saving…' : 'I have paid - save proof'}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !file || !canPay} onClick={save}>{busy ? 'Saving…' : 'I have paid - save proof'}</button>
         </>
       )}
     >
@@ -120,8 +123,10 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
               <div className="small-muted" style={{ marginTop: 6 }}>It is saved for <b>{owner.name}</b> and shown here from next time.</div>
             </div>
           )}
-        {qr && (
+        <BankDoc owner={owner} doc={doc} setDoc={setDoc} onError={setErr} />
+        {canPay && (
           <>
+            {qr && (<>
             <b>2. Pay</b>
             <div style={{ margin: '6px 0 12px' }}>
               <div><b>{qr.name || 'Name not on the QR'}</b></div>
@@ -132,6 +137,8 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
               </div>
               <div className="small-muted" style={{ marginTop: 6 }}>The UPI app opens on a phone. On a computer, scan the same QR with your phone and pay there.</div>
             </div>
+            </>)}
+            {!qr && <label className="field" style={{ maxWidth: 200 }}><span>Amount ₹</span><input type="number" min="1" step="0.01" value={pay} onChange={(e) => setPay(e.target.value)} /></label>}
             <b>3. Attach the payment proof</b>
             <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
               <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-label="Payment proof"

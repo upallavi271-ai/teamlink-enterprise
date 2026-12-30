@@ -101,6 +101,48 @@ router.post('/read-proof', requirePerm('accounts', 'accounts', 'Office & Expense
   return res.json({ amount });
 });
 
+// BANK DETAILS OF A VENDOR / CATEGORY (founder 2026-12-30: "some we pay by bank - can the details be kept as a PDF or document?").
+// The file as given (PDF or a photo); nothing in it is read or typed into the books. Who attached it is kept and logged.
+const DOC_KEY = 'accounts.payee-bank-doc';
+const docs = async (db = prisma) => {
+  const row = await db.appSetting.findUnique({ where: { key: DOC_KEY } });
+  try { return (row && JSON.parse(row.value)) || {}; } catch { return {}; }
+};
+const docKey = (q) => keyOf(q.kind === 'category' ? 'category' : 'vendor', q.name);
+router.get('/bank-doc', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
+  const d = (await docs())[docKey(req.query)];
+  res.json({ doc: d ? { name: d.fileName, by: d.by, at: d.at } : null });
+});
+router.get('/bank-doc/file', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
+  const attachments = require('../utils/attachments'); // eslint-disable-line global-require
+  const d = (await docs())[docKey(req.query)];
+  const full = d && attachments.resolveStored(d.file);
+  if (!full) return res.status(404).json({ error: 'No bank details file is attached.' });
+  res.setHeader('Content-Type', d.mime || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(d.fileName)}"`);
+  return res.sendFile(full);
+});
+router.post('/bank-doc', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+  const attachments = require('../utils/attachments'); // eslint-disable-line global-require
+  const name = String(req.query.name || '').trim().slice(0, 120);
+  if (!name) return res.status(400).json({ error: 'Say which vendor or category this is for.' });
+  let stored;
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  const entry = { fileName: stored.billName, mime: stored.billMime, file: stored.billFile, by: req.user.name || req.user.email || 'Unknown', at: new Date().toISOString() };
+  const key = docKey({ kind: req.query.kind, name });
+  let old = null;
+  await prisma.$transaction(async (tx) => {
+    const all = await docs(tx);
+    old = all[key] || null;
+    const value = JSON.stringify({ ...all, [key]: entry });
+    await tx.appSetting.upsert({ where: { key: DOC_KEY }, update: { value }, create: { key: DOC_KEY, value } });
+  }, { timeout: 20000 });
+  // the replaced file is left on the server: the audit log names it, and a wrong replacement can be put back
+  await logAudit({ userId: req.user.id, action: old ? 'Payee bank details changed' : 'Payee bank details attached', entity: 'AppSetting', entityId: DOC_KEY, fromValue: old ? `${name}: ${old.fileName} (${old.file})` : '', toValue: `${name}: ${entry.fileName}` }).catch(() => null);
+  return res.json({ doc: { name: entry.fileName, by: entry.by, at: entry.at } });
+});
+
 module.exports = router;
 module.exports.amountOnProof = amountOnProof;
 module.exports.withAmount = withAmount;
