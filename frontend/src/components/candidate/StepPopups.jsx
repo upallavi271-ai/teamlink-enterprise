@@ -90,7 +90,7 @@ function Choice({
 }
 
 // --- Verify: the checklist → Send to team lead ---------------------------------
-const CHECKS = [
+export const CHECKS = [
   ['skills', 'Skills match the requirement', (f) => f.skills],
   ['experience', 'Experience checked', (f) => (f.experienceYears != null ? `${f.experienceYears} yrs` : '')],
   ['ctc', 'Current and expected CTC known', (f) => [f.currentSalary && `now ${f.currentSalary}`, f.expectedSalary && `wants ${f.expectedSalary}`].filter(Boolean).join(' · ')],

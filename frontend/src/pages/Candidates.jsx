@@ -85,7 +85,7 @@ import ScreenChip, { SCREEN_OPTIONS } from '../components/candidates-v4/ScreenCh
 import StatusChip from '../components/ui/StatusChip.jsx';
 import { t as tr } from '../i18n.jsx'; // ATS headings in Telugu / Hindi (ATS wave 2 Z, 13.06)
 import EmptyState from '../components/ui/EmptyState.jsx';
-import { nextActionsFor, ReturnDialog } from '../components/Candidate360.jsx';
+import { nextActionsFor, ReturnDialog, viewerStageRole } from '../components/Candidate360.jsx';
 import '../components/CandidatePipeline.css';
 import './CandidatesViews.css';
 // The follow-ups agent's Last contact cell, when it exists (falls back to ours).
@@ -1014,6 +1014,8 @@ export default function Candidates() {
   const may = {
     assign: can(user, 'ats', 'recruiterbde', 'Team View', 'assign'),
     stage: workflowStages(user).some((s) => !['HOLD', 'REJECTED'].includes(s)),
+    // TL check in bulk: a department team lead's own check (the one-by-one Verify & send to BDE), not the BDE TL
+    tlCheck: ['tl', 'all'].includes(viewerStageRole(user)) && !(user && user.workflow && user.workflow.bdeTl) && canMoveToStage(user, 'WITH_BDE'),
     interview: canMoveToStage(user, 'INTERVIEW_SCHEDULED') && can(user, 'ats', 'interviews', 'Schedule Interview', 'create'),
     hold: canMoveToStage(user, 'HOLD'),
     reject: canMoveToStage(user, 'REJECTED'),
@@ -2331,6 +2333,7 @@ export default function Candidates() {
               aiCall={aiCallOn && selectedAppIds.length ? { count: selectedAppIds.length, onClick: () => setAiCallIds(selectedAppIds) } : null}
               manage={[
                 may.assign && { key: 'assign', icon: '👤', label: 'Assign recruiter', onClick: () => setBulkKind('assign') },
+                may.tlCheck && { key: 'tlcheck', icon: '✅', label: 'TL check', onClick: () => setBulkKind('tlcheck') },
                 may.stage && { key: 'stage', icon: '➡️', label: 'Move step', onClick: () => setBulkKind('stage') },
                 may.addToJob && { key: 'addToJob', icon: '➕', label: 'Add to requirement', onClick: () => setBulkKind('addToJob') },
                 waMayUse(waCfg, 'candidate') && { key: 'waopt', icon: '✔', label: 'Mark opted in', onClick: () => setWaOpt({ ids: selectedCandidateIds }) },

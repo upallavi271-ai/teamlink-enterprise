@@ -12,6 +12,8 @@ import {
 } from '../atsVocab';
 // Rejections (spec 2026-10-03 §A1): the one reject form, shared with Candidate 360.
 import { RejectFields, rejectReady, rejectPayload } from './rejections/rejectionUi.jsx';
+// The Verify checklist of the one-by-one popup (candidate/StepPopups.jsx): the TL check ticks the same six things once for everyone selected.
+import { CHECKS as VERIFY_CHECKS } from './candidate/StepPopups.jsx';
 // Bulk interview scheduling: "Message all N candidates" (2026-10-10).
 import SendManyDialog from './messaging/SendMessage.jsx';
 import { BulkPreview } from './ats/AtsWork.jsx'; // "Who will move" before the action (Extra 763)
@@ -19,6 +21,7 @@ import { BulkPreview } from './ats/AtsWork.jsx'; // "Who will move" before the a
 // ---------------------------------------------------------------------------
 // BULK ACTIONS on the selected candidates (spec §25):
 //   assign     Assign Recruiter      recruiterbde / Team View / assign
+//   tlcheck    TL check              the Verify checklist ticked once -> BDE Review for everyone selected (a team lead's own check)
 //   stage      Change Stage          any stage this login owns
 //   interview  Schedule Interview    -> Interview Scheduled, with the slot
 //   hold       Put on Hold           reason required
@@ -35,6 +38,7 @@ const BATCH = 50;
 const TITLES = {
   assign: 'Assign recruiter',
   stage: 'Move step',
+  tlcheck: 'TL check',
   interview: 'Schedule interview',
   hold: 'Put on hold',
   reject: 'Reject',
@@ -57,6 +61,8 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [tellMany, setTellMany] = useState(null); // { ids, already, checking }
+  const [ticks, setTicks] = useState({}); // TL check: the six Verify ticks, once for everyone
+  const allTicked = VERIFY_CHECKS.every(([k]) => ticks[k]);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   // After a bulk interview booking: who was NOT yet told (an automatic step message may have gone already)?
@@ -84,6 +90,12 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
 
   function body() {
     if (kind === 'assign') return { action: 'assign', recruiterId: form.recruiterId, comment: form.comment };
+    // TL check: the same words the one-by-one Verify popup writes, so each person's history reads the same
+    if (kind === 'tlcheck') {
+      const line = VERIFY_CHECKS.map(([k, label]) => `${label.split(' ')[0]} ${ticks[k] ? '✓' : '✗'}`).join(' · ');
+      const note = String(form.comment || '').trim();
+      return { action: 'stage', stage: 'WITH_BDE', comment: `Verify checklist — ${line}${note ? `. Note: ${note}` : ''}. Checked by the team lead together with others: sent to BDE Review.` };
+    }
     // Interview scheduled needs its date and time (founder 2026-11-26: the day-before reminders run off it)
     if (kind === 'stage') return { action: 'stage', stage: form.stage, comment: form.comment, ...(form.stage === 'INTERVIEW_SCHEDULED' && form.interviewAt ? { interviewAt: new Date(form.interviewAt).toISOString() } : {}) };
     if (kind === 'interview') {
@@ -106,6 +118,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
   }
 
   const ready = (kind === 'assign' && form.recruiterId)
+    || (kind === 'tlcheck' && (allTicked || String(form.comment || '').trim().length >= 3))
     || (kind === 'stage' && form.stage && (form.stage !== 'INTERVIEW_SCHEDULED' || form.interviewAt))
     || (kind === 'interview' && form.interviewAt)
     || (kind === 'hold' && form.reasonCategory && form.reviewOn)
@@ -222,7 +235,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
 
   const previewBody = () => ({
     kind: kind === 'assign' ? 'application-assign' : 'application-stage',
-    stage: { stage: form.stage, interview: 'INTERVIEW_SCHEDULED', hold: 'HOLD', reject: 'REJECTED' }[kind],
+    stage: { stage: form.stage, tlcheck: 'WITH_BDE', interview: 'INTERVIEW_SCHEDULED', hold: 'HOLD', reject: 'REJECTED' }[kind],
     recruiterId: form.recruiterId,
     applicationIds: items.filter((x) => x.latestApplicationId).map((x) => x.latestApplicationId),
     candidateIds: items.filter((x) => !x.latestApplicationId).map((x) => x.id),
@@ -286,6 +299,21 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
             step before this one is skipped, and you are told why.
           </div>
         </>
+      )}
+
+      {kind === 'tlcheck' && (
+        <div className="stp-checks">
+          <label className={`stp-check${allTicked ? ' is-on' : ''}`}>
+            <input type="checkbox" checked={allTicked} onChange={(e) => setTicks(e.target.checked ? Object.fromEntries(VERIFY_CHECKS.map(([k]) => [k, true])) : {})} />
+            <span><b>All of these</b></span>
+          </label>
+          {VERIFY_CHECKS.map(([k, label]) => (
+            <label key={k} className={`stp-check${ticks[k] ? ' is-on' : ''}`}>
+              <input type="checkbox" checked={!!ticks[k]} onChange={(e) => setTicks((t) => ({ ...t, [k]: e.target.checked }))} />
+              <span><b>{label}</b></span>
+            </label>
+          ))}
+        </div>
       )}
 
       {kind === 'interview' && (
