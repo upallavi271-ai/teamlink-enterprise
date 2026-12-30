@@ -57,7 +57,9 @@ function payrollCalc(c, rules) {
   const erOn = onEarned && pcNn(pf.employerFull) > 0; // a salary with no PF stays without PF
   const erFullOnBasic = erOn ? pcR0(pcEarnedPf(basic, 1, pf.erPct, pf.erCap)) : 0;
   const erEarned = erOn ? pcEarnedPf(basic, ratio, pf.erPct, pf.erCap) : 0;
-  const lopAuto = erOn ? pcSheetLop(baseGross, ratio, erFullOnBasic, manual.pfEmployer ? pcNn(c.pfEmployer) : erEarned)
+  // PF and gratuity of a new joiner's held days, paid with this month: on top of this month's own (utils/payrollJoiners.js)
+  const carried = R.carried || {};
+  const lopAuto = erOn ? pcSheetLop(baseGross, ratio, erFullOnBasic, manual.pfEmployer ? pcNn(c.pfEmployer) - pcNn(carried.pfEmployer) : erEarned)
     : R.dayBasis ? pcR0(baseGross * (1 - ratio)) : (workingDays > 0 ? pcR0((baseGross * daysLop) / workingDays) : 0);
   const lopDeduction = manual.lopDeduction ? pcNn(c.lopDeduction) : lopAuto;
 
@@ -75,9 +77,9 @@ function payrollCalc(c, rules) {
   // PF at the limit (rules.pf.fixedAtLimit): the structure's PF is not reduced for unpaid days; no paid day = no PF.
   const pfShare = (full, pct, cap) => (pf.fixedAtLimit && pcPfAtLimit(basic, full, pct, cap) ? (ratio > 0 ? full : 0) : pcR0(full * ratio));
   const empAuto = onEarned ? (empFull > 0 ? pcR0(pcEarnedPf(basic, ratio, pf.empPct, pf.empCap)) : 0) : pfShare(empFull, pf.empPct, pf.empCap);
-  const pfEmployee = manual.pfEmployee ? pcNn(c.pfEmployee) : (stipend ? 0 : Math.min(empAuto, pcNn(earnedGross)));
-  const pfEmployer = manual.pfEmployer ? pcNn(c.pfEmployer) : (stipend ? 0 : onEarned ? pcR0(erEarned) : pfShare(erFull, pf.erPct, pf.erCap));
-  const gratuity = manual.gratuity ? pcNn(c.gratuity) : (stipend ? 0 : pcR0(gratFull * ratio));
+  const pfEmployee = manual.pfEmployee ? pcNn(c.pfEmployee) : (stipend ? 0 : Math.min(empAuto, pcNn(earnedGross))) + pcNn(carried.pfEmployee);
+  const pfEmployer = manual.pfEmployer ? pcNn(c.pfEmployer) : (stipend ? 0 : onEarned ? pcR0(erEarned) : pfShare(erFull, pf.erPct, pf.erCap)) + pcNn(carried.pfEmployer);
+  const gratuity = manual.gratuity ? pcNn(c.gratuity) : (stipend ? 0 : pcR0(gratFull * ratio)) + pcNn(carried.gratuity);
 
   // ESI: decided on the full-month base gross, charged on what was earned.
   const esi = R.esi || {};

@@ -595,7 +595,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
     setMessage('');
     try {
       const res = await api.post('/payroll/run', { month: runMonth });
-      const skipped = res.data.skipped?.length ? ` ${res.data.skipped.length} skipped (no salary structure).` : '';
+      const skipped = res.data.skipped?.length ? ` ${res.data.skipped.length} skipped (no salary structure, or a new joiner under the minimum days present).` : '';
       const locked = res.data.locked?.length ? ` ${res.data.locked.length} already submitted.` : '';
       setMessage(`Payroll calculated for ${res.data.period} — ${res.data.count} employee(s), net ${inr(res.data.totals?.net)}.${skipped}${locked} Submit them for approval on Process Payroll.`);
       goTab('process');

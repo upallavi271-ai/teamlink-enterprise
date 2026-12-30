@@ -21,7 +21,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const dmy = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1]}` : ''; };
 
 // the order the screen lists them in: what can be done right now first
-const ORDER = { NOT_CALCULATED: 0, NO_STRUCTURE: 1, NO_PAY: 2, STRUCTURE_LATER: 3, NOT_JOINED: 4 };
+const ORDER = { NOT_CALCULATED: 0, NO_STRUCTURE: 1, NO_PAY: 2, STRUCTURE_LATER: 3, JOINER_HELD: 4, NOT_JOINED: 5 };
 
 // The reason for one person (pure, so it can be tested without a database).
 //   e: { dateOfJoining }, cycle: { to, rangeText }, version: the salary version effective in the month (or null),
@@ -64,9 +64,13 @@ async function missingFor({ month, employeeWhere = {}, department = null, haveId
   ]);
   const laterOf = new Map();
   later.forEach((v) => { if (!laterOf.has(v.employeeId)) laterOf.set(v.employeeId, v.effectiveFrom); });
+  const JN = require('./payrollJoiners'); // eslint-disable-line global-require
+  const { held } = await JN.forMonth(month, { employeeIds: ids });
   return todo
     .map((e) => {
-      const r = reasonOf(e, cycle, versions.get(e.id) || null, laterOf.get(e.id) || null);
+      let r = reasonOf(e, cycle, versions.get(e.id) || null, laterOf.get(e.id) || null);
+      // a new joiner under the minimum days present: there is nothing to calculate yet
+      if (r.code === 'NOT_CALCULATED' && held.has(e.id)) r = { code: 'JOINER_HELD', reason: JN.reasonFor(held.get(e.id)) };
       return {
         employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, designation: e.designation,
         employmentStatus: e.employmentStatus, dateOfJoining: e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null,

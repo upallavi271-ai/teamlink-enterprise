@@ -208,7 +208,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
     setBusy('Calculate'); setMessage(''); setError('');
     try {
       const r = await api.post('/payroll/calculate', { month });
-      setMessage(`Calculated ${monthHeading(month)}: ${r.data.created} new record(s), ${r.data.updated} recalculated, ${r.data.locked.length} already submitted (left as they are)${(r.data.edited || []).length ? `, ${r.data.edited.length} edited by hand (left as edited)` : ''}, ${r.data.skipped.length} skipped (no structure effective this month).`);
+      setMessage(`Calculated ${monthHeading(month)}: ${r.data.created} new record(s), ${r.data.updated} recalculated, ${r.data.locked.length} already submitted (left as they are)${(r.data.edited || []).length ? `, ${r.data.edited.length} edited by hand (left as edited)` : ''}, ${r.data.skipped.length} left out (no salary structure, or a new joiner under the minimum days present).`);
     } catch (err) { setError(errText(err, 'Could not calculate.')); } finally { setBusy(''); load(); onChanged(); }
   }
   // Calculate just these people (the list of people with no record, under the table) - the same Calculate, limited to them.
@@ -415,7 +415,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
                       <td>{x.name}</td>
                       <td className="cell-muted">{x.department || '—'}</td>
                       <td className="cell-muted">{x.dateOfJoining ? new Date(`${x.dateOfJoining}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
-                      <td style={{ whiteSpace: 'normal', minWidth: 260 }}><span className={`prb-why ${x.code === 'NOT_CALCULATED' ? 'ready' : x.code === 'NOT_JOINED' ? 'later' : 'todo'}`}>{x.code === 'NOT_CALCULATED' ? 'Ready' : x.code === 'NOT_JOINED' ? 'Not yet' : 'Needs salary'}</span> {x.reason}</td>
+                      <td style={{ whiteSpace: 'normal', minWidth: 260 }}><span className={`prb-why ${x.code === 'NOT_CALCULATED' ? 'ready' : x.code === 'NOT_JOINED' || x.code === 'JOINER_HELD' ? 'later' : 'todo'}`}>{x.code === 'NOT_CALCULATED' ? 'Ready' : x.code === 'NOT_JOINED' ? 'Not yet' : x.code === 'JOINER_HELD' ? 'Held' : 'Needs salary'}</span> {x.reason}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{a.prepare && x.canCalculate && <button className="btn btn-sm" disabled={!!busy} onClick={() => calcSome([x.employeeId])}>Calculate</button>}</td>
                     </tr>
                   ))}

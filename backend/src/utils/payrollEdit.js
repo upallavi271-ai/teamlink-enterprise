@@ -143,7 +143,13 @@ async function rulesFor(entry) {
   const rules = rulesFromVersion(version, E.forMonth(policy, entry.month), entry.payMode, reg);
   // 30-day basis: a month somebody joined or left in is paid day by day (utils/payrollCalc.js pcShare)
   if (rules.dayBasis) rules.partialMonth = await require('./policy2027').isPartMonth(entry.employeeId, entry.month); // eslint-disable-line global-require
+  // PF carried on a new joiner's held-days lines (utils/payrollJoiners.js)
+  rules.carried = carriedOf((await readState(entry.id)).extras.earnings);
   return { rules, version };
+}
+// The PF / gratuity that rides on a record's added lines.
+function carriedOf(lines) {
+  return ['pfEmployee', 'pfEmployer', 'gratuity'].reduce((a, k) => ({ ...a, [k]: (lines || []).reduce((n, x) => n + (Number(x[k]) || 0), 0) }), {});
 }
 
 // ---- Components of a stored record -> the calc's input ---------------------------------
@@ -500,7 +506,7 @@ async function applyEngine({ entry, actor, ip, reason, access }) {
     ...componentsOf({ ...row, payMode: entry.payMode, arrears: row.arrears, otherDeductions: row.otherDeductions }, { ...freshState(), extras: lines }),
     manual: {},
   };
-  const res = payrollCalc(c, rules);
+  const res = payrollCalc(c, { ...rules, carried: carriedOf(lines.earnings) });
   // The engine row wins for the figures the engine itself decides (caps on TDS / other deductions).
   const merged = { ...res, tds: row.tds, otherDeductions: row.otherDeductions, totalDeductions: row.totalDeductions, netPay: row.netPay, grossPay: row.grossPay, earnedGross: row.earnedGross };
   const out = await commit({ entry, state, res: merged, c: { ...c, daysPresent: row.daysPresent }, lines, loan: 0, manual: {}, kind: 'recalculated', actor, ip, reason: why, resetManual: true, access });
@@ -576,13 +582,20 @@ async function adjustmentsFor(month) {
     (a.kind === 'RECOVERY' ? m.ded : m.earn).push(line);
     map.set(a.employeeId, m);
   });
+  // a new joiner's held days, paid with this month (utils/payrollJoiners.js)
+  const { lines } = await require('./payrollJoiners').forMonth(month, { linesOnly: true }); // eslint-disable-line global-require
+  lines.forEach((add, id) => {
+    const m = map.get(id) || { earn: [], ded: [] };
+    m.earn.push(...add);
+    map.set(id, m);
+  });
   return map;
 }
 // Adds a month's adjustment lines to one engine row (pure; no lines = the row unchanged).
 // `reg` = { pfRule } in a pay-register month (utils/payrollRegister.js).
 function applyAdjustments(c, version, policy, adj, reg = null) {
   if (!adj || (!adj.earn.length && !adj.ded.length)) return { row: c, lines: { earnings: [], deductions: [] } };
-  const rules = { ...rulesFromVersion(version, policy, c.payMode, reg), partialMonth: !!c.partialMonth };
+  const rules = { ...rulesFromVersion(version, policy, c.payMode, reg), partialMonth: !!c.partialMonth, carried: carriedOf(adj.earn) };
   const comps = {
     workingDays: c.workingDays, daysLop: c.daysLop, basic: c.basic, hra: c.hra, bonus: c.bonus, specialAllowance: c.specialAllowance, conveyance: c.conveyance,
     incentive: c.incentive, stipend: c.payMode === 'Stipend' ? r2(c.grossPay - c.incentive) : 0, arrears: 0, extraEarn: adj.earn.map((x) => x.amount),

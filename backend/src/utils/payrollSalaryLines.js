@@ -116,18 +116,21 @@ function salaryLines(entry, { state = null, version = null, register = false, no
   const typed = (k) => !!(state && state.manual && state.manual[k]);
   const part = workingDays > 0 && paidDays < workingDays ? `, for ${paidDays} of ${workingDays} days` : '';
   const pfFull = version ? r2(version.employeePf) : null;
+  // PF of a new joiner's held days riding on this record (utils/payrollJoiners.js)
+  const joinPf = r2(((state && state.extras && state.extras.earnings) || []).reduce((n, x) => n + (Number(x.pfEmployee) || 0), 0));
+  const ownPf = r2(Number(e.pfEmployee) - joinPf);
   const pfHow = () => {
     if (sheet) return 'From the pay register';
     if (stipend) return 'No PF on a stipend';
     if (typed('pfEmployee')) return 'Typed by hand';
-    if (pfFull === 0 && !Number(e.pfEmployee)) return 'No PF in the salary record';
+    if (pfFull === 0 && !ownPf) return 'No PF in the salary record';
     if (earnedPf) return earnedPf;
     // part month but the full figure was taken: PF at the limit (payrollEngine.forMonth)
-    if (part && pfFull > 0 && Math.abs(Number(e.pfEmployee) - pfFull) < 0.005) return `Fixed ₹${money(pfFull)} (the PF limit): not reduced for unpaid days`;
+    if (part && pfFull > 0 && Math.abs(ownPf - pfFull) < 0.005) return `Fixed ₹${money(pfFull)} (the PF limit): not reduced for unpaid days`;
     return pfFull !== null ? `Salary record: ₹${money(pfFull)} for a full month${part}` : '';
   };
   const deductions = [
-    { key: 'pf', label: 'Provident fund (PF)', amount: r2(e.pfEmployee), how: pfHow() },
+    { key: 'pf', label: 'Provident fund (PF)', amount: r2(e.pfEmployee), how: joinPf > 0 ? `${pfHow()} + ₹${money(joinPf)} for the joining days` : pfHow() },
     { key: 'esi', label: 'ESI', amount: r2(e.esiEmployee), how: typed('esiEmployee') ? 'Typed by hand' : (Number(e.esiEmployee) > 0 ? '0.75% of the earned pay' : 'Not applied') },
     { key: 'pt', label: 'Professional tax', amount: r2(e.professionalTax), how: typed('professionalTax') ? 'Typed by hand' : 'Telangana slab on the earned pay' },
     { key: 'tds', label: 'TDS (income tax)', amount: r2(e.tds), how: typed('tds') ? 'Typed by hand' : (Number(e.tds) > 0 ? 'From the salary record' : 'None') },
