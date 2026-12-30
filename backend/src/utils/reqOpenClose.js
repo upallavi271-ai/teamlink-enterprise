@@ -130,4 +130,28 @@ async function historyOf(reqs) {
   return out;
 }
 
-module.exports = { historyOf, eventOf };
+// THE DAYS A JOB WAS OPEN (owner 2026-12-30: a profile that reached us while a job was open can still be recorded on it after it closed).
+// openSpells(history) -> [{ from, to }] days 'YYYY-MM-DD', oldest first; to = null while it is open now. A close whose day was not recorded ends the spell on
+// the next reopen when there is one, else on the day the job last changed (a closed job cannot have been open after that).
+function openSpells(history) {
+  const ev = (history && history.events) || [];
+  const spells = [];
+  let from = null;
+  ev.forEach((e, i) => {
+    if (e.kind === 'opened' || e.kind === 'reopened') { if (from === null) from = e.day; return; }
+    if (e.kind !== 'closed' || from === null) return;
+    let to = e.day;
+    if (e.dayUnknown) { const next = ev.slice(i + 1).find((x) => x.kind === 'reopened'); if (next) to = next.day; }
+    spells.push({ from, to });
+    from = null;
+  });
+  if (from !== null) spells.push({ from, to: null });
+  return spells;
+}
+const wasOpenOn = (history, day) => !!day && openSpells(history).some((s) => day >= s.from && (s.to === null || day <= s.to));
+const showDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const describeSpells = (history) => openSpells(history).map((s) => `${showDay(s.from)} to ${s.to ? showDay(s.to) : 'now'}`).join(', ');
+
+module.exports = {
+  historyOf, eventOf, openSpells, wasOpenOn, describeSpells, showDay,
+};

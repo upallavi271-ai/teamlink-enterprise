@@ -258,10 +258,10 @@ export default function CandidateDetail() {
       .catch(() => setFollowUpLog([]));
   }, [tab, id, refreshKey]);
 
-  async function addToPipeline(requirementId) {
+  async function addToPipeline(requirementId, receivedOn) {
     setError('');
     try {
-      await api.post('/applications', { candidateId: id, requirementId });
+      await api.post('/applications', { candidateId: id, requirementId, ...(receivedOn ? { receivedOn } : {}) });
       load();
     } catch (err) {
       if (err.alreadyApplied) { load(); return; } // the 'Already on this job' box says where

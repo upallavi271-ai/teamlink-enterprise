@@ -1481,13 +1481,36 @@ router.get('/picker', async (req, res, next) => {
     const q = req.query;
     const and = [requirementWhere(req.user)];
     const ids = csv(q.ids).slice(0, 100);
+    // ?openOn=YYYY-MM-DD - the jobs that were open on that day, closed ones included (the Profile received on day; owner 2026-12-30)
+    const openOn = /^\d{4}-\d{2}-\d{2}$/.test(String(q.openOn || '')) ? String(q.openOn) : null;
     if (q.ids !== undefined) and.push({ id: { in: ids.length ? ids : ['__none__'] } });
+    else if (openOn) and.push({ createdAt: { lte: new Date(`${openOn}T23:59:59.999+05:30`) } });
     else and.push({ status: { not: 'CLOSED' } });
     if (q.clientId) and.push({ clientId: String(q.clientId) });
     const s = String(q.q || '').trim();
     if (s) and.push({ OR: [{ title: { contains: s } }, { reqCode: { contains: s } }, await OLD_CODES.idTerm(s), await clientSearch.clientRelationTerm(s)] });
     const where = { AND: and };
     const limit = Math.min(100, Math.max(1, Number(q.limit) || 30));
+    if (openOn && q.ids === undefined) {
+      const OC = require('../utils/reqOpenClose'); // eslint-disable-line global-require
+      const scanned = await prisma.requirement.findMany({
+        where,
+        select: {
+          id: true, reqCode: true, title: true, status: true, department: true, internal: true, clientId: true, openings: true, createdAt: true, updatedAt: true,
+          client: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      });
+      const hist = await OC.historyOf(scanned);
+      const open = scanned.filter((r) => OC.wasOpenOn(hist.get(r.id), openOn));
+      return res.json({
+        rows: open.slice(0, limit).map((r) => ({
+          id: r.id, reqCode: r.reqCode, title: r.title, status: r.status, department: r.department, internal: r.internal, clientId: r.clientId, client: r.client ? { id: r.client.id, name: r.client.name } : null, openings: r.openings,
+        })),
+        total: open.length,
+      });
+    }
     const [found, total] = await Promise.all([
       prisma.requirement.findMany({
         where,

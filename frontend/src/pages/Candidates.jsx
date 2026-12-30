@@ -2025,7 +2025,7 @@ export default function Candidates() {
           <div className="grid-2">
             <label className="field">
               <span>Add to requirement</span>
-              <JobPickerCombo value={form.requirementId} onChange={(e) => set({ requirementId: e.target.value })} blank="None — add to database only" enabled={showForm} />
+              <JobPickerCombo value={form.requirementId} onChange={(e) => set({ requirementId: e.target.value })} blank="None — add to database only" enabled={showForm} openOn={form.receivedOn || ''} />
             </label>
             <label className="field">
               <span>Requirement / Client</span>

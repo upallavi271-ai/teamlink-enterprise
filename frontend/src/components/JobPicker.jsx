@@ -48,7 +48,9 @@ export function useJobRows(ids) {
   return useMemo(() => new Map(key.split(',').filter((id) => ROW_CACHE.has(id)).map((id) => [id, ROW_CACHE.get(id)])), [key, ROW_CACHE.size]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function useJobSearch(enabled = true) {
+export function useJobSearch(enabled = true, openOn = '') {
+  const openRef = useRef(openOn || '');
+  openRef.current = openOn || '';
   const [state, setState] = useState({ rows: [], total: 0, loading: !!enabled });
   const timer = useRef(null);
   const seq = useRef(0);
@@ -58,7 +60,7 @@ export function useJobSearch(enabled = true) {
     seq.current += 1;
     const mine = seq.current;
     setState((s) => ({ ...s, loading: true }));
-    api.get('/requirements/picker', { params: { q: q || undefined, limit: 30 } })
+    api.get('/requirements/picker', { params: { q: q || undefined, limit: 30, openOn: openRef.current || undefined } })
       .then((res) => {
         if (mine !== seq.current) return;
         (res.data.rows || []).forEach((r) => ROW_CACHE.set(r.id, r));
@@ -70,6 +72,12 @@ export function useJobSearch(enabled = true) {
     if (enabled) run('');
     return () => { clearTimeout(timer.current); seq.current += 1; };
   }, [enabled, run]);
+  // the day changed (Profile received on): the jobs open on that day, closed ones included
+  const firstDay = useRef(true);
+  useEffect(() => {
+    if (firstDay.current) { firstDay.current = false; return; }
+    if (enabled) run(lastQ.current);
+  }, [openOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const search = useCallback((q) => {
     const want = String(q || '').trim();
     clearTimeout(timer.current);
@@ -110,9 +118,9 @@ export function useClientNameOfJobs(clientId) {
 // The dropdown. `blank` is the empty choice ("None — add to database only");
 // `disabledIds` greys out jobs that cannot be chosen (already applied).
 export function JobPickerCombo({
-  value, onChange, blank = 'Choose a requirement…', disabledIds = [], enabled = true, labelOf = jobLabel, ...rest
+  value, onChange, blank = 'Choose a requirement…', disabledIds = [], enabled = true, labelOf = jobLabel, openOn = '', ...rest
 }) {
-  const { rows, total, loading, search } = useJobSearch(enabled);
+  const { rows, total, loading, search } = useJobSearch(enabled, openOn);
   const chosen = useJobRows(value ? [value] : []);
   const options = useMemo(() => {
     const seen = new Set(rows.map((r) => r.id));
@@ -123,7 +131,7 @@ export function JobPickerCombo({
     <Combo value={value} onChange={onChange} onSearch={search} emptyText={loading ? 'Loading...' : 'No requirement found'} {...rest}>
       <option value="">{blank}</option>
       {options.map((r) => (
-        <option key={r.id} value={r.id} disabled={disabledIds.includes(r.id)}>{labelOf(r)}</option>
+        <option key={r.id} value={r.id} disabled={disabledIds.includes(r.id)}>{r.status === 'CLOSED' ? `${labelOf(r)} (closed)` : labelOf(r)}</option>
       ))}
       {total > rows.length && (
         <option value="__more" disabled>{`Showing ${rows.length} of ${total.toLocaleString('en-IN')} requirements — type a requirement, code or client to find others`}</option>

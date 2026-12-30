@@ -4193,9 +4193,13 @@ router.post('/', requirePerm('ats', 'candidates', 'Add Candidate', 'create'), as
     // yet, paused, closed, or a paused client → refused before anything is
     // written, in plain words.
     // eslint-disable-next-line global-require
-    const { jobRefusalFor, fitAtAdd } = require('./applications');
+    const { jobRefusalFor, fitAtAdd, parseReceivedDay } = require('./applications');
     const applyTo = await prisma.requirement.findUnique({ where: { id: String(req.body.requirementId) } });
-    const jobNo = await jobRefusalFor(applyTo);
+    // "Profile received on": a closed job still takes a person who reached us on a day it was open
+    const rcvDay = parseReceivedDay(req.body.receivedOn);
+    if (rcvDay && rcvDay.error) return res.status(400).json({ error: rcvDay.error, field: 'receivedOn' });
+    req.applyReceivedDay = rcvDay ? rcvDay.day : null;
+    const jobNo = await jobRefusalFor(applyTo, { receivedDay: req.applyReceivedDay });
     if (jobNo) return res.status(jobNo.status).json(jobNo.body);
     // B9.11 — the SAME B8 override rule as POST /applications: a person who
     // does not meet the job's rules (must-have skill, minimum Fit, notice
@@ -4306,6 +4310,7 @@ router.post('/', requirePerm('ats', 'candidates', 'Add Candidate', 'create'), as
       const { addApplication } = require('./applications');
       application = await addApplication(req.user, {
         candidate, requirement, from: { applicationMethod: req.body.applicationMethod || 'Manual' },
+        receivedDay: req.applyReceivedDay || null,
         override: req.applyOverride || null, // B9.11: recorded like every other override (column + badge + report)
       });
     }

@@ -165,7 +165,8 @@ router.get('/pair-check', async (req, res, next) => {
     if (body) return res.json({ exists: true, application: body.application, others: body.others, message: body.error, blocked: null });
     // Not on it yet: say now whether the job / person would refuse (closed, paused, Do not use).
     let blocked = null;
-    const no = await jobRefusalFor(requirement);
+    const rcv = parseReceivedDay(req.query.receivedOn);
+    const no = await jobRefusalFor(requirement, { receivedDay: rcv && rcv.day ? rcv.day : null });
     if (no) blocked = { code: no.body.code || null, error: no.body.error };
     else if (candidate.profileStatus === require('../utils/rejections').DNU_STATUS) blocked = { code: 'DO_NOT_USE', error: `${candidate.name} is marked "Do not use" and cannot be added to any requirement.` }; // eslint-disable-line global-require
     const waiting = await D.portalWaiting(req.user, candidate.id, requirement.id);
@@ -202,7 +203,11 @@ router.post('/', requirePerm('ats', 'candidates', 'Applications', 'create'), asy
   }
   // A job that is not live, paused or closed takes no new candidates, and
   // neither does a job of a paused / archived client (jobRefusalFor below).
-  const jobNo = await jobRefusalFor(requirement);
+  // "PROFILE RECEIVED ON" (owner 2026-12-30): on a CLOSED job a person who reached us while it was open can still be recorded, with that day
+  const rcv = parseReceivedDay(req.body.receivedOn);
+  if (rcv && rcv.error) return res.status(400).json({ error: rcv.error, field: 'receivedOn' });
+  const receivedDay = rcv ? rcv.day : null;
+  const jobNo = await jobRefusalFor(requirement, { receivedDay });
   if (jobNo) return res.status(jobNo.status).json(jobNo.body);
   // REJECTIONS (spec 2026-10-03 §A, utils/rejections.js). A "Do not use"
   // candidate (approved by the TL) goes into no pipeline, by any button. A
@@ -257,7 +262,7 @@ router.post('/', requirePerm('ats', 'candidates', 'Applications', 'create'), asy
     application = waiting
       ? await takeInFromPortal(req.user, waiting, { candidate, requirement, comment: req.body.comment, override })
       : await addApplication(req.user, {
-        candidate, requirement, comment: req.body.comment, fit, override,
+        candidate, requirement, comment: req.body.comment, fit, override, receivedDay,
       });
   } catch (err) {
     // Two clicks at the same moment: the database's one-per-pair rule stopped the second. Answer it like any duplicate.
@@ -302,7 +307,15 @@ router.post('/', requirePerm('ats', 'candidates', 'Applications', 'create'), asy
 //   screening (source "HR Sourcing", not yet Sent to ATS). `from` (the Add
 //   Candidate form) keeps the form's own source for a client job.
 // ---------------------------------------------------------------------------
-async function jobRefusalFor(requirement) {
+// "Profile received on": 'YYYY-MM-DD' -> { day } | { error } (a day in the future) | null (empty or odd = no date)
+function parseReceivedDay(v) {
+  const s = String(v || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number(s.slice(0, 4)) < 2000 || Number.isNaN(new Date(`${s}T09:00:00+05:30`).getTime())) return null;
+  if (s > new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)) return { error: 'Profile received on cannot be a future date.' };
+  return { day: s };
+}
+
+async function jobRefusalFor(requirement, { receivedDay = null } = {}) {
   if (!requirement) return { status: 404, body: { error: 'Requirement not found' } };
   if (!requirement.internal && ['DRAFT', 'AGREEMENT_CHECK'].includes(requirement.status)) {
     return {
@@ -316,15 +329,29 @@ async function jobRefusalFor(requirement) {
     };
   }
   if (['ON_HOLD', 'CLOSED'].includes(requirement.status)) {
-    return {
-      status: 409,
-      body: {
-        error: requirement.status === 'ON_HOLD'
-          ? 'This requirement is paused, so no new candidates can be added. Resume the requirement first.'
-          : 'This requirement is closed, so no new candidates can be added. Reopen the requirement first.',
-        code: requirement.status === 'ON_HOLD' ? 'JOB_PAUSED' : 'JOB_CLOSED',
-      },
-    };
+    // A CLOSED job still takes a person who reached us on a day it was open (utils/reqOpenClose.js has the open days)
+    const OC = require('../utils/reqOpenClose'); // eslint-disable-line global-require
+    let openThen = false;
+    let spans = '';
+    if (requirement.status === 'CLOSED' && receivedDay) {
+      const h = (await OC.historyOf([requirement])).get(requirement.id);
+      openThen = !!h && OC.wasOpenOn(h, receivedDay);
+      spans = h ? OC.describeSpells(h) : '';
+    }
+    if (!openThen) {
+      return {
+        status: 409,
+        body: {
+          // eslint-disable-next-line no-nested-ternary
+          error: requirement.status === 'ON_HOLD'
+            ? 'This requirement is paused, so no new candidates can be added. Resume the requirement first.'
+            : (receivedDay
+              ? `This requirement was not open on ${OC.showDay(receivedDay)}${spans ? ` (it was open ${spans})` : ''}, so nobody received that day can be added. Pick a day it was open, or reopen the requirement first.`
+              : 'This requirement is closed, so no new candidates can be added. If the person reached us while it was open, pick that day in "Profile received on". Or reopen the requirement.'),
+          code: requirement.status === 'ON_HOLD' ? 'JOB_PAUSED' : 'JOB_CLOSED',
+        },
+      };
+    }
   }
   if (!requirement.internal) {
     // eslint-disable-next-line global-require
@@ -355,8 +382,11 @@ async function fitAtAdd(user, candidate, requirement) {
 }
 
 async function addApplication(user, {
-  candidate, requirement, comment = null, from = null, fit = null, override = null, owner = undefined,
+  candidate, requirement, comment = null, from = null, fit = null, override = null, owner = undefined, receivedDay = null,
 }) {
+  // A person recorded on a CLOSED job by the day they reached us (the job was open then): the application carries that day as its added-on date
+  const backdated = !!(receivedDay && requirement.status === 'CLOSED');
+  const at = backdated && new Date(`${receivedDay}T09:00:00+05:30`).getTime() < Date.now() ? new Date(`${receivedDay}T09:00:00+05:30`) : null;
   // NOT FOR THIS CLIENT AGAIN (utils/clientNo.js): every button that adds a person to a requirement comes through here
   if (requirement && !requirement.internal && requirement.clientId && candidate && candidate.id) {
     const CN = require('../utils/clientNo'); // eslint-disable-line global-require
@@ -391,6 +421,7 @@ async function addApplication(user, {
       candidateId: candidate.id,
       requirementId: requirement.id,
       stage: 'NEW',
+      ...(at ? { createdAt: at } : {}),
       // a recruiter's own candidate (founder 2026-10-26): only they (and the TL and above) see it.
       // A TEAM LEAD'S OWN CANDIDATE TOO (founder 2026-11-28: "TLs kuda joinings istharu ... vallaki kuda konni joinings vuntai"):
       // a TL / STL who adds a person owns them like a recruiter, so the follow-ups name them and the joining counts for them.
@@ -430,7 +461,8 @@ async function addApplication(user, {
       fromStage: null,
       toStage: 'NEW',
       action,
-      comment: comment || null,
+      // the step time starts now (a person added after the fact is not late from the old day); the day the profile reached us is said in words
+      comment: comment || (backdated ? `Profile received on ${receivedDay}. Added after the requirement closed (it was open that day).` : null),
       actorUserId: user.id,
       actorName: user.name,
       actorRole: user.atsRole || user.role,
@@ -442,6 +474,11 @@ async function addApplication(user, {
   await logAudit({
     userId: user.id, action: from ? 'Application created (manual add)' : 'Candidate added to pipeline', entity: 'Application', entityId: application.id, toValue: 'New',
   });
+  if (backdated) {
+    await logAudit({
+      userId: user.id, actorName: user.name, action: 'Added to a closed requirement (it was open on the day the profile was received)', entity: 'Application', entityId: application.id, toValue: receivedDay,
+    }).catch(() => {});
+  }
   // B8: an override is its own audit row — who, why, and what the person failed.
   if (override) {
     await logAudit({
@@ -458,7 +495,8 @@ async function addApplication(user, {
     });
   }
   // SCHEDULED MESSAGES: the "Application received" / "Initial follow-up" triggers (utils/messageSchedules.js, OFF until an Admin switches them on)
-  try { await require('../utils/messageSchedules').onApplicationCreated(application, user); } catch (err) { console.error('[message-schedules] application:', err && err.message); } // eslint-disable-line global-require, no-console
+  // a record made after the fact (a closed job, by the day the profile was received) tells the candidate nothing
+  try { if (!backdated) await require('../utils/messageSchedules').onApplicationCreated(application, user); } catch (err) { console.error('[message-schedules] application:', err && err.message); } // eslint-disable-line global-require, no-console
   return application;
 }
 
@@ -1680,5 +1718,6 @@ module.exports = router;
 module.exports.STAGE_OWNERS = require('../utils/permissions').STAGE_OWNERS;
 module.exports.applyStageMove = applyStageMove;
 module.exports.jobRefusalFor = jobRefusalFor;
+module.exports.parseReceivedDay = parseReceivedDay;
 module.exports.addApplication = addApplication;
 module.exports.fitAtAdd = fitAtAdd; // B9.11: Add Candidate → "Apply to job" asks the same override reason

@@ -90,8 +90,8 @@ export default function CandidateDrawer({
     const body = document.querySelector('.cdw-body');
     if (body) body.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  async function addToJob(requirementId) {
-    await api.post('/applications', { candidateId: c.id, requirementId });
+  async function addToJob(requirementId, receivedOn) {
+    await api.post('/applications', { candidateId: c.id, requirementId, ...(receivedOn ? { receivedOn } : {}) });
     await changed();
   }
   async function addNote(body) {

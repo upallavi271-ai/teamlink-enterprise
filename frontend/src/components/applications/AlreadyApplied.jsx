@@ -122,19 +122,19 @@ export function openAlreadyApplied(info) {
 // ---- BEFORE the click: the small notice inside the add dialogs ---------------------------------------------------
 // usePairCheck(candidateId, requirementId) -> { exists, application, others, blocked, loading }
 const FREE = { exists: false, application: null, others: [], blocked: null, loading: false };
-export function usePairCheck(candidateId, requirementId) {
+export function usePairCheck(candidateId, requirementId, receivedOn = '') {
   const [state, setState] = useState(FREE);
   useEffect(() => {
     if (!candidateId || !requirementId) { setState(FREE); return undefined; }
     let live = true;
     setState((s) => ({ ...s, loading: true }));
     const t = setTimeout(() => {
-      api.get('/applications/pair-check', { params: { candidateId, requirementId } })
+      api.get('/applications/pair-check', { params: { candidateId, requirementId, receivedOn: receivedOn || undefined } })
         .then((r) => { if (live) setState({ ...r.data, loading: false }); })
         .catch(() => { if (live) setState(FREE); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
-  }, [candidateId, requirementId]);
+  }, [candidateId, requirementId, receivedOn]);
   return state;
 }
 

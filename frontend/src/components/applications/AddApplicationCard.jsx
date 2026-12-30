@@ -14,11 +14,12 @@ const label = (r) => `${r.reqCode ? `${r.reqCode} · ` : ''}${jobLabel(r)}`;
 
 export default function AddApplicationCard({ c, onAddToJob }) {
   const [jobId, setJobId] = useState('');
+  const [receivedOn, setReceivedOn] = useState(''); // the day the profile reached us: closed jobs that were open then are offered
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const [error, setError] = useState('');
   const lock = useRef(false);
-  const check = usePairCheck(c.id, jobId);
+  const check = usePairCheck(c.id, jobId, receivedOn);
   const stop = check.exists || !!check.blocked;
 
   async function go() {
@@ -28,9 +29,10 @@ export default function AddApplicationCard({ c, onAddToJob }) {
     setError('');
     setSaid('');
     try {
-      await onAddToJob(jobId);
+      await onAddToJob(jobId, receivedOn || undefined);
       setSaid(`${c.name} is added to the requirement. It shows in this person's applications now.`);
       setJobId('');
+      setReceivedOn('');
     } catch (err) {
       if (!err.alreadyApplied) setError((err.response && err.response.data && err.response.data.error) || 'Could not add this person to the requirement. Please try again.');
     } finally {
@@ -44,8 +46,12 @@ export default function AddApplicationCard({ c, onAddToJob }) {
       <div className="c360t-label">Add application</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ flex: '1 1 320px', minWidth: 220 }}>
-          <JobPickerCombo value={jobId} onChange={(e) => { setJobId(e.target.value); setSaid(''); setError(''); }} blank="Pick a requirement, or type a title, code or client" labelOf={label} />
+          <JobPickerCombo value={jobId} onChange={(e) => { setJobId(e.target.value); setSaid(''); setError(''); }} blank="Pick a requirement, or type a title, code or client" labelOf={label} openOn={receivedOn} />
         </div>
+        <label className="field" style={{ margin: 0 }}>
+          <span>Profile received on</span>
+          <input type="date" max={new Date().toISOString().slice(0, 10)} value={receivedOn} onChange={(e) => { setReceivedOn(e.target.value); setSaid(''); setError(''); }} />
+        </label>
         <button type="button" className="btn btn-primary" disabled={!jobId || busy || stop || check.loading} onClick={go}>
           {busy ? 'Adding...' : 'Add application'}
         </button>
