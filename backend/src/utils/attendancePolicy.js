@@ -54,6 +54,9 @@ const DEFAULTS = Object.freeze({
   sandwichLeave: true,
   fullDayByHoursFrom: process.env.COMPANY_KEY ? '' : '2026-12-16',
   lateStayedFullDayFrom: process.env.COMPANY_KEY ? '' : '2026-11-16',
+  // EARLY LOGOUTS COUNT WITH LATE LOGINS (Leave Policy, 2026-12-30): from this date a full day left before closing time uses the
+  // same monthly allowance as a late login. It starts with a pay month, so earlier months keep their numbers. '' = off.
+  earlyLogoutCountsFrom: process.env.COMPANY_KEY ? '' : '2027-01-16',
 });
 const KEYS = Object.keys(DEFAULTS);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -113,6 +116,11 @@ async function saveExtras(patch = {}) {
     const v = String(patch.fullDayByHoursFrom || '').trim();
     if (v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)))) errs.push('"Full day needs the full hours from" must be a date like 2026-12-16');
     else next.fullDayByHoursFrom = v;
+  }
+  if (patch.earlyLogoutCountsFrom !== undefined) {
+    const v = String(patch.earlyLogoutCountsFrom || '').trim();
+    if (v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)))) errs.push('"Early logouts count with late logins from" must be a date like 2027-01-16');
+    else next.earlyLogoutCountsFrom = v;
   }
   const s = toMinutes(next.workStartTime);
   const e = toMinutes(next.workEndTime);

@@ -210,7 +210,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
     ['Extra for a rejected leave', b.terms.rejectedLeave],
     ['No check-in days', b.terms.missingCheckIn],
     ['Extra for absent without leave', b.terms.awlExtra],
-    [b.policy.lateRule ? w(`Late arrivals (every ${b.policy.lateRule.every} = ${num(b.policy.lateRule.days)} LOP day)`) : 'Late arrivals beyond the free ones', b.terms.lateArrivals],
+    [b.policy.lateRule ? w(`Late logins and early logouts (every ${b.policy.lateRule.every} = ${num(b.policy.lateRule.days)} LOP day)`) : 'Late logins and early logouts beyond the free ones', b.terms.lateArrivals],
     ['Paid leave beyond the allowance', b.terms.leaveBeyondAllowance],
     ['Pay days before joining', b.terms.beforeJoining],
     ['Pay days after the last working day', b.terms.afterLeaving],

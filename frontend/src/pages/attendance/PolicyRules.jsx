@@ -47,7 +47,7 @@ export default function PolicyRules({ policy }) {
     ['Working day', `${full} hours, ${clock(start)} to ${clock(end)}, including the ${BREAK_HOURS}-hour break.`],
     ['Grace time', `Check in by ${clock(grace)}. After that you are Late. ${late
       ? `Every ${late.every} late comings in a pay month are ${dayWord(late.days)} loss of pay (approved ones count too).`
-      : `After ${freeLate} late comings in a pay month, each further one is half a day's loss of pay.`}${later ? ` From ${dateWord(later.from)} it is every ${later.every} late comings.` : ''}`],
+      : `After ${freeLate} late comings in a pay month, each further one is half a day's loss of pay.`}${later ? ` From ${dateWord(later.from)} it is every ${later.every} late comings.` : ''}${policy.earlyLogoutCountsFrom ? ` From ${dateWord(policy.earlyLogoutCountsFrom)}, leaving before ${clock(end)} on a full day counts with the late comings, in the same number.` : ''}`],
     ['Full day', fullDay],
     ['Half day', halfDay],
     ['Early logout', free > 0

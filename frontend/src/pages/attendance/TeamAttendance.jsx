@@ -273,7 +273,7 @@ function MonthlyTable({ preset = null, goList = null }) {
           holidays and weekly offs. Each person counts once per day. A past working day with no check-in and no leave or request is <b>Absent</b>;
           a pending leave or attendance correction is not Absent. Days the biometric device has not sent yet are <b>No device data</b>.
           Attendance % = days worked (Present, Late, Early Logout, Missing Check-Out; a worked half at ½) ÷ Working Days.
-          {isMonth && <> Late coming LOP = what payroll takes for late coming on these dates, the same way: {(data.lateRules || []).map((r) => (r.every ? `${r.rangeText}: every ${r.every} late comings in a pay month = ${r.days} LOP day${r.days === 1 ? '' : 's'}` : `${r.rangeText}: ${r.free} free, then half a day for each late coming`)).join('; ')}.{(data.lateRules || []).some((r) => r.every) ? ' The cut sits on the late day that completes a group, so one or two late comings are never a cut.' : ''}</>}
+          {isMonth && <> Late coming LOP = what payroll takes for late coming on these dates, the same way: {(data.lateRules || []).map((r) => (r.every ? `${r.rangeText}: every ${r.every} late comings in a pay month = ${r.days} LOP day${r.days === 1 ? '' : 's'}` : `${r.rangeText}: ${r.free} free, then half a day for each late coming`)).join('; ')}.{(data.lateRules || []).some((r) => r.every) ? ' The cut sits on the late day that completes a group, so one or two late comings are never a cut.' : ''} Early logouts that count with late coming are included in this cut.</>}
           {' '}People who left are included for the days they worked.
         </div>
         {error && <div className="notice red">{error}</div>}

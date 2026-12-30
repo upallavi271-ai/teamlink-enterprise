@@ -152,8 +152,14 @@ add({
       if (d.ok && d.data && d.data.hasEmployee) {
         const late = require('../../utils/lateCounts').countOf(d.data.rows); // eslint-disable-line global-require
         const name = `${MONTH_NAMES[m - 1]} ${y}`;
-        return answer(late.late ? `You came late on ${late.late} day(s) in ${name}: ${late.days.map((x) => niceDate(x.date)).join(', ')}.` : `You have no late coming in ${name}.`, {
-          numbers: [{ label: 'Late days', value: late.late }, { label: 'Of which approved', value: late.approved }],
+        const cameLate = late.days.filter((x) => !x.early);
+        const leftEarly = late.days.filter((x) => x.early);
+        const said = [
+          cameLate.length ? `You came late on ${cameLate.length} day(s) in ${name}: ${cameLate.map((x) => niceDate(x.date)).join(', ')}.` : `You have no late coming in ${name}.`,
+          leftEarly.length ? `You also left early on ${leftEarly.length} day(s), which count with late coming: ${leftEarly.map((x) => niceDate(x.date)).join(', ')}.` : '',
+        ].filter(Boolean).join(' ');
+        return answer(said, {
+          numbers: [{ label: 'Late days', value: cameLate.length }, ...(leftEarly.length ? [{ label: 'Early logouts counted', value: leftEarly.length }] : []), { label: 'Of which approved', value: late.approved }],
           source: 'The same count as your My Attendance screen.', area: 'hrms',
         });
       }

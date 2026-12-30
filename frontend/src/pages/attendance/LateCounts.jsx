@@ -102,24 +102,24 @@ export default function LateCounts() {
           </Combo>
           <input type="search" placeholder="Name or employee ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Name or employee ID" />
         </div>
-        <div className="small-muted lc-note">Counted the way payroll counts: approved late comings are counted too. {ruleText}</div>
+        <div className="small-muted lc-note">Counted the way payroll counts: approved late comings are counted too, and so are early logouts on a full day. {ruleText}</div>
       </div>
       {error && <div className="notice red" style={{ margin: '0 18px 10px' }}>{error}</div>}
       <ScrollTable>
         <table>
-          <thead><tr><th>Employee</th><th>Department</th><th>Team Lead</th><th>Late comings</th><th>Late days (check-in time)</th>{showLop && <th title="Loss of pay days that late coming alone gives this pay month, so far">Loss of pay days</th>}</tr></thead>
+          <thead><tr><th>Employee</th><th>Department</th><th>Team Lead</th><th>Late comings + early logouts</th><th>Days (check-in time, or time left)</th>{showLop && <th title="Loss of pay days that late coming alone gives this pay month, so far">Loss of pay days</th>}</tr></thead>
           <tbody>
             {page.slice.map((r) => (
               <tr key={r.employeeId}>
                 <td><b>{r.name}</b><div className="small-muted">{r.employeeCode}{r.left ? ' · left' : ''}</div></td>
                 <td className="cell-muted">{r.department || '—'}{r.team ? <div className="small-muted">{r.team}</div> : null}</td>
                 <td className="cell-muted">{r.teamLead || '—'}</td>
-                <td className="lc-count"><span className={`lc-big${r.late >= DEFAULT_MIN ? ' over' : ''}`}>{r.late}</span>{r.approved ? <div className="small-muted">includes {r.approved} approved</div> : null}{r.waiting ? <div className="small-muted">{r.waiting} waiting approval</div> : null}</td>
+                <td className="lc-count"><span className={`lc-big${r.late >= DEFAULT_MIN ? ' over' : ''}`}>{r.late}</span>{r.early ? <div className="small-muted">includes {r.early} early logout{r.early === 1 ? '' : 's'}</div> : null}{r.approved ? <div className="small-muted">includes {r.approved} approved</div> : null}{r.waiting ? <div className="small-muted">{r.waiting} waiting approval</div> : null}</td>
                 <td>
                   <div className="lc-days">
                     {r.days.map((d) => (
                       <span key={d.date} className={`lc-day${d.state === 'approved' ? ' ok' : ''}`} title={d.state === 'approved' ? 'Approved (still counted)' : d.state === 'pending' ? 'Waiting for approval' : d.state === 'rejected' ? 'Rejected' : 'Not explained'}>
-                        {shortDay(d.date)}{d.checkIn ? <> · {t12(d.checkIn)}</> : null}{d.state === 'approved' ? ' ✓' : ''}
+                        {shortDay(d.date)}{d.early ? <> · left {t12(d.checkOut)}</> : d.checkIn ? <> · {t12(d.checkIn)}</> : null}{d.state === 'approved' ? ' ✓' : ''}
                       </span>
                     ))}
                   </div>

@@ -90,7 +90,7 @@ function explainRows(rows, ctx) {
   // late arrivals. Old rule: the first `freeLate` of the period are free, each later one costs half a day. Late-coming group rule
   // (Payroll policy, founder 2026-11-25): every `every`-th late arrival closes a group and costs `days` LOP (3 late = 1, 6 = 2).
   const lr = ctx.lateRule && ctx.lateRule.active ? ctx.lateRule : null;
-  const lateRows = considered.filter((d) => d.late).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const lateRows = considered.filter((d) => d.late || d.earlyMark).sort((a, b) => (a.date < b.date ? -1 : 1));
   lateRows.forEach((d, i) => {
     const p = part(d.date);
     p.lateNo = i + 1;
@@ -241,8 +241,8 @@ function reasonsOf(row, p, ctx) {
     out.push({
       code: 'late', days: p.lateCost,
       text: ctx.lateRule && ctx.lateRule.active
-        ? `Late arrival no. ${p.lateNo} of the pay period. Every ${ctx.lateRule.every} late arrivals in a pay period count as ${ctx.lateRule.days} LOP day(s); this one completes group ${p.lateNo / ctx.lateRule.every}.`
-        : `Late arrival no. ${p.lateNo} of the pay period. The first ${ctx.freeLate} late arrival(s) are free; each one after that costs half a day.`,
+        ? `Late login or early logout no. ${p.lateNo} of the pay period. Every ${ctx.lateRule.every} of them in a pay period count as ${ctx.lateRule.days} LOP day(s); this one completes group ${p.lateNo / ctx.lateRule.every}.`
+        : `Late login or early logout no. ${p.lateNo} of the pay period. The first ${ctx.freeLate} are free; each one after that costs half a day.`,
     });
   }
   if (p.leaveCost) {
@@ -284,12 +284,12 @@ function notCountedNotes(row, p, ctx) {
     notes.push({ kind: 'free-day', text: `This is the free leave day of the pay period (${ctx.paidLeave} a month): it is not cut, even though the leave is not approved.` });
   }
   if (row.freeEarly) notes.push({ kind: 'early', text: `Left early: this is the free early logout of the pay period, so the day is paid in full.` });
-  if (row.late && p && p.lateNo && !p.lateCost) {
+  if ((row.late || row.earlyMark) && p && p.lateNo && !p.lateCost) {
     notes.push({
       kind: 'late',
       text: (ctx.lateRule && ctx.lateRule.active
-        ? `Late arrival no. ${p.lateNo}: every ${ctx.lateRule.every} late arrivals count as ${ctx.lateRule.days} LOP day(s), and this one does not complete a group yet (${p.lateNo % ctx.lateRule.every} of ${ctx.lateRule.every}), so no cut.`
-        : `Late arrival no. ${p.lateNo}: within the ${ctx.freeLate} free late arrival(s) of the pay period, so no cut.`) + (row.lateState === 'approved' ? ' Its late-coming request was approved; it still counts as a late arrival.' : ''),
+        ? `${row.earlyMark ? 'Early logout' : 'Late login'}, no. ${p.lateNo} of the late logins and early logouts: every ${ctx.lateRule.every} count as ${ctx.lateRule.days} LOP day(s), and this one does not complete a group yet (${p.lateNo % ctx.lateRule.every} of ${ctx.lateRule.every}), so no cut.`
+        : `${row.earlyMark ? 'Early logout' : 'Late login'}, no. ${p.lateNo} of the late logins and early logouts: within the ${ctx.freeLate} free ones of the pay period, so no cut.`) + (row.lateState === 'approved' ? ' Its late-coming request was approved; it still counts as a late arrival.' : ''),
     });
   }
   if (row.regularization === 'Approved') notes.push({ kind: 'regularized', text: 'An attendance correction (regularization) was approved for this day, so it counts as worked.' });

@@ -784,6 +784,19 @@ function makeShortLateDay(row, cfg) {
   row.reason = `Half day — came late at ${clockOfTime(row.checkIn)} and left at ${clockOfTime(row.checkOut)} (${text}). After a late login the ${need} hours are compulsory`;
 }
 
+// AN EARLY LOGOUT COUNTS LIKE A LATE LOGIN (Leave Policy, 2026-12-30): "leaving office before 6:00 pm" on a day that is paid in full
+// (in at 8:00, out at 5:00, or the month's free early logout) uses the same monthly allowance as a late login. A day already cut to
+// a half day is not counted again, and a late day is already counted once.
+function countsWithLate(row, cfg = {}) {
+  const from = cfg.earlyLogoutCountsFrom;
+  if (!from || !row || !row.date || row.date < from || !row.checkIn || !row.checkOut) return false;
+  if (row.counted === false || row.late || !(row.present >= 1) || Number(row.leave) > 0 || Number(row.pending) > 0) return false;
+  if (row.note === 'Marked by HR' || row.superAdminPresent || row.wfhAuto) return false;
+  const out = toMinutes(row.checkOut);
+  const p = policyTimes(cfg);
+  return out != null && out < p.end - p.earlyGrace;
+}
+
 function giveFreeEarlyLogout(row, cfg) {
   Object.assign(row, {
     status: STATUS.EARLY, present: 1, absent: 0, paid: 1, session: null, earlyLogout: true, freeEarly: true, shortHours: false, colour: colourOf(STATUS.EARLY),
@@ -1007,6 +1020,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       }
       // after a late login the full hours are compulsory (see shortAfterLate above); the free early logout never forgives it
       if (shortAfterLate(row, cfg)) makeShortLateDay(row, cfg);
+      if (!holidayOf.get(d) && !optionalOf.has(k) && !offs.has(new Date(`${d}T00:00:00Z`).getUTCDay()) && countsWithLate(row, cfg)) row.earlyMark = true;
       // A half-day request that was REJECTED is not a half day - the day reads as it would without it, with a note.
       if (rejectedHalf.some((l) => l.employeeId === employee.id && l.fromDate <= d && l.toDate >= d)) row.leaveRejected = true;
       // THE TAG: a working day absent with no leave applied reads "Absent: no leave applied: 2 LOP" (only from the rule's first payroll month).
@@ -1096,7 +1110,7 @@ function applySandwich(rows) {
 // §11 — the month's counts for one employee, from their day rows.
 function summarise(dayRows) {
   const c = {
-    workingDays: 0, present: 0, absent: 0, late: 0, halfDay: 0, onLeave: 0, missingCheckIn: 0, missingCheckOut: 0, holidays: 0, weeklyOffs: 0, lateArrivals: 0, noRecord: 0,
+    workingDays: 0, present: 0, absent: 0, late: 0, halfDay: 0, onLeave: 0, missingCheckIn: 0, missingCheckOut: 0, holidays: 0, weeklyOffs: 0, lateArrivals: 0, earlyMarks: 0, noRecord: 0,
     // Items 2-4: the new day statuses, and the day FRACTIONS of the 7-case
     // table summed over the period (what payroll and the balance read).
     earlyLogout: 0, earlyLogouts: 0, halfDayHalfLeave: 0, halfDayUnderReview: 0, leaveUnderReview: 0, halfLeaveAbsent: 0, sandwichDays: 0,
@@ -1117,6 +1131,7 @@ function summarise(dayRows) {
     if (d.status === 'Holiday') c.holidays += 1;
     if (d.status === 'Weekly Off') c.weeklyOffs += 1;
     if (d.late) c.lateArrivals += 1; // an approved late coming is a late arrival too
+    if (d.earlyMark) c.earlyMarks += 1; // early logouts that use the late-coming allowance
     if (d.lateExcused || d.late) {
       if (d.lateState === 'approved') c.lateApproved += 1; else if (d.lateState === 'pending') c.latePending += 1;
       else if (d.lateState === 'rejected') c.lateRejected += 1; else c.lateNotExplained += 1;

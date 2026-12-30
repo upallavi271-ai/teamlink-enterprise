@@ -227,7 +227,8 @@ async function attendanceDefaults(employees, month, policy) {
     const notJoined = rows.filter((d) => d.status === 'Not Joined' && payable(d)).length;
     // Days after the last working day are not paid: prorated by the cycle's own days.
     const afterExit = rows.filter((d) => d.status === 'Left' && payable(d)).length;
-    const excessLate = Math.max(0, s.lateArrivals - Number(policy.freeLateArrivalsPerMonth || 0));
+    const lateMarks = s.lateArrivals + s.earlyMarks; // early logouts share the late-coming allowance
+    const excessLate = Math.max(0, lateMarks - Number(policy.freeLateArrivalsPerMonth || 0));
     const unpaidLeave = Math.max(0, s.leaveDays - Number(policy.paidLeaveDaysPerMonth || 0));
     // ABSENT WITHOUT APPLYING LEAVE: an absent working day with no leave of any kind
     // counts `rule.days` (2) LOP days instead of 1 (utils/absentNoLeave.js).
@@ -236,7 +237,7 @@ async function attendanceDefaults(employees, month, policy) {
     });
     // LATE COMING: the old rule (free allowance, then half a day each) until the founder's group rule is on for this payroll month
     // ("3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2"): floor(late arrivals / N) x LOP days.
-    const lateLop = lateRule.active ? Math.floor(s.lateArrivals / lateRule.every) * lateRule.days : 0.5 * excessLate;
+    const lateLop = lateRule.active ? Math.floor(lateMarks / lateRule.every) * lateRule.days : 0.5 * excessLate;
     // LEAVE THAT IS NOT APPROVED (Payroll policy, founder 2026-11-25): from its payroll month one leave day a month is free, approved or not;
     // an approved leave beyond it is 1 LOP, a leave day not approved (waiting at payroll time, or rejected while absent) is `days` LOP (2).
     let pendingTerm = s.pendingDays;
@@ -274,7 +275,7 @@ async function attendanceDefaults(employees, month, policy) {
         notJoinedDays: notJoined, afterExitDays: afterExit, lastWorkingDate: leavers.get(e.id) || null,
         absentNoLeaveDays: awl.days, absentNoLeaveDates: awl.dates, absentNoLeaveHalfDays: awl.halfDays, absentNoLeaveLop: awl.lop,
         present: s.present, late: s.late, halfDay: s.halfDay, absent: s.absent, onLeave: s.onLeave,
-        missingCheckIn: s.missingCheckIn, missingCheckOut: s.missingCheckOut, lateArrivals: s.lateArrivals,
+        missingCheckIn: s.missingCheckIn, missingCheckOut: s.missingCheckOut, lateArrivals: s.lateArrivals, earlyMarks: s.earlyMarks,
         excessLate, lateLop, lateRule: lateRule.active ? lateRule : null, unapprovedRule: unRule.active ? unRule : null, unapprovedLop: ul && unRule.active ? { pending: ul.pendingLop, leave: ul.leaveCost, rejected: ul.rejectedExtra } : null, carryForward: carryRule.active && !policy27 ? { saved: carryIn, used: ul ? ul.carryUsed : 0, left: Math.round((carryIn - (ul ? ul.carryUsed : 0)) * 100) / 100 } : null, unpaidLeave: policy27 ? leaveTerm : unpaidLeave, notJoined, ...(policy27 ? { policy2027: { paidFromBalance: ul.paidFromBalance } } : {}),
         presentDays: s.presentDays, leaveDays: s.leaveDays, absentDays: s.absentDays, pendingDays: s.pendingDays,
         earlyLogouts: s.earlyLogouts, halfDayHalfLeave: s.halfDayHalfLeave, underReview: s.halfDayUnderReview + s.leaveUnderReview,

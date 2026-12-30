@@ -15,14 +15,16 @@ const NOT_COUNTED = ['Upcoming', 'Not Joined', 'Left']; // as the payroll engine
 
 // the day rows of one person -> { late, approved, waiting, days:[{ date, checkIn, state }] }   (approved / waiting are part of late)
 function countOf(dayRows) {
-  const out = { late: 0, approved: 0, waiting: 0, days: [] };
+  // late = late logins plus the early logouts that share their allowance (row.earlyMark); early = how many of them were early logouts
+  const out = { late: 0, early: 0, approved: 0, waiting: 0, days: [] };
   (dayRows || []).forEach((d) => {
-    if (!d || !d.late || NOT_COUNTED.includes(d.status)) return;
-    const state = d.lateState || 'none';
+    if (!d || !(d.late || d.earlyMark) || NOT_COUNTED.includes(d.status)) return;
+    const state = (d.late ? d.lateState : d.earlyState) || 'none';
     out.late += 1;
+    if (!d.late) out.early += 1;
     if (state === 'approved') out.approved += 1;
     if (state === 'pending') out.waiting += 1;
-    out.days.push({ date: d.date, checkIn: d.checkIn || null, state });
+    out.days.push({ date: d.date, checkIn: d.checkIn || null, state, ...(d.late ? {} : { early: true, checkOut: d.checkOut || null }) });
   });
   out.days.sort((a, b) => a.date.localeCompare(b.date));
   return out;

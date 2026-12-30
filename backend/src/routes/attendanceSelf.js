@@ -596,9 +596,9 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
           && (!req.query.employeeId || r.employeeId === String(req.query.employeeId))
           && (!q || `${r.employeeCode} ${r.name}`.toLowerCase().includes(q)));
         await logAudit({ userId: req.user.id, action: `Late coming counts exported (${req.query.format.toUpperCase()})`, entity: 'Attendance', toValue: `${label} · ${picked.length} employee(s)` });
-        const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings', 'Of which approved', 'Of which waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];
-        const lines = picked.map((r) => [label, r.employeeCode, r.name, r.department, r.team, r.teamLead, r.late, r.approved, r.waiting, ...(month ? [r.lop] : []),
-          r.days.map((d) => `${d.date}${d.checkIn ? ` ${String(d.checkIn).slice(0, 5)}` : ''}`).join(', ')]);
+        const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings and early logouts', 'Of which early logouts', 'Of which approved', 'Of which waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];
+        const lines = picked.map((r) => [label, r.employeeCode, r.name, r.department, r.team, r.teamLead, r.late, r.early, r.approved, r.waiting, ...(month ? [r.lop] : []),
+          r.days.map((d) => (d.early ? `${d.date} left ${String(d.checkOut || '').slice(0, 5)}` : `${d.date}${d.checkIn ? ` ${String(d.checkIn).slice(0, 5)}` : ''}`)).join(', ')]);
         return sendTable(res, req.query.format, `late-coming-${month || `${from}_${to}`}`, headers, lines, 'Late coming');
       }
       return res.json({ month, from, to, label, months, rule: rule && rule.active ? { every: rule.every, days: rule.days } : null, freeLateArrivals: Number(cfg.freeLateArrivalsPerMonth || 0), mayExport, rows });
