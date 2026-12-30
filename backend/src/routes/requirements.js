@@ -2138,6 +2138,15 @@ router.post('/bulk', async (req, res, next) => {
       if (!teams.has(tlId)) teams.set(tlId, await teamOfTl(tlId));
       return teams.get(tlId);
     };
+    // A JOB CAN NAME SEVERAL TEAM LEADS (utils/reqTeamLeads.js: the main one + "also assigned"; owner 2026-12-30, REQ-0962: Keerthana main, Bhavana also
+    // assigned, and Bhavana's recruiter Neha was refused "not in its team lead's team"). A recruiter fits when they are in the team of ANY of them.
+    const inAnyTlTeam = async (tlIds, person) => {
+      for (const tid of tlIds) { // eslint-disable-line no-restricted-syntax
+        // eslint-disable-next-line no-await-in-loop
+        if (inTeam(await tlTeam(tid), person)) return true;
+      }
+      return false;
+    };
     const undoRows = [];
     for (const id of ids) {
       const r = byId.get(id);
@@ -2187,8 +2196,9 @@ router.post('/bulk', async (req, res, next) => {
         crossDesk = (targets || [target]).every((t) => inTeam(mine, t));
       }
       if (viaShared && !crossDesk) { results.push({ ...base, ok: false, error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' }); continue; }
+      const jobTlIds = [...new Set([eff && eff.id, ...RT.tlsOf(r)].filter(Boolean))]; // the main team lead (or the department's default) and the ones also assigned
       // eslint-disable-next-line no-await-in-loop
-      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target));
+      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(await inAnyTlTeam(jobTlIds, target));
       if (misfit && r.clientId && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         deskTls = await otherDeskTls(targets || [target], tlTeam);
@@ -2199,7 +2209,9 @@ router.post('/bulk', async (req, res, next) => {
           ...base,
           ok: false,
           error: eff
-            ? `This requirement is in ${r.department}, and ${target.name} is not in its team lead's team. Pick someone from that team, or change the team lead first.`
+            ? (jobTlIds.length > 1
+              ? `This requirement is in ${r.department}, and ${target.name} is not in the team of any of its team leads. Pick someone from one of those teams, or add their team lead to the job first.`
+              : `This requirement is in ${r.department}, and ${target.name} is not in its team lead's team. Pick someone from that team, or change the team lead first.`)
             : `This requirement is in ${r.department} and has no team lead yet. Pick its team lead first, or a ${r.department} recruiter.`,
         });
         continue;
