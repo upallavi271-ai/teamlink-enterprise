@@ -55,4 +55,41 @@ router.put('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit')
   return res.json({ saved: await show(entry) });
 });
 
+// ALL THAT IS PENDING FOR A VENDOR / CATEGORY (founder 2026-12-30: "total pending for that vendor, pay one amount, the one proof goes on
+// every bill it covers"). Oldest first. A category means its bills that name no vendor: two vendors are never paid on one QR.
+const same = (a, b) => keyOf('x', a) === keyOf('x', b);
+router.get('/pending', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
+  const name = String(req.query.name || '').trim();
+  const byCategory = req.query.kind === 'category';
+  const rows = name ? await prisma.officeExpense.findMany({ where: { paidStatus: 'Unpaid' } }) : [];
+  const bills = rows
+    .filter((b) => b.entryKind !== 'hand' && b.approvalStatus !== 'REJECTED')
+    .filter((b) => (byCategory ? !String(b.vendor || '').trim() && same(b.category, name) : same(b.vendor, name)))
+    .map((b) => ({ id: b.id, code: b.expenseCode || '', date: String(b.expenseDate || '').slice(0, 10), category: b.category || '', amount: Math.round((Number(b.monthlyAmount || 0) - Number(b.tdsAmount || 0)) * 100) / 100 }))
+    .filter((b) => b.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
+  res.json({ bills, total: Math.round(bills.reduce((s, b) => s + b.amount, 0) * 100) / 100 });
+});
+
+// Reads a payment proof and says which of the possible totals it shows - only when exactly one of them is on it. A suggestion for the
+// screen: nothing is saved or marked paid here.
+const amountOnProof = (text, possible) => {
+  const seen = new Set((String(text || '').match(/(?<![\d:\/.-])\d[\d,]*(?:\.\d{1,2})?(?![\d:\/-])/g) || []).map((t) => Number(t.replace(/,/g, ''))));
+  const hit = [...new Set(possible)].filter((n) => seen.has(n));
+  return hit.length === 1 ? hit[0] : null;
+};
+router.post('/read-proof', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+  const attachments = require('../utils/attachments'); // eslint-disable-line global-require
+  let stored;
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  let amount = null;
+  try {
+    const { text } = await require('../utils/docCheck').readText({ file: stored.billFile, mime: stored.billMime }); // eslint-disable-line global-require
+    amount = amountOnProof(text, String(req.query.possible || '').split(',').map(Number).filter((n) => n > 0));
+  } catch { amount = null; }
+  attachments.remove(stored.billFile);
+  return res.json({ amount });
+});
+
 module.exports = router;
+module.exports.amountOnProof = amountOnProof;
