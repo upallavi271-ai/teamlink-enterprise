@@ -658,6 +658,11 @@ async function lastActivityFor(ids) {
 
 // Every GET / filter, as one scoped where — shared by the paged list, the
 // tab counts and the legacy full list.
+// WALK-INS (founder 2026-12-30): an opening whose Walk-in QR is on. Found by the Priority filter's "Walk-in" and by searching "walkin".
+async function walkinIds() {
+  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: 'walkin.form.' } } });
+  return rows.map((r) => { try { return JSON.parse(r.value); } catch { return null; } }).filter((f) => f && f.active && f.requirementId).map((f) => f.requirementId);
+}
 async function listWhere(req) {
   const q = req.query;
   const where = { AND: [requirementWhere(req.user)] };
@@ -786,7 +791,11 @@ async function listWhere(req) {
   // Priority saved view).
   if (q.priority) {
     const list = csv(q.priority);
-    and.push(list.length > 1 ? { priority: { in: list } } : { priority: list[0] || q.priority });
+    const levels = list.filter((x) => x !== 'Walkin');
+    const arms = [];
+    if (levels.length) arms.push(levels.length > 1 ? { priority: { in: levels } } : { priority: levels[0] });
+    if (list.includes('Walkin')) arms.push({ id: { in: await walkinIds() } });
+    and.push(arms.length === 1 ? arms[0] : { OR: arms.length ? arms : [{ priority: q.priority }] });
   }
   // A SET OF ROWS by id (the bulk bar's Export). Only ever narrows the scoped
   // where above — an id outside the caller's scope simply is not returned.
@@ -857,8 +866,13 @@ async function listWhere(req) {
       asking = { id: { in: all.filter((r) => SQ.asks(r, qr.quals, qr.any)).map((r) => r.id) } };
       if (qr.rest) asking = { AND: [asking, ...qr.rest.split(' ').filter((w) => w.length > 1).map((w) => ({ OR: [{ title: { contains: w } }, { skills: { contains: w } }, { department: { contains: w } }, { location: { contains: w } }, { client: { name: { contains: w } } }] }))] };
     }
+    // "walkin" / "walk-ins" and "urgent hiring" are searched for what they mean, not only as words in a title
+    const meant = [
+      ...(/walk[\s-]*in/i.test(s) ? [{ id: { in: await walkinIds() } }] : []),
+      ...(/urgent|critical/i.test(s) ? [{ priority: 'Urgent' }] : []),
+    ];
     and.push({ OR: [
-      ...(asking ? [asking] : []), { education: { contains: s } }, ...(s.length >= 4 ? [{ description: { contains: s } }] : []),
+      ...meant, ...(asking ? [asking] : []), { education: { contains: s } }, ...(s.length >= 4 ? [{ description: { contains: s } }] : []),
       { title: { contains: s } }, { skills: { contains: s } }, { reqCode: { contains: s } }, await OLD_CODES.idTerm(s), // an old code (MED-2835) still finds it
       { department: { contains: s } }, { tl: { contains: s } }, { stl: { contains: s } }, { location: { contains: s } },
       await clientSearch.clientRelationTerm(s), // the client's official name OR an old name (ClientAlias)
@@ -1050,6 +1064,7 @@ async function overdueSlim(where) {
 async function enrichRows(found, user, { activity = false } = {}) {
   // Resolve the assignment chain's names in one query rather than N.
   const people = await peopleFor(found);
+  const walking = new Set(await walkinIds());
   // The paged screen also gets Last Activity (two queries for the page) and a
   // per-row "may assign" flag for the drawer / bulk bar; the legacy full list
   // (export) does not pay for either.
@@ -1250,6 +1265,7 @@ async function enrichRows(found, user, { activity = false } = {}) {
       } else row.coRecruiterNames = coMine;
       row.otherDeskOnIt = !mainMine && !coMine.length && !!(r.recruiterId || r.recruiterIds); // the other Medical desk works it too
     }
+    row.walkin = walking.has(r.id);
     return forClient ? shapeForClient(row) : row;
   });
 }

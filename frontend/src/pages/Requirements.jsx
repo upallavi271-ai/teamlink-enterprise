@@ -296,6 +296,17 @@ function postedChips(counts, active) {
   const extra = Object.keys(counts || {}).filter((k) => !['naukri', 'foundit', 'shine', 'career'].includes(k) && ((counts[k] || 0) > 0 || active === k)).map((k) => [k, placeName(k)]);
   return [...POSTED_CORE, ...extra, ['expired', 'Expired'], ['none', 'Not posted yet']];
 }
+// URGENT HIRING and WALK-IN beside the job title (founder 2026-12-30): seen in every list, without opening the Priority column.
+function HiringTags({ r }) {
+  if (r.priority !== 'Urgent' && !r.walkin) return null;
+  return (
+    <>
+      {r.priority === 'Urgent' && <span className="reqprio reqprio-crit" style={{ marginLeft: 6 }}>🔴 Urgent Hiring</span>}
+      {r.walkin && <span className="reqprio reqprio-high" style={{ marginLeft: 6 }}>🚶 Walk-in</span>}
+    </>
+  );
+}
+
 export default function Requirements() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -534,7 +545,7 @@ export default function Requirements() {
   const specTree = useSpecTree(); // spec D: chip labels for the Qualification / Specialization filters
   const activeCount = Object.values(filters).filter(Boolean).length + Object.values(h).filter(Boolean).length;
   const clientName = (id) => clients.find((c) => c.id === id)?.name || 'Selected client';
-  const priorityFilterLabel = (v) => (v === 'Urgent,High' ? 'Critical + High' : priorityLabel(v));
+  const priorityFilterLabel = (v) => (v === 'Urgent,High' ? 'Urgent Hiring + High' : String(v).split(',').map(priorityLabel).join(' + '));
   const chips = [
     ...(canFilter.hierarchy ? hierarchyChips(h, tree.data, (next) => removeFilter(null, next)) : []).map((chip) => {
       if (chip.value !== 'Selected person') return chip;
@@ -596,7 +607,7 @@ export default function Requirements() {
   });
   // Shown as up to 4 one-click chips under the tabs (and in Saved views).
   const presets = [
-    preset('Urgent', { sort: 'sla', filters: { ...EMPTY_FILTERS, status: 'LIVE', priority: 'Urgent,High' } }, 'Open requirements marked Critical or High'),
+    preset('Urgent', { sort: 'sla', filters: { ...EMPTY_FILTERS, status: 'LIVE', priority: 'Urgent,High' } }, 'Open requirements marked Urgent Hiring or High'),
     preset('Due this week', { sort: 'sla', filters: { ...EMPTY_FILTERS, closing: 'week' } }, 'Open requirements due in 7 days'),
     preset('No people yet', { filters: { ...EMPTY_FILTERS, status: 'LIVE', nocand: '1' } }, 'Open requirements with no people yet'),
     preset('Late', { sort: 'sla', filters: { ...EMPTY_FILTERS, deadline: 'overdue' } }, 'Requirements past their deadline'),
@@ -811,7 +822,7 @@ export default function Requirements() {
                   <span className="req-code">{r.reqCode || r.id.slice(0, 8)}</span>
                   {r.internal && <span className="rr-type internal">Internal</span>}
                 </div>
-                {(mergedJob || !show('position')) && <div className="req-title jl-title" title={r.title}>{r.title || '—'}</div>}
+                {(mergedJob || !show('position')) && <div className="req-title jl-title" title={r.title}>{r.title || '—'}<HiringTags r={r} /></div>}
                 {(mergedJob || !show('position')) && assigneeLine(r)}
               </div>
             </div>
@@ -845,7 +856,7 @@ export default function Requirements() {
             <div className="req-cell">
               {checkKey === 'position' && rowCheck(r)}
               <div style={{ minWidth: 0 }}>
-                <span className="req-title" title={r.title}>{r.title || '—'}</span>
+                <span className="req-title" title={r.title}>{r.title || '—'}<HiringTags r={r} /></span>
                 {/* The job code (and Internal) under the title when "Job ID" is not a column. */}
                 {!show('requirement') && <div className="small-muted" style={{ fontSize: 11 }}>{`${r.reqCode || r.id.slice(0, 8)}${r.internal ? ' · Internal' : ''}`}</div>}
                 {assigneeLine(r)}
@@ -1019,6 +1030,7 @@ export default function Requirements() {
   const toIds = (ids) => hierCsv(hierList(ids).map((id) => `id:${id}`));
   const priorityOptions = [
     ...fo('priority').map((o) => ({ ...o, label: priorityLabel(o.value) || o.label })),
+    { value: 'Walkin', label: '🚶 Walk-in', count: null },
     ...(String(filters.priority || '').includes(',') ? [{ value: filters.priority, label: priorityFilterLabel(filters.priority), count: null }] : []),
   ];
   // THE FILTER BAR (ATS layout v3) drives the list's own filters: Department

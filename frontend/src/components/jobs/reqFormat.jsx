@@ -6,21 +6,21 @@ import { Link } from 'react-router-dom';
 // ---------------------------------------------------------------------------
 
 // §6 PRIORITY — the stored values are Low / Medium / High / Urgent (the form's
-// list, atsVocab PRIORITIES). "Urgent" is SHOWN as Critical; nothing is
+// list, atsVocab PRIORITIES). "Urgent" is SHOWN as Urgent Hiring; nothing is
 // re-coded in the data.
 export const PRIORITY_DISPLAY = {
-  Urgent: { icon: '🔴', label: 'Critical', cls: 'crit' },
+  Urgent: { icon: '🔴', label: 'Urgent Hiring', cls: 'crit' },
   High: { icon: '🟠', label: 'High', cls: 'high' },
   Medium: { icon: '', label: 'Medium', cls: 'med' },
   Low: { icon: '', label: 'Low', cls: 'low' },
 };
 export const PRIORITY_CHOICES = [
-  { value: 'Urgent', label: '🔴 Critical' },
+  { value: 'Urgent', label: '🔴 Urgent Hiring' },
   { value: 'High', label: '🟠 High' },
   { value: 'Medium', label: 'Medium' },
   { value: 'Low', label: 'Low' },
 ];
-export const priorityLabel = (p) => (PRIORITY_DISPLAY[p] ? PRIORITY_DISPLAY[p].label : (p || '—'));
+export const priorityLabel = (p) => (p === 'Walkin' ? 'Walk-in' : PRIORITY_DISPLAY[p] ? PRIORITY_DISPLAY[p].label : (p || '—'));
 
 export function PriorityChip({ value }) {
   const d = PRIORITY_DISPLAY[value];
