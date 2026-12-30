@@ -5,14 +5,16 @@
 // For payroll month M (pay period 16th to 15th) the WINDOW is the FIRST part of the pay period: the day it starts to the end of that
 // month (December payroll: 16-30 Nov). November 2026 had already been paid by the first reading of the rule - the days AFTER the period,
 // 16-30 Nov - so months before startWindowFrom ('2026-12') keep that window. A calendar-month payroll has no such split: everybody on the
-// last day. Leave days APPLIED in the window are counted: approved or still waiting (rejected / cancelled do not count - founder's answer
+// last day.
+// FOUNDER 2026-12-30: "from 15 Dec to 31 Dec, 2 or more leaves = 10 Jan". With fromDay in the setting (15), months from fromDayMonth
+// (default '2026-12') count the fromDay to the last day of month M itself instead. Leave days APPLIED in the window are counted: approved or still waiting (rejected / cancelled do not count - founder's answer
 // "Applied leave"), working days only (a week off or a holiday inside a leave is not counted), half a day for a half-day leave, one date
 // never more than 1.
 //   count >= leaveDays (2)  -> the lateDay (10th) of the next month
 //   otherwise               -> the last day of month M
 // Worked out live from the leave requests, so it can still change if a leave of those days is added, rejected or cancelled. Nothing is
 // stored on a payroll record and no amount changes. ON only where AppSetting 'payroll.salaryDates'
-// {on, from:'YYYY-MM', leaveDays, lateDay, startWindowFrom} says so.
+// {on, from:'YYYY-MM', leaveDays, lateDay, startWindowFrom, fromDay, fromDayMonth} says so.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const D = require('./attendanceDays');
@@ -25,7 +27,7 @@ const lastDayOf = (m) => { const [y, mo] = m.split('-').map(Number); return new 
 const dayOfNext = (m, day) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, day)).toISOString().slice(0, 10); };
 const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
-// the stored setting -> { from, leaveDays, lateDay, startWindowFrom } | null
+// the stored setting -> { from, leaveDays, lateDay, startWindowFrom, fromDay, fromDayMonth } | null
 function ruleFrom(value) {
   try {
     const v = JSON.parse(value);
@@ -33,12 +35,15 @@ function ruleFrom(value) {
     const leaveDays = Number(v.leaveDays) > 0 ? Number(v.leaveDays) : 2;
     const lateDay = Number(v.lateDay) >= 1 && Number(v.lateDay) <= 28 ? Math.floor(Number(v.lateDay)) : 10;
     const startWindowFrom = isMonth(v.startWindowFrom) ? v.startWindowFrom : '2026-12';
-    return { from: v.from, leaveDays, lateDay, startWindowFrom };
+    const fromDay = Number(v.fromDay) >= 1 && Number(v.fromDay) <= 28 ? Math.floor(Number(v.fromDay)) : null;
+    const fromDayMonth = isMonth(v.fromDayMonth) ? v.fromDayMonth : '2026-12';
+    return { from: v.from, leaveDays, lateDay, startWindowFrom, fromDay, fromDayMonth };
   } catch { return null; }
 }
 
 // pure: which leave dates decide the salary date of payroll month M, given its pay period { from, to }
 function windowFor(month, cycle, rule) {
+  if (rule.fromDay && month >= rule.fromDayMonth) return { from: `${month}-${String(rule.fromDay).padStart(2, '0')}`, to: lastDayOf(month) };
   const startMonth = String(cycle.from).slice(0, 7);
   if (month >= rule.startWindowFrom && startMonth < month) return { from: cycle.from, to: lastDayOf(startMonth) };
   return { from: shift(cycle.to, 1), to: lastDayOf(month) };

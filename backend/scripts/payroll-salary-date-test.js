@@ -67,6 +67,14 @@ async function main() {
     // ---- through the API ---------------------------------------------------------------------------------
     const admin = await prisma.user.create({ data: { name: 'ZZPD Admin', email: `zzpd-admin-${Date.now().toString(36)}@example.test`, passwordHash: 'x'.repeat(40), role: 'SUPER_ADMIN', hrmsRole: 'SUPER_ADMIN', accountsRole: 'SUPER_ADMIN', atsRole: 'NONE', hrmsAccess: true, accountsAccess: true, atsAccess: false, status: 'Active' } });
     made.users.push(admin.id);
+    // founder 2026-12-30: 15 Dec to 31 Dec
+    const r15 = SD.ruleFrom(JSON.stringify({ on: true, from: '2026-11', fromDay: 15 }));
+    const w15 = (m, from, to) => { const x = SD.windowFor(m, cyc(from, to), r15); return `${x.from}..${x.to}`; };
+    ok(w15('2026-12', '2026-11-16', '2026-12-15') === '2026-12-15..2026-12-31' && w15('2027-02', '2027-01-16', '2027-02-15') === '2027-02-15..2027-02-28', 'P15 fromDay 15: the 15th to month end');
+    ok(w15('2026-11', '2026-10-16', '2026-11-15') === '2026-11-16..2026-11-30', 'P16 November, already paid, is not touched');
+    const dec15 = SD.countLeave([L('2026-12-15', '2026-12-15', 1), L('2026-12-31', '2026-12-31', 1), L('2026-12-14', '2026-12-14', 1)], { from: '2026-12-15', to: '2026-12-31' }, work).days;
+    ok(dec15 === 2 && SD.dateFor('2026-12', dec15, r15) === '2027-01-10', 'P17 15 and 31 December count, 14 does not: 2 days = 10 Jan');
+
     const mk = async (code, name) => {
       const e = await prisma.employee.create({ data: { employeeCode: code, name, employmentStatus: 'Active', department: 'IT', dateOfJoining: new Date('2026-01-05T00:00:00Z') } });
       made.emps.push(e.id);
@@ -104,6 +112,9 @@ async function main() {
     ok(before.status === 200 && before.body.salaryDates === null, 'A09 months before the start have no salary date');
     const dec = await call(admin, '/payroll/entries?month=2026-12');
     ok(dec.status === 200 && dec.body.salaryDates.window.from === '2026-11-16' && dec.body.salaryDates.window.to === '2026-11-30' && dec.body.salaryDates.onTime === '2026-12-31' && dec.body.salaryDates.late === '2027-01-10', 'A10 December: 16-30 Nov decides 31 Dec or 10 Jan', dec.body && dec.body.salaryDates);
+    await prisma.appSetting.update({ where: { key: SD.KEY }, data: { value: JSON.stringify({ on: true, from: '2026-11', leaveDays: 2, lateDay: 10, fromDay: 15 }) } });
+    const d15 = await call(admin, '/payroll/entries?month=2026-12');
+    ok(d15.status === 200 && d15.body.salaryDates.window.from === '2026-12-15' && d15.body.salaryDates.window.to === '2026-12-31' && d15.body.salaryDates.late === '2027-01-10', 'A11 with fromDay 15: 15-31 December decides', d15.body && d15.body.salaryDates);
   } finally {
     await prisma.leaveRequest.deleteMany({ where: { employeeId: { in: made.emps } } });
     await prisma.employeePayrollRun.deleteMany({ where: { employeeId: { in: made.emps } } });
