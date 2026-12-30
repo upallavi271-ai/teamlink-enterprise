@@ -39,6 +39,10 @@ const x = async (sql, ...args) => { await ensureTable(); return prisma.$executeR
 
 const POPUP_TITLE = '✉️ Selection mail to send: ';
 const split = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+// TEAMLINK'S OWN HIRES DO NOT NUDGE ANYBODY (owner 2026-12-30: no mail to selected people for now, HR sends by hand when needed):
+// no pop-up and no bell note. The draft still waits on the candidate's profile, where it can be sent.
+const INTERNAL_HIRE = 'TeamLink Internal Hire';
+const ownHire = (a, r) => (a && a.hiringType ? a.hiringType === INTERNAL_HIRE : !!(r && (r.internal || r.hiringType === INTERNAL_HIRE)));
 
 async function nameOf(userId) {
   if (!userId) return null;
@@ -91,7 +95,7 @@ async function onSelected({ application, candidate, requirement, user }) {
   );
   const { notifyUsers } = require('./notify'); // eslint-disable-line global-require
   const client = r.internal ? 'TeamLink' : (r.client && r.client.name) || '';
-  await notifyUsers(tlIds, {
+  if (!ownHire(application, r)) await notifyUsers(tlIds, {
     title: `${POPUP_TITLE}${candidate.name}`,
     message: `${recruiterName || 'The recruiter'}'s candidate ${candidate.name} is Selected for ${r.title || 'the job'}${client ? ` (${client})` : ''}. The confirmation mail is ready: check it and press Send.\nOpen: /candidates/${candidate.id}`,
   }).catch(() => {});
@@ -136,7 +140,7 @@ async function pendingFor(user) {
   const out = [];
   for (const row of rows) {
     const app = byId.get(row.applicationId);
-    if (!app || app.stage !== 'SELECTED') continue; // eslint-disable-line no-continue
+    if (!app || app.stage !== 'SELECTED' || ownHire(app, app.requirement)) continue; // eslint-disable-line no-continue
     // The pop-up is for the TL named on the row; others (Admin, a manager) find it on the profile.
     if (!split(row.tlIds).includes(user.id)) continue; // eslint-disable-line no-continue
     out.push(shape(row, app));
