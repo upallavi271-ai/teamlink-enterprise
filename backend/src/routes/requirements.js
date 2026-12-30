@@ -4167,12 +4167,16 @@ async function unsignedStop(res, user, r, client, lead) {
 
 // The BDE TL said yes: the job opens as the ordinary doors open it. A job already running keeps its step.
 async function openUnsigned(r, actor) {
-  const status = requirementIsLive(r.status) ? r.status : ((r.recruiterId || csv(r.recruiterIds).length) ? 'RECRUITER_ASSIGNED' : 'OPEN');
+  const wasLive = requirementIsLive(r.status);
+  const status = wasLive ? r.status : ((r.recruiterId || csv(r.recruiterIds).length) ? 'RECRUITER_ASSIGNED' : 'OPEN');
   const requirement = await prisma.requirement.update({ where: { id: r.id }, data: { status, unsignedApprovedAt: new Date(), unsignedApprovedBy: actor.name || actor.email } });
   await logAudit({
-    userId: actor.id, actorName: actor.name, action: 'Requirement opened without a signed agreement', entity: 'Requirement',
-    entityId: r.id, fromValue: r.status, toValue: status,
+    userId: actor.id, actorName: actor.name,
+    action: wasLive ? 'Profiles on this job approved to go to the client without a signed agreement' : 'Requirement opened without a signed agreement',
+    entity: 'Requirement', entityId: r.id, fromValue: r.status, toValue: status,
   });
+  // A job that was already running (asked at the Share step, 2026-12-30) keeps everything as it is: nothing to post again, nobody to tell it is open.
+  if (wasLive) return requirement;
   await pushToPortal(requirement, { user: actor, trigger: 'status', prevStatus: r.status });
   await tellTlJobIsOpen(requirement, r.client, actor.id).catch(() => null);
   return requirement;

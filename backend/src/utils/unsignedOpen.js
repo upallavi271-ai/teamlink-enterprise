@@ -48,7 +48,7 @@ async function approvers() {
 }
 
 // What the screen asks. `waiting`: the question was answered already, this is only the line to show.
-async function askFor(user, r, client) {
+async function askFor(user, r, client, opts = {}) {
   const open = await prisma.requirementOpenRequest.findFirst({ where: { requirementId: r.id, status: PENDING }, select: { askedByName: true } });
   if (open) return { error: `Waiting for the BDE TL's approval: ${open.askedByName || 'someone'} has asked to open this requirement.`, code: CODE, waiting: true, requirementId: r.id };
   const approver = mayApprove(user);
@@ -56,8 +56,13 @@ async function askFor(user, r, client) {
     error: 'The client agreement is not signed. Answer the question on the screen.',
     code: CODE,
     requirementId: r.id,
-    question: `The agreement with ${client ? client.name : 'this client'} is not signed yet (${statusWord(client)}). Do you still want to open ${jobWords(r)}?`,
-    note: approver ? 'You approve these, so Yes opens it now.' : 'Yes sends it to the BDE TL. It opens when the BDE TL approves.',
+    question: opts.sharing
+      ? `The agreement with ${client ? client.name : 'this client'} is not signed yet (${statusWord(client)}). Do you still want profiles on ${jobWords(r)} to go to the client?`
+      : `The agreement with ${client ? client.name : 'this client'} is not signed yet (${statusWord(client)}). Do you still want to open ${jobWords(r)}?`,
+    note: opts.sharing
+      ? 'You approve these, so Yes lets every profile on this job go to the client. Then press the button again.'
+      : (approver ? 'You approve these, so Yes opens it now.' : 'Yes sends it to the BDE TL. It opens when the BDE TL approves.'),
+    yesLabel: opts.sharing ? 'Yes, allow sharing' : undefined,
     approver,
   };
 }
@@ -67,9 +72,12 @@ async function request(user, r, open) {
   const client = r.clientId ? await prisma.client.findUnique({ where: { id: r.clientId }, select: { id: true, name: true, agreementStatus: true } }) : null;
   if (r.internal || !client || agreementIsActive(client.agreementStatus)) return { status: 409, body: { error: 'This requirement does not need an approval. Open it the usual way.' } };
   if (covered(r)) return { status: 409, body: { error: 'This requirement is already approved.' } };
+  const wasLive = requirementIsLive(r.status); // a job already running: the question is about sharing profiles, not about opening
+  if (wasLive && !mayApprove(user)) return { status: 403, body: { error: 'Only the BDE TL or an Admin can approve profiles going to the client on an unsigned agreement.' } };
   if (mayApprove(user)) {
     await open({ ...r, client }, user);
     await prisma.requirementOpenRequest.create({ data: { id: crypto.randomUUID(), requirementId: r.id, fromStatus: r.status, askedById: user.id, askedByName: nameOf(user), status: 'APPROVED', decidedById: user.id, decidedByName: nameOf(user), decidedAt: new Date() } });
+    if (wasLive) return { status: 200, body: { ok: true, approved: true, message: 'Approved. Profiles on this job can go to the client now. Press the button again.' } };
     return { status: 200, body: { ok: true, opened: true, message: 'The requirement is open.' } };
   }
   let row;

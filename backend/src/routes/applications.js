@@ -804,6 +804,14 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
     // the BDE TL approved opening this job without a signed agreement (utils/unsignedOpen.js)
     // eslint-disable-next-line global-require
     && !require('../utils/unsignedOpen').covered(existing.requirement)) {
+    // THE BDE TL / ADMIN IS ASKED, not only refused (owner 2026-12-30, Trr Medical College: "the client is Active, why can I not approve?"):
+    // jobs opened before the 5 Nov approval rule never meet the question at an "open" button, so it comes here, at the Share step. Yes records the
+    // job's own approval (utils/unsignedOpen.js, the same one an "open" door records) and every profile on it can go. TL / Recruiter / HR keep the plain line.
+    // eslint-disable-next-line global-require
+    if (require('../utils/unsignedOpen').mayApprove(user) && !require('../utils/agreementPrivacy').blindTo(user)) {
+      // eslint-disable-next-line global-require
+      return { status: 409, body: await require('../utils/unsignedOpen').askFor(user, existing.requirement, existing.requirement.client, { sharing: true }) };
+    }
     // eslint-disable-next-line global-require
     const label = require('../utils/atsVocab').agreementStatusLabel(existing.requirement.client.agreementStatus);
     return {

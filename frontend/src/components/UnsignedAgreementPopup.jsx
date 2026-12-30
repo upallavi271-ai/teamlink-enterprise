@@ -84,7 +84,7 @@ export default function UnsignedAgreementPopup() {
             {error && <div className="notice red">{error}</div>}
           </div>
           <div className="jrp-foot">
-            <button type="button" className="btn btn-primary jrp-open" onClick={yes} disabled={busy} autoFocus>{busy ? 'Please wait…' : (ask.approver ? 'Yes, open it' : 'Yes, send to the BDE TL')}</button>
+            <button type="button" className="btn btn-primary jrp-open" onClick={yes} disabled={busy} autoFocus>{busy ? 'Please wait…' : (ask.yesLabel || (ask.approver ? 'Yes, open it' : 'Yes, send to the BDE TL'))}</button>
             <button type="button" className="btn" onClick={() => setAsk(null)} disabled={busy}>No</button>
           </div>
         </div>
