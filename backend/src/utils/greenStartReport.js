@@ -49,6 +49,8 @@ function ensure() {
       await DB.run(`CREATE TABLE IF NOT EXISTS "GsReply" ("id" TEXT NOT NULL PRIMARY KEY, "dept" TEXT NOT NULL, "conv" TEXT NOT NULL, "person" TEXT NOT NULL, "contact" TEXT, "phone" TEXT,
         "firstAt" BIGINT NOT NULL, "lastAt" BIGINT NOT NULL, "said" TEXT NOT NULL, "words" TEXT, "log" TEXT NOT NULL, "answered" INTEGER NOT NULL DEFAULT 0, "checkedAt" BIGINT NOT NULL)`);
       await DB.run('CREATE INDEX IF NOT EXISTS "GsReply_last" ON "GsReply"("lastAt")');
+      // when the promotion went (the candidate's history shows it, utils/omniHistory.js)
+      if (!(await DB.q('PRAGMA table_info("GsReply")')).some((c) => c.name === 'sentAt')) await DB.run('ALTER TABLE "GsReply" ADD COLUMN "sentAt" BIGINT');
     })().catch((e) => { made = null; throw e; });
   }
   return made;
@@ -85,10 +87,11 @@ let running = null;
 let lastAt = 0;
 let lastError = '';
 let left = 0; // chats not read even once yet
+let sentFilled = false; // rows kept before "sentAt" existed get it from one long look back, once after a start
 async function sweepNow() {
   await ensure();
-  const kept = new Map((await DB.q('SELECT "id", "lastAt", "answered", "checkedAt" FROM "GsReply"')).map((r) => [r.id, r]));
-  const full = !kept.size;
+  const kept = new Map((await DB.q('SELECT "id", "lastAt", "answered", "checkedAt", "sentAt" FROM "GsReply"')).map((r) => [r.id, r]));
+  const full = !kept.size || (!sentFilled && [...kept.values()].some((k) => k.sentAt == null));
   const now = Date.now();
   const from = new Date(startOf(NA.todayIst()) - (full ? FIRST_DAYS : DAYS) * 86400000).toISOString();
   const days = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(new Date(now + 60000).toISOString())}`;
@@ -110,12 +113,17 @@ async function sweepNow() {
         const r = await get(`/dashboard/team/${m.userId}/replies?${days}`, w.id);
         ((r && r.people) || []).forEach((p) => todo.push({
           id: `${p.conversationId}|${low(m.name)}`, dept, ws: w.id, conv: p.conversationId, person: m.name, contact: p.name || '', phone: p.phone || '',
-          firstAt: Date.parse(p.firstReplyAt), lastAt: Date.parse(p.lastReplyAt), reply: p.lastReply || '',
+          sentAt: Date.parse(p.firstSentAt) || null, firstAt: Date.parse(p.firstReplyAt), lastAt: Date.parse(p.lastReplyAt), reply: p.lastReply || '',
         }));
         await wait(60);
       }
     }
   }
+  for (const x of todo) {
+    const k = kept.get(x.id);
+    if (k && k.sentAt == null && x.sentAt) await DB.run('UPDATE "GsReply" SET "sentAt" = ? WHERE "id" = ?', x.sentAt, x.id);
+  }
+  sentFilled = true;
   // read: a new reply, or one nobody had answered yet (of the last 4 days)
   const need = todo.filter((x) => {
     const k = kept.get(x.id);
@@ -127,10 +135,11 @@ async function sweepNow() {
     try {
       const r = await readChat(get, x);
       // the first reply is kept as it was: a later sweep looks back fewer days
-      await DB.run(`INSERT INTO "GsReply" ("id", "dept", "conv", "person", "contact", "phone", "firstAt", "lastAt", "said", "words", "log", "answered", "checkedAt") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      await DB.run(`INSERT INTO "GsReply" ("id", "dept", "conv", "person", "contact", "phone", "firstAt", "lastAt", "said", "words", "log", "answered", "checkedAt", "sentAt") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT("id") DO UPDATE SET "dept" = excluded."dept", "person" = excluded."person", "contact" = excluded."contact", "phone" = excluded."phone", "firstAt" = MIN("firstAt", excluded."firstAt"), "lastAt" = excluded."lastAt",
-        "said" = CASE WHEN excluded."said" = 'other' THEN "said" ELSE excluded."said" END, "words" = excluded."words", "log" = excluded."log", "answered" = MAX("answered", excluded."answered"), "checkedAt" = excluded."checkedAt"`,
-      x.id, x.dept, x.conv, x.person, x.contact, x.phone, x.firstAt, x.lastAt, r.said, r.words, JSON.stringify(r.log), r.answered ? 1 : 0, Date.now());
+        "said" = CASE WHEN excluded."said" = 'other' THEN "said" ELSE excluded."said" END, "words" = excluded."words", "log" = excluded."log", "answered" = MAX("answered", excluded."answered"), "checkedAt" = excluded."checkedAt",
+        "sentAt" = COALESCE(MIN("sentAt", excluded."sentAt"), excluded."sentAt", "sentAt")`,
+      x.id, x.dept, x.conv, x.person, x.contact, x.phone, x.firstAt, x.lastAt, r.said, r.words, JSON.stringify(r.log), r.answered ? 1 : 0, Date.now(), x.sentAt);
       failed = 0;
     } catch (e) {
       failed += 1;
@@ -269,4 +278,4 @@ async function report(user, q = {}) {
   };
 }
 
-module.exports = { report, sweep, start, sayOf };
+module.exports = { report, sweep, start, sayOf, ensure };

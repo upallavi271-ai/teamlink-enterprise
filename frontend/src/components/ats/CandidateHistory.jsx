@@ -15,7 +15,7 @@ import { Day, fmtDay, num } from './HistoryParts.jsx';
 // ---------------------------------------------------------------------------
 const NS = { cursor: 'default' };
 const KIND = {
-  sourced: 'Added', stage: 'Step', interview: 'Interview', feedback: 'Feedback', offer: 'Offer', joined: 'Joined', dropped: 'Dropped', message: 'Message', call: 'Call', followup: 'Follow-up', note: 'Note', handover: 'Handover', merge: 'Duplicate', document: 'Document', consent: 'Consent',
+  promotion: 'Promotion', reply: 'Reply', sourced: 'Added', stage: 'Step', interview: 'Interview', feedback: 'Feedback', offer: 'Offer', joined: 'Joined', dropped: 'Dropped', message: 'Message', call: 'Call', followup: 'Follow-up', note: 'Note', handover: 'Handover', merge: 'Duplicate', document: 'Document', consent: 'Consent',
 };
 
 // A search result for an interview / offer / joining / follow-up / document opens this page scrolled to that event, highlighted (?focus=interview-<application>).

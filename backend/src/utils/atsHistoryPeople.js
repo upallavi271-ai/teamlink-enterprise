@@ -574,7 +574,7 @@ async function candidateHistory(viewerUser, candidateId) {
   const cand = await prisma.candidate.findFirst({
     where: { AND: [{ id: candidateId }, SC.candidateWhere(viewerUser)] },
     select: {
-      id: true, name: true, phone: true, email: true, source: true, createdAt: true, consentStatus: true, consentPurposes: true, consentAt: true, consentSource: true, consentWithdrawnAt: true, currentDesignation: true,
+      id: true, name: true, phone: true, alternatePhone: true, email: true, source: true, createdAt: true, consentStatus: true, consentPurposes: true, consentAt: true, consentSource: true, consentWithdrawnAt: true, currentDesignation: true,
     },
   });
   if (!cand) return null;
@@ -628,6 +628,9 @@ async function candidateHistory(viewerUser, candidateId) {
   });
   const inScope = (appId) => !appId || appIds.includes(appId);
   if (!limited) {
+    // the Omni-Channel promotion this person answered, before they were added here (utils/omniHistory.js)
+    const omni = await require('./omniHistory').eventsFor(cand, { masked: !v.contact }).catch((e) => { console.error('[history omni]', e.message); return []; }); // eslint-disable-line global-require, no-console
+    omni.forEach((e) => push(istDay(e.at), e.at, e.kind, e.text));
     const msgs = await prisma.candidateMessage.findMany({ where: { candidateId }, select: { applicationId: true, channel: true, templateLabel: true, subject: true, status: true, senderName: true, createdAt: true, sentAt: true } });
     msgs.filter((m) => inScope(m.applicationId)).forEach((m) => push(istDay(m.sentAt || m.createdAt), m.sentAt || m.createdAt, 'message', `${m.channel} message${m.templateLabel ? ` "${m.templateLabel}"` : m.subject ? ` "${m.subject}"` : ''} - ${String(m.status).replace(/_/g, ' ').toLowerCase()}${m.senderName ? ` (${m.senderName})` : ''}`, { applicationId: m.applicationId }));
     const notes = await prisma.candidateNote.findMany({ where: { candidateId }, select: { applicationId: true, body: true, authorName: true, createdAt: true } });
