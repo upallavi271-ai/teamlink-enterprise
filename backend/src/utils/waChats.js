@@ -153,14 +153,26 @@ function messageOf(src, r, masked) {
   };
 }
 
-async function waRows(type, id, { since = null, before = null, limit = 80, masked = false } = {}) {
+// WHAT WHATSAPP REALLY SENT (owner 2026-12-30: "what message went to whom"): an approved template leaves with Meta's words, not with
+// the words kept on the record. The HR login reads those words in its chats, as its Selected / Rejected history shows them.
+async function sentWords(user, rows) {
+  try {
+    if (!user || !rows.length || require('./scope').atsScopeOf(user).atsRole !== 'HR') return rows; // eslint-disable-line global-require
+    const L = require('./stageMessageLog'); // eslint-disable-line global-require
+    const tpls = rows.map((r) => L.templateOf({ channel: 'WhatsApp', sendSpec: r.sendSpec }));
+    const bodies = await L.templateBodies([...new Set(tpls.filter(Boolean).map((t) => t.name))]);
+    return rows.map((r, i) => (tpls[i] && bodies.has(tpls[i].name) ? { ...r, body: L.fillBlanks(bodies.get(tpls[i].name), tpls[i].vars) } : r));
+  } catch { return rows; }
+}
+
+async function waRows(type, id, { since = null, before = null, limit = 80, masked = false, user = null } = {}) {
   const lim = Math.max(1, Math.min(300, Number(limit) || 80));
   if (type === 'CANDIDATE') {
     const where = { candidateId: String(id), channel: 'WhatsApp', status: { in: CHAT_STATUSES } };
     if (since != null) where.createdAt = { gt: new Date(since) };
     else if (before != null) where.createdAt = { lt: new Date(before) };
     const rows = await prisma.candidateMessage.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: lim });
-    return rows.reverse().map((r) => messageOf('cand', r, masked));
+    return (await sentWords(user, rows.reverse())).map((r) => messageOf('cand', r, masked));
   }
   const t = await convo.getThread(type, id);
   if (!t) return [];
@@ -187,7 +199,7 @@ async function tickUpdates(type, id, masked) {
 async function chatMessages(user, type, id, opts = {}) {
   const rule = await access.ruleFor(user, convo.AUDIENCE_OF[type]);
   const masked = rule.mode === 'masked';
-  let list = await waRows(type, id, { ...opts, masked });
+  let list = await waRows(type, id, { ...opts, masked, user });
   try {
     const WN = require('./waNumbers'); // eslint-disable-line global-require
     list = await WN.filterRows(user, list.map((m) => ({ ...m, channel: 'WhatsApp', providerRef: m.ref })));
@@ -266,7 +278,7 @@ async function markRead(user, type, id) {
 async function lastRows(type, { ids = null, sinceMs, per = 1 }) {
   const marks = ids ? ids.map(() => '?').join(',') : '';
   if (type === 'CANDIDATE') {
-    return q(`SELECT * FROM (SELECT m."id", m."candidateId" AS pid, m."body", m."status", m."statusDetail", m."lastError", m."templateLabel", m."createdAt", m."providerRef", m."senderName", m."trigger", m."applicationId",
+    return q(`SELECT * FROM (SELECT m."id", m."candidateId" AS pid, m."body", m."sendSpec", m."status", m."statusDetail", m."lastError", m."templateLabel", m."createdAt", m."providerRef", m."senderName", m."trigger", m."applicationId",
       ROW_NUMBER() OVER (PARTITION BY m."candidateId" ORDER BY m."createdAt" DESC, m."id" DESC) AS rn
       FROM "CandidateMessage" m WHERE m."channel" = 'WhatsApp' AND m."status" IN (${CHAT_STATUSES.map(() => '?').join(',')}) AND m."createdAt" > ?${ids ? ` AND m."candidateId" IN (${marks})` : ''}) WHERE rn <= ?`,
     ...CHAT_STATUSES, sinceMs, ...(ids || []), per);
@@ -367,6 +379,8 @@ async function listChats(user, query = {}) {
       const seen = new Set(); last = [];
       ok.sort((a, b) => num(b.createdAt) - num(a.createdAt)).forEach((r) => { if (!seen.has(r.pid)) { seen.add(r.pid); last.push(r); } });
     }
+    // eslint-disable-next-line no-await-in-loop
+    if (type === 'CANDIDATE') last = await sentWords(user, last); // the list's preview line reads the same words as the chat
     // eslint-disable-next-line no-await-in-loop
     const info = await enrich(user, type, last.map((r) => r.pid));
     // eslint-disable-next-line no-await-in-loop

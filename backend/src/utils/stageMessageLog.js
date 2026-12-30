@@ -161,4 +161,4 @@ async function list(user, qs = {}, { now = Date.now() } = {}) {
   return { status: 200, from, to, counts, total: shown.length, rows: out };
 }
 
-module.exports = { list, feedbackStep, fromMessage, fillBlanks };
+module.exports = { list, feedbackStep, fromMessage, fillBlanks, templateOf, templateBodies };
