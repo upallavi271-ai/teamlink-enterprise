@@ -190,7 +190,7 @@ function MailboxCard({ src, data, onConnected, mode = 'all', onAct, rowBusy = {}
           hint={!f.department ? 'Choose the department first.' : (needTeam && !f.team ? 'Choose the team first.' : `The mailbox stays with this position: whoever holds it gets the imports.${emptySeats ? ` ${emptySeats} empty position${emptySeats === 1 ? ' is' : 's are'} not listed.` : ''}`)}>
           <Combo id={id('seat')} value={f.seat} onChange={set('seat')} disabled={!f.department || (needTeam && !f.team)} placeholder={!f.department ? 'Select a department first' : (needTeam && !f.team ? 'Select a team first' : 'Search position or recruiter')} emptyText="No position with a recruiter today" {...aria('seat')}>
             <option value="">Select position</option>
-            {seatsOk.map((x) => <option key={x.code} value={x.code}>{x.code} · {x.holderName}</option>)}
+            {seatsOk.map((x) => <option key={x.code} value={x.code}>{x.kind === 'PERSON' ? x.holderName : `${x.code} · ${x.holderName}`}</option>)}
           </Combo>
         </Field>
         {mode !== 'all' && (
@@ -455,7 +455,7 @@ function MailboxDialog({ modal, setModal, data, recName, done }) {
     );
   }
   if (m.kind === 'position') {
-    const all = data.seats || [];
+    const all = (data.seats || []).filter((x) => x.kind !== 'PERSON'); // a position, not a person
     const depts = [...new Set(all.map((x) => x.department).filter(Boolean))].sort((x, y) => x.localeCompare(y));
     const inD = all.filter((x) => m.department && x.department === m.department);
     const teams = [...new Set(inD.map(teamOf).filter(Boolean))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));

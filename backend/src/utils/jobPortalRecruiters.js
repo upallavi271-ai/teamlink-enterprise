@@ -190,6 +190,21 @@ async function bdSeats() {
   }
   return by;
 }
+// The same seats in seatList()'s shape, so a Naukri / Shine mailbox can belong to a BD position and follow whoever holds it
+// (2026-12-30: "bde kii kudaa naukri and shine responses ostaiii"). A seat with no one, or two people, has no holder.
+async function bdSeatList() {
+  const day = today();
+  const rows = await prisma.position.findMany({
+    where: { code: { startsWith: 'BDE' }, active: true },
+    select: { code: true, assignments: { select: { fromDate: true, toDate: true, employee: { select: { name: true, email: true, employeeCode: true, employmentStatus: true, user: { select: { email: true } } } } } } },
+  });
+  return rows.map((p) => {
+    const now = p.assignments.filter((a) => holdsOn(a, day));
+    const e = now.length === 1 ? now[0].employee : null;
+    const ok = e && !LEFT.includes(e.employmentStatus) && emailOf(e);
+    return { code: p.code, kind: 'BDE', department: 'BDE', team: null, holder: ok ? { name: e.name, email: emailOf(e), employeeId: e.employeeCode || null } : null };
+  }).sort((x, y) => x.code.localeCompare(y.code));
+}
 async function ensureBdes({ apply = false, users = null } = {}) {
   const list = users || await bdes();
   if (!list.length) return { dryRun: !apply, results: [] };
@@ -221,6 +236,11 @@ async function hrs() {
   const rows = await prisma.user.findMany({ where: { OR: [{ role: 'HR' }, { atsRole: 'HR' }] }, select: { name: true, email: true, status: true, role: true, employee: { select: { employeeCode: true, employmentStatus: true } } } });
   return rows.filter((u) => !['SUPER_ADMIN', 'ADMIN', 'CLIENT', 'CANDIDATE'].includes(u.role) && String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus) && emailOf(u))
     .map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
+}
+// Everybody working here today, by login email: not a client or candidate, the login open and the employment not ended.
+async function staffEmails() {
+  const rows = await prisma.user.findMany({ select: { email: true, role: true, status: true, employee: { select: { employmentStatus: true } } } });
+  return new Set(rows.filter((u) => !['CLIENT', 'CANDIDATE'].includes(u.role) && String(u.status || 'Active') === 'Active' && !LEFT.includes(u.employee && u.employee.employmentStatus)).map((u) => emailOf(u)).filter(Boolean));
 }
 async function ensureHrs({ apply = false, users = null } = {}) {
   const list = users || await hrs();
@@ -264,4 +284,4 @@ function closeLeftQuietly() {
     .catch(() => null);
 }
 
-module.exports = { bdSeats, hrs, ensureHrs, ensureHrsQuietly, leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
+module.exports = { bdSeats, bdSeatList, staffEmails, hrs, ensureHrs, ensureHrsQuietly, leftEmails, closeLeft, closeLeftQuietly, bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };

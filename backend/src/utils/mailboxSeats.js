@@ -38,7 +38,7 @@ async function seatsWithRecruiters(recruiters = null) {
   const R = require('./jobPortalRecruiters'); // eslint-disable-line global-require
   const recs = recruiters || ((await portalFetch(RECS, { timeoutMs: 20000 })).recruiters || []);
   const byEmail = new Map(recs.map((r) => [String(r.email || '').toLowerCase(), r]));
-  return (await R.seatList()).map((s) => {
+  return (await R.seatList()).concat(await R.bdSeatList()).map((s) => {
     const rec = s.holder ? byEmail.get(s.holder.email) : null;
     return { ...s, holderRecruiterId: rec ? rec.id : null };
   });

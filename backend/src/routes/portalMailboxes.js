@@ -77,6 +77,11 @@ async function currentRecruiters() {
     const p = h.byEmail.get(String(r.email || '').toLowerCase());
     return { ...r, name: p.name || r.name, department: p.department || r.department, team: p.team || undefined, employeeId: p.employeeId || r.employeeId, seat: p.seats.join(', ') };
   });
+  // EVERYBODY IN TEAMLINK CAN BE GIVEN A MAILBOX (2026-12-30: "hr kii kudaa add cheyuu"): HR and others who work here and have a Job
+  // Portal recruiter login but hold no Recruiter / TL seat are listed by their own name. People who left are still not offered.
+  const staff = await h.R.staffEmails();
+  const extra = all.filter((r) => { const e = String(r.email || '').toLowerCase(); return r.active && staff.has(e) && !h.byEmail.has(e); });
+  listed.push(...extra.map((r) => ({ ...r, noSeat: true })));
   return { ...h, all, listed };
 }
 
@@ -90,9 +95,13 @@ router.get('/', view, wrap(async (req, res) => {
   ]);
   const [conns, cur, map, stl] = await Promise.all([portalFetch(CONN, { timeoutMs: 20000 }), currentRecruiters(), S.loadMap(), starttlsIds()]);
   const seats = await S.seatsWithRecruiters(cur.all);
+  // those without a seat are choosable too: the mailbox then stays with the person (a BD person is offered as their BD position)
+  const bdHeld = new Set(seats.filter((x) => x.kind === 'BDE' && x.holderRecruiterId).map((x) => x.holderRecruiterId));
+  const people = cur.listed.filter((r) => r.noSeat && !bdHeld.has(r.id)).map((r) => ({ code: `person:${r.id}`, kind: 'PERSON', department: r.department, team: undefined, holder: { name: r.name }, holderRecruiterId: r.id }));
   const seatBy = new Map(seats.map((x) => [x.code, x]));
   const byId = new Map(cur.all.map((r) => [r.id, r]));
-  const listedIds = new Set(cur.listed.map((r) => r.id));
+  // someone moved off a seat is still flagged; HR never had one
+  const listedIds = new Set(cur.listed.filter((r) => !r.noSeat || r.department === 'HR' || r.department === 'BDE').map((r) => r.id));
   const recOfEmail = new Map(cur.listed.map((r) => [String(r.email || '').toLowerCase(), r]));
   const connections = [];
   for (const c of conns.connections || []) {
@@ -131,7 +140,7 @@ router.get('/', view, wrap(async (req, res) => {
     recruiters: cur.listed,
     names: Object.fromEntries(cur.all.map((r) => [r.id, r.name])), // past holders too, for the mailbox history (View logs)
     // the positions a mailbox can belong to: department (seat code), team, today's holder
-    seats: seats.map((x) => ({ code: x.code, kind: x.kind, department: x.department, team: x.team, holderName: x.holder ? x.holder.name : null, holderRecruiterId: x.holderRecruiterId })),
+    seats: seats.concat(people).map((x) => ({ code: x.code, kind: x.kind, department: x.department, team: x.team, holderName: x.holder ? x.holder.name : null, holderRecruiterId: x.holderRecruiterId })),
     departments: [...new Set(cur.listed.map((r) => String(r.department || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y)),
     providers: conns.providers || [],
     // the last Naukri / Shine -> ATS Applications run: added, already there, waiting for a requirement (with the job titles)
@@ -156,6 +165,8 @@ const seatRefused = (res, message) => res.status(422).json({ error: { code: 'VAL
 router.post('/', change, wrap(async (req, res) => {
   const b = { ...(req.body || {}) };
   const S = require('../utils/mailboxSeats'); // eslint-disable-line global-require
+  // a person without a seat (HR ...) was chosen by name: the mailbox is theirs, no position is mapped
+  if (String(b.seat || '').startsWith('person:')) { b.recruiterId = String(b.seat).slice(7); delete b.seat; }
   // CONNECTED TO A POSITION (2026-10-29): the seat is chosen; its holder today is the recruiter the portal gets
   if (b.seat) {
     await require('../utils/jobPortalRecruiters').ensureQuietly(); // eslint-disable-line global-require
