@@ -113,7 +113,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
         {many && <DuesList bills={dues.bills} covered={covered} leftOver={leftOver} />}
         <b>1. {saved && !rescan ? 'Scan this QR with your phone' : 'Scan the receiver\'s UPI QR'}</b>
         {saved && !rescan
-          ? <SavedQrCard saved={saved} disabled={busy} onChange={() => setRescan(true)} />
+          ? <SavedQrCard saved={saved} amount={n > 0 ? n : 0} disabled={busy} onChange={() => setRescan(true)} />
           : (
             <div style={{ margin: '6px 0 12px' }}>
               <QrScanner onText={read} onError={setErr} disabled={busy} />

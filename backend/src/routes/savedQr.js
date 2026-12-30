@@ -23,7 +23,17 @@ const readAll = async (db = prisma) => {
   const row = await db.appSetting.findUnique({ where: { key: KEY } });
   try { return (row && JSON.parse(row.value)) || {}; } catch { return {}; }
 };
-const show = async (e) => ({ ...e, image: await require('qrcode').toDataURL(e.raw, { width: 280, margin: 1 }) }); // eslint-disable-line global-require
+// THE AMOUNT GOES INTO THE QR ON SCREEN (founder 2026-12-30: "scan it and the amount should already be there"). The saved QR itself keeps
+// none. A signed QR (sign=) is shown as it is: changing it would make the UPI app refuse it.
+const withAmount = (raw, amount) => {
+  const n = Number(amount);
+  if (!(n > 0) || n > 10000000 || /[?&]sign=/i.test(raw)) return raw;
+  return `${reusable(raw)}&am=${n.toFixed(2)}${/[?&]cu=/i.test(raw) ? '' : '&cu=INR'}`;
+};
+const show = async (e, amount) => {
+  const text = withAmount(e.raw, amount);
+  return { ...e, hasAmount: text !== e.raw, image: await require('qrcode').toDataURL(text, { width: 280, margin: 1 }) }; // eslint-disable-line global-require
+};
 
 router.get('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
   const all = await readAll();
@@ -31,7 +41,7 @@ router.get('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view')
     return res.json({ list: Object.values(all).map(({ kind, name, upiId, payee }) => ({ kind, name, upiId, payee })).sort((a, b) => a.name.localeCompare(b.name)) });
   }
   const e = all[keyOf(req.query.kind === 'category' ? 'category' : 'vendor', req.query.name)];
-  return res.json({ saved: e ? await show(e) : null });
+  return res.json({ saved: e ? await show(e, req.query.amount) : null });
 });
 
 router.put('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
@@ -93,3 +103,4 @@ router.post('/read-proof', requirePerm('accounts', 'accounts', 'Office & Expense
 
 module.exports = router;
 module.exports.amountOnProof = amountOnProof;
+module.exports.withAmount = withAmount;

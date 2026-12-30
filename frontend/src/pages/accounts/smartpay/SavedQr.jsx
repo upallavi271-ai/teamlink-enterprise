@@ -22,11 +22,21 @@ export function useSavedQr(owner, onFound) {
   return [saved, save];
 }
 
-export function SavedQrCard({ saved, onChange, disabled }) {
+export function SavedQrCard({ saved, amount, onChange, disabled }) {
+  // the QR with the amount being paid in it, made again as the amount changes
+  const [shown, setShown] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setShown(null);
+    const t = setTimeout(() => api.get('/saved-qr', { params: { kind: saved.kind, name: saved.name, amount } }).then((r) => { if (live && r.data.saved) setShown({ ...r.data.saved, amount }); }).catch(() => {}), 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [saved.kind, saved.name, saved.raw, amount]);
+  const q = shown || saved;
   return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '6px 0 12px' }} data-testid="saved-qr">
-      <img src={saved.image} alt={`UPI QR of ${saved.name}`} width="200" height="200" />
+      <img src={q.image} alt={`UPI QR of ${saved.name}`} width="200" height="200" />
       <div>
+        {shown?.hasAmount && <div><b>₹{Number(shown.amount).toLocaleString('en-IN')} is in this QR</b></div>}
         <div className="small-muted">Saved for <b>{saved.name}</b><br />by {saved.by} on {String(saved.at).slice(0, 10)}</div>
         <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} disabled={disabled} onClick={onChange}>Change QR</button>
       </div>
