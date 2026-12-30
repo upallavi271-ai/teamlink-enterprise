@@ -123,7 +123,9 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
         undoId = res.data.undoId || undoId;
         targetName = res.data.targetName || targetName;
       }
-      if (rrOn && rrChanged && all.some((x) => x.ok)) {
+      // a recruiter of another team lead on the job is added BESIDE the one already on it: who receives the responses is not rewritten to the new person
+      const addedBeside = all.some((x) => x.ok && x.addedBeside);
+      if (rrOn && rrChanged && !(addedBeside && rcpt === null) && all.some((x) => x.ok)) {
         try {
           await api.put(`/requirements/${rrJob}/response-recipients`, { userIds: rrIds, reason: rcptWhy.trim() || 'Set with Assign recruiter' });
         } catch (e) { setError(`Recruiters assigned, but who receives the responses was not saved: ${e.response?.data?.error || 'try again on the Team tab.'}`); }
@@ -172,6 +174,7 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
       >
         <div className="jobops">
           <div className="jobops-done" role="status">{undone || headline}</div>
+          {!undone && assign && okRows.some((x) => x.addedBeside) && <div className="small-muted">Added beside the recruiter already on the job. Nobody was taken off and no candidate moved.</div>}
           {!undone && assign && okRows.length > 0 && <div className="small-muted">You can undo this for 24 hours.</div>}
           {bad.length > 0 && (
             <details className="jobops-left" open={bad.length <= 5}>

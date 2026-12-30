@@ -2198,11 +2198,27 @@ router.post('/bulk', async (req, res, next) => {
       if (viaShared && !crossDesk) { results.push({ ...base, ok: false, error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' }); continue; }
       const jobTlIds = [...new Set([eff && eff.id, ...RT.tlsOf(r)].filter(Boolean))]; // the main team lead (or the department's default) and the ones also assigned
       // eslint-disable-next-line no-await-in-loop
-      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(await inAnyTlTeam(jobTlIds, target));
+      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target));
       if (misfit && r.clientId && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         deskTls = await otherDeskTls(targets || [target], tlTeam);
         if (deskTls) { crossDesk = true; misfit = false; } // added beside the recruiter already on it, as the other desk's own team lead does it
+      }
+      // ANOTHER TEAM LEAD NAMED ON THE JOB GIVES IT TO HER OWN RECRUITERS (owner 2026-12-30, REQ-0961: Keerthana main, Bhavana also assigned; Bhavana gave
+      // Priyanka, Keerthana's recruiter Koushik was replaced and his Selected candidate went to Priyanka). A recruiter who is not of the job's department and
+      // not in the main team lead's team, but is in the team of another team lead on the job, is added BESIDE the recruiter already on it - nobody is taken
+      // off and no candidate changes hands - the same as the shared Medical clients. What fitted before keeps its behaviour.
+      let beside = false;
+      if (misfit && r.tlId && jobTlIds.length > 1) {
+        const otherTlIds = jobTlIds.filter((x) => x !== r.tlId);
+        let every = true;
+        for (const t of (targets || [target])) { // eslint-disable-line no-restricted-syntax
+          // eslint-disable-next-line no-await-in-loop
+          const own = personDepartments(t).includes(r.department) || inTeam(await tlTeam(r.tlId), t); // fits the main team lead anyway
+          // eslint-disable-next-line no-await-in-loop
+          if (!own && !(await inAnyTlTeam(otherTlIds, t))) { every = false; break; }
+        }
+        if (every) { crossDesk = true; beside = true; misfit = false; }
       }
       if (misfit) {
         results.push({
@@ -2249,7 +2265,7 @@ router.post('/bulk', async (req, res, next) => {
         if (!crossDesk) await require('../utils/handover').toDefaultOwner(updated, { id: user.id, name: user.name }).catch(() => null);
         // the other desk's team lead is named on the job beside its own team lead, so it stays on their team's list
         // eslint-disable-next-line no-await-in-loop
-        if (crossDesk && updated.tlId) {
+        if (crossDesk && !beside && updated.tlId) {
           const have = RT.extrasOf(r.id);
           const add = (deskTls ? deskTls.map((t) => t.id) : [user.id]).filter((id) => id && id !== updated.tlId && !have.includes(id));
           // eslint-disable-next-line no-await-in-loop
@@ -2279,7 +2295,9 @@ router.post('/bulk', async (req, res, next) => {
       await notifyAssignment(updated, user.id);
       // eslint-disable-next-line no-await-in-loop
       await pushToPortal(updated, { user, trigger: 'status', prevStatus: r.status });
-      results.push({ ...base, ok: true, to: (tlTargets || targets) ? (tlTargets || targets).map((t) => t.name).join(', ') : target.name });
+      results.push({
+        ...base, ok: true, to: (tlTargets || targets) ? (tlTargets || targets).map((t) => t.name).join(', ') : target.name, ...(beside && r.recruiterId ? { addedBeside: true } : {}),
+      });
     }
     const undoId = undoRows.length
       ? await require('./jobLifecycleRoutes').recordUndo({ undoId: b.undoId ? String(b.undoId) : null, user, action, targetName: targets ? targets.map((t) => t.name).join(', ') : target.name, rows: undoRows }) // eslint-disable-line global-require
