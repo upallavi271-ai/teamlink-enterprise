@@ -45,6 +45,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
     setRescan(false);
     saveQr(text).catch((e) => setErr(e.response?.data?.error || 'The QR could not be saved for next time.'));
   };
+  const [payee, setPayee] = useState(''); // the name read from the proof
   const [doc, setDoc] = useState(null); // the payee's bank details file: paying by bank needs no QR
   const canPay = !!qr || !!doc;
   const mode = qr ? 'UPI' : 'Bank Transfer';
@@ -57,9 +58,12 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
   const leftOver = many ? Math.round((n - covered.reduce((s, b) => s + b.amount, 0)) * 100) / 100 : 0;
   const due = many ? dues.total : Number(amount) || 0;
   async function pickProof(f) {
-    setFile(f);
-    if (!f || !many) return;
-    const read = await dues.readProof(f);
+    setFile(f); setPayee('');
+    if (!f) return;
+    const got = await dues.readProof(f);
+    if (got.payee) setPayee(got.payee);
+    if (!many) { dues.setRead(''); return; }
+    const read = got.amount;
     if (read) { setPay(String(read)); setErr(''); }
     dues.setRead(read ? `The proof shows ₹${read}. Check the bills ticked above, then save.` : 'The amount could not be read from the proof - check the amount above.');
   }
@@ -116,7 +120,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
         {many && <DuesList bills={dues.bills} covered={covered} leftOver={leftOver} />}
         <b>1. {saved && !rescan ? 'Scan this QR with your phone' : 'Scan the receiver\'s UPI QR'}</b>
         {saved && !rescan
-          ? <SavedQrCard saved={saved} amount={n > 0 ? n : 0} disabled={busy} onChange={() => setRescan(true)} />
+          ? <SavedQrCard saved={saved} proofName={payee} amount={n > 0 ? n : 0} disabled={busy} onChange={() => setRescan(true)} />
           : (
             <div style={{ margin: '6px 0 12px' }}>
               <QrScanner onText={read} onError={setErr} disabled={busy} />

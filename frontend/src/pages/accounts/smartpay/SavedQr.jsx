@@ -56,7 +56,29 @@ export function BankDoc({ owner, doc, setDoc, onError }) {
   );
 }
 
-export function SavedQrCard({ saved, amount, onChange, disabled }) {
+// The name the phone shows on scanning: taken from a payment proof, or typed once.
+function PhoneName({ saved, read }) {
+  const [name, setName] = useState(saved.phoneName || '');
+  const [kept, setKept] = useState(saved.phoneName || '');
+  const [err, setErr] = useState('');
+  const save = async (v) => {
+    setErr('');
+    try { const r = await api.put('/saved-qr/name', { kind: saved.kind, name: saved.name, phoneName: v }); setKept(r.data.phoneName); setName(r.data.phoneName); } catch (e) { setErr(e.response?.data?.error || 'Could not save the name.'); }
+  };
+  // read from this proof and none kept yet: keep it
+  useEffect(() => { if (read && !kept) save(read); }, [read]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div style={{ marginBottom: 6 }}>
+      <label className="field" style={{ maxWidth: 240, margin: 0 }}><span>Name your phone shows</span>
+        <input value={name} maxLength={60} placeholder="Filled from the payment proof" onChange={(e) => setName(e.target.value)} />
+      </label>
+      {name !== kept && <button type="button" className="btn btn-sm" onClick={() => save(name)}>Save name</button>}
+      {err && <div className="error-text">{err}</div>}
+    </div>
+  );
+}
+
+export function SavedQrCard({ saved, amount, proofName, onChange, disabled }) {
   // the QR with the amount being paid in it, made again as the amount changes
   const [shown, setShown] = useState(null);
   useEffect(() => {
@@ -70,6 +92,7 @@ export function SavedQrCard({ saved, amount, onChange, disabled }) {
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '6px 0 12px' }} data-testid="saved-qr">
       <img src={q.image} alt={`UPI QR of ${saved.name}`} width="200" height="200" />
       <div>
+        <PhoneName key={`${saved.kind}:${saved.name}`} saved={saved} read={proofName} />
         {shown?.hasAmount && <div><b>₹{Number(shown.amount).toLocaleString('en-IN')} is in this QR</b></div>}
         <div className="small-muted">Saved for <b>{saved.name}</b><br />by {saved.by} on {String(saved.at).slice(0, 10)}</div>
         <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} disabled={disabled} onClick={onChange}>Change QR</button>

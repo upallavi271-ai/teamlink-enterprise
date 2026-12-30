@@ -26,7 +26,7 @@ export function useVendorDues(owner, billId) {
     readProof: async (file) => {
       const fd = new FormData(); fd.append('file', file);
       setRead('Reading the proof…');
-      try { return (await api.post(`/saved-qr/read-proof?possible=${steps.join(',')}`, fd)).data.amount; } catch { return null; }
+      try { return (await api.post(`/saved-qr/read-proof?possible=${steps.join(',')}`, fd)).data; } catch { return {}; }
     },
   };
 }

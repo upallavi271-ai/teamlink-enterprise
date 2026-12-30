@@ -88,17 +88,44 @@ const amountOnProof = (text, possible) => {
   const hit = [...new Set(possible)].filter((n) => seen.has(n));
   return hit.length === 1 ? hit[0] : null;
 };
+// THE NAME THE PHONE SHOWS (founder 2026-12-30): it is the bank's, not in the QR - but a payment screenshot says "Paid to <name>".
+const nameOnProof = (text) => {
+  const m = /(?:paid\s+(?:successfully\s+)?to|sent\s+to|transferred\s+to|banking\s+name)\s*[:\-]?\s*([^\n]{0,80})(?:\n\s*([^\n]{0,80}))?/i.exec(String(text || ''));
+  if (!m) return null;
+  const clean = (s) => String(s || '').replace(/(?:₹|rs\.?|inr)?\s*\d[\d,.]*.*$/i, '').replace(/[^A-Za-z .&'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = [m[1], m[2]].map(clean).find((x) => x.replace(/[^A-Za-z]/g, '').length >= 3);
+  return name ? name.slice(0, 60) : null;
+};
+router.put('/name', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
+  const b = req.body || {};
+  const key = keyOf(b.kind === 'category' ? 'category' : 'vendor', b.name);
+  const phoneName = String(b.phoneName || '').trim().slice(0, 60);
+  let done = false;
+  await prisma.$transaction(async (tx) => {
+    const all = await readAll(tx);
+    if (!all[key]) return;
+    const value = JSON.stringify({ ...all, [key]: { ...all[key], phoneName } });
+    await tx.appSetting.upsert({ where: { key: KEY }, update: { value }, create: { key: KEY, value } });
+    done = true;
+  }, { timeout: 20000 });
+  if (!done) return res.status(404).json({ error: 'No QR is saved for this yet.' });
+  await logAudit({ userId: req.user.id, action: 'Saved UPI QR: name shown on the phone', entity: 'AppSetting', entityId: KEY, toValue: `${String(b.name).slice(0, 80)}: ${phoneName}` }).catch(() => null);
+  return res.json({ phoneName });
+});
+
 router.post('/read-proof', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
   const attachments = require('../utils/attachments'); // eslint-disable-line global-require
   let stored;
   try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
   let amount = null;
+  let payee = null;
   try {
     const { text } = await require('../utils/docCheck').readText({ file: stored.billFile, mime: stored.billMime }); // eslint-disable-line global-require
+    payee = nameOnProof(text);
     amount = amountOnProof(text, String(req.query.possible || '').split(',').map(Number).filter((n) => n > 0));
-  } catch { amount = null; }
+  } catch { amount = null; payee = null; }
   attachments.remove(stored.billFile);
-  return res.json({ amount });
+  return res.json({ amount, payee });
 });
 
 // BANK DETAILS OF A VENDOR / CATEGORY (founder 2026-12-30: "some we pay by bank - can the details be kept as a PDF or document?").
@@ -146,3 +173,4 @@ router.post('/bank-doc', requirePerm('accounts', 'accounts', 'Office & Expenses'
 module.exports = router;
 module.exports.amountOnProof = amountOnProof;
 module.exports.withAmount = withAmount;
+module.exports.nameOnProof = nameOnProof;
