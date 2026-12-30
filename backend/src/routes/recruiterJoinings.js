@@ -107,7 +107,9 @@ async function carryPlanFor(board) {
 }
 const BOARD_WORD = { green: 'Reached', orange: 'Close', red: 'Low', grey: '—' };
 function shapeBoard(user, viewer, board, cp = null) {
-  const rows = scopeRows(user, viewer, board.rows).map((r) => {
+  // Monthly Targets list: a name with no employee record, no department and no joining (credited only on "did not join" candidates) is
+  // left off the list (founder 2026-12-30: "no department" rows out). The candidates stay in ATS; nothing is deleted.
+  const rows = scopeRows(user, viewer, board.rows.filter(RJ.listedOnBoard)).map((r) => {
     const base = { ...stripNames(r), decision: decisionFor(viewer, r.decision) };
     const p = cp && r.employeeId ? cp.plan.get(r.employeeId) : null;
     if (!p) return base;

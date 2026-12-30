@@ -905,7 +905,14 @@ async function countedPlacements(month) {
   }));
 }
 
+// A row of the month's board that is listed on the Monthly Targets screen: somebody with an employee record or a department, or anybody
+// with a counted joining. A name with none of these (e.g. a Medical seat name credited only on "did not join" candidates) is not.
+function listedOnBoard(r) {
+  return !!(r && (r.employeeId || r.department || Number(r.joinings) > 0));
+}
+
 module.exports = {
+  listedOnBoard,
   countedPlacements,
   DEFAULT_TARGET, PAYABLE, isMonth, thisMonth, prevMonth, nextMonth, monthLabel, todayIst, lastDay,
   guaranteeDays, targetOf, loadTargetRules, monthApplications, monthBoard, undatedJoinings, personHistory, personMonthDetail,
