@@ -4752,6 +4752,7 @@ async function homeList(user, b, setId, q = {}) {
   // A LIST OF REJECTED PEOPLE: every rejection of each person, client by client (rejections.js historyOf); the whole list for the Excel / CSV file
   if (set.kind === 'app') {
     const pageRows = q.format ? rows : rows.slice((page - 1) * size, page * size);
+    if (!q.format) await require('./sheetWords').apply(pageRows).catch((err) => { console.error('[atsHome] sheet words:', err.message); }); // eslint-disable-line global-require, no-console
     const isRej = (r) => r.stage === 'REJECTED' || /^rej(ected|box)/.test(setId);
     if (pageRows.length && pageRows.every(isRej)) {
       const hist = await require('./rejections').historyOf(pageRows.map((r) => r.candidateId)).catch((err) => { console.error('[atsHome] rejections:', err.message); return new Map(); }); // eslint-disable-line global-require, no-console
@@ -5226,6 +5227,7 @@ async function story(user, kind, id, q = {}) {
   const rank = (r) => (r.next && r.next.late ? 0 : r.dueKey === 'overdue' ? 1 : r.next ? 2 : 3);
   rows.sort((x, y) => rank(x) - rank(y) || y.updatedAt - x.updatedAt);
   const shown = rows.slice(0, q.all ? 600 : STORY_ROWS);
+  await require('./sheetWords').apply(shown).catch((err) => { console.error('[atsHome] sheet words:', err.message); }); // eslint-disable-line global-require, no-console
   const ix = await require('./rejections').index().catch(() => null); // eslint-disable-line global-require
   shown.forEach((r) => {
     const rec = r.nowG === 'rejected' && ix && ix.byApplication && ix.byApplication.get(r.id);
@@ -5233,7 +5235,7 @@ async function story(user, kind, id, q = {}) {
   });
   return {
     kind, id, total, groups, people, todo, openReqs: kind === 'client' ? reqs.filter(isLiveReq).length : undefined, from: total ? await storyFrom(kind, id, rows0) : [], matched: rows.length,
-    rows: shown.map((r) => ({ id: r.id, candidateId: r.candidateId, candidate: r.candidate, requirementId: r.requirementId, requirement: r.requirement, reqCode: r.reqCode, client: r.client, place: r.place, recruiter: r.recruiter, step: r.step, now: r.now, nowG: r.nowG, nowDay: r.nowDay, next: r.next, track: r.track, why: r.why || null, dropNote: r.dropNote || null, dueKey: r.dueKey, due: r.due || null })),
+    rows: shown.map((r) => ({ id: r.id, candidateId: r.candidateId, candidate: r.candidate, requirementId: r.requirementId, requirement: r.requirement, reqCode: r.reqCode, client: r.client, place: r.place, recruiter: r.recruiter, step: r.step, now: r.now, nowG: r.nowG, nowDay: r.nowDay, next: r.next, track: r.track, sheet: r.sheet || null, why: r.why || null, dropNote: r.dropNote || null, dueKey: r.dueKey, due: r.due || null })),
   };
 }
 

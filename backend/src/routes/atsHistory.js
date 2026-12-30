@@ -76,7 +76,7 @@ router.get('/people', wrap(async (req, res) => {
 
 // what happened, where it is now and what is next, of one candidate / requirement / client (utils/atsHome.js story; founder 2026-12-11)
 router.get('/story/:kind/:id', wrap(async (req, res) => {
-  const out = await require('../utils/atsHome').story(req.user, String(req.params.kind), String(req.params.id), { g: String(req.query.g || '') }); // eslint-disable-line global-require
+  const out = await require('../utils/atsHome').story(req.user, String(req.params.kind), String(req.params.id), { g: String(req.query.g || ''), all: req.query.all === '1' }); // eslint-disable-line global-require
   if (!out) return res.status(404).json({ error: 'Not found.' });
   res.set('Cache-Control', 'no-store');
   return res.json(out);

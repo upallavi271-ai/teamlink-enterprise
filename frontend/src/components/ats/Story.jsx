@@ -19,10 +19,14 @@ const TONE = { joined: 'ok', selected: 'ok', will: 'ok', feedback: 'wait', clien
 export const toneOfNow = (g) => TONE[g] || 'now';
 
 export function TrackCell({ r }) {
-  if (!r.track || !r.track.length) return <span className="cell-muted">—</span>;
+  const s = r.sheet; // what the old sheet said (backend utils/sheetWords.js)
+  if (!s && (!r.track || !r.track.length)) return <span className="cell-muted">—</span>;
   return (
     <ul className="st-track">
-      {r.track.map(([k, d]) => <li key={k}><span>{k}</span>{d ? <> <b>{day(d)}</b></> : null}</li>)}
+      {(r.track || []).map(([k, d]) => <li key={k}><span>{k}</span>{d ? <> <b>{day(d)}</b></> : null}</li>)}
+      {s && s.status && <li className="st-said"><b>{s.status}</b></li>}
+      {s && s.lines.map((t) => <li key={t} className="st-said"><span>{t}</span></li>)}
+      {s && <li><span>{`(From the old sheets${s.day ? ` · ${day(s.day)}` : ''})`}</span></li>}
     </ul>
   );
 }
