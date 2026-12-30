@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import api from '../../api';
 import { noteAtsWrite } from '../../utils/atsWrote.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { CandidateActions } from '../Candidate360.jsx';
+import { CandidateActions, isInternalApp } from '../Candidate360.jsx';
 import FollowUpsRowButton from '../reach/FollowUpsRowButton.jsx';
 import FollowUpLog from '../clients/FollowUpLog.jsx';
 import Modal from '../Modal.jsx';
@@ -51,7 +51,7 @@ export function DoNext({ row, onChanged }) {
       {frame && createPortal(<Frame title={frame.label} to={frame.href} onClose={() => { setFrame(null); changed(); }} />, document.body)}
       {c && !app && <div className="small-muted">This one is not yours to change.</div>}
       {c && <div className="do-more"><FollowUpsRowButton candidateId={row.candidateId} applicationId={row.id} name={row.candidate || c.name} onClosed={() => { if (onChanged) onChanged(); }} /></div>}
-      <Dont list={dontFor(row.nowG)} />
+      <Dont list={c ? dontFor(row.nowG, !!app && isInternalApp(app)) : []} />
     </div>
   );
 }

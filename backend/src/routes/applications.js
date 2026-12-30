@@ -959,7 +959,11 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
   if (stage === 'INTERVIEW_SCHEDULED' && existing.stage !== 'INTERVIEW_SCHEDULED' && !opts.allowNoInterviewDate) {
     const when = interviewAt ? new Date(interviewAt) : (existing.interviewAt ? new Date(existing.interviewAt) : null);
     if (!when || Number.isNaN(when.getTime())) {
-      return { status: 400, body: { error: 'Pick the interview date and time first. The recruiter, TL and BDE are reminded from the day before, so an interview cannot be saved without it.', code: 'INTERVIEW_DATE_REQUIRED' } };
+      // TeamLink's own hiring is HR alone: no team lead or client manager to speak of (owner 2026-12-30)
+      const error = hiringTypeOf(existing, existing.requirement) === 'TeamLink Internal Hire'
+        ? 'Pick the interview date and time first. If they are already interviewed, press Selected / Rejected instead.'
+        : 'Pick the interview date and time first. The recruiter, TL and BDE are reminded from the day before, so an interview cannot be saved without it.';
+      return { status: 400, body: { error, code: 'INTERVIEW_DATE_REQUIRED' } };
     }
     if (when.getTime() < Date.now() - 30 * 60000) {
       return { status: 400, body: { error: 'That interview date and time is already over. Pick the new date and time, or move the person to Interview completed.', code: 'INTERVIEW_DATE_PAST' } };

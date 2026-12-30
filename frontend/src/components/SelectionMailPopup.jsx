@@ -161,7 +161,7 @@ export default function SelectionMailPopup() {
 }
 
 // On the candidate's profile (Candidate360 actions), at Selected: the mail's state, and Send for the TL.
-export function SelectionMailBox({ applicationId, onFlash }) {
+export function SelectionMailBox({ applicationId, onFlash, ownHire = false }) {
   const [mail, setMail] = useState(null);
   const load = useCallback(() => {
     api.get(`/ats/selection-mails/application/${applicationId}`).then((r) => setMail(r.data.mail || null)).catch(() => setMail(null));
@@ -170,7 +170,8 @@ export function SelectionMailBox({ applicationId, onFlash }) {
   if (!mail) return null;
   if (mail.status === 'SENT') return <div className="notice green" style={{ marginTop: 8 }}>{`Selection mail sent to the candidate${mail.sentByName ? ` by ${mail.sentByName}` : ''}${mail.sentAt ? ` on ${new Date(mail.sentAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}.`}</div>;
   if (mail.status === 'CANCELLED') return <div className="small-muted" style={{ marginTop: 8 }}>{mail.result || 'The selection mail was not sent.'}</div>;
-  if (!mail.maySend) return <div className="notice" style={{ marginTop: 8 }}>The selection mail is ready and waits for the team lead to press Send.</div>;
+  // TeamLink's own hiring has no team lead: HR is not told to wait for one (owner 2026-12-30)
+  if (!mail.maySend) return ownHire ? null : <div className="notice" style={{ marginTop: 8 }}>The selection mail is ready and waits for the team lead to press Send.</div>;
   return (
     <div className="cdw-card" style={{ marginTop: 8 }}>
       <div className="cdw-label">Selection mail: waiting for your Send</div>

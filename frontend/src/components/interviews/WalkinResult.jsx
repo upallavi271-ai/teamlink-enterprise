@@ -14,7 +14,7 @@ const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.e
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 let accessOnce = null;
-const canRecord = () => { if (!accessOnce) accessOnce = api.get('/walkin/access').then((r) => !!r.data.canManage).catch(() => false); return accessOnce; };
+export const canRecord = () => { if (!accessOnce) accessOnce = api.get('/walkin/access').then((r) => !!r.data.canManage).catch(() => false); return accessOnce; };
 let optionsOnce = null;
 const loadOptions = () => { if (!optionsOnce) optionsOnce = api.get('/walkin/result/options').then((r) => r.data).catch((e) => { optionsOnce = null; throw e; }); return optionsOnce; };
 const BEFORE = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
@@ -292,7 +292,7 @@ export function openWalkinStep(c) {
   return detail.handled;
 }
 
-export default function WalkinResult({ c: row, onDone, hideButton = false, fallback = '' }) {
+export default function WalkinResult({ c: row, onDone, hideButton = false, fallback = '', buttonText = '', primary = false }) {
   const c = row ? { ...row, id: appIdOf(row) } : row;
   const [can, setCan] = useState(false);
   const [open, setOpen] = useState(false);
@@ -323,14 +323,14 @@ export default function WalkinResult({ c: row, onDone, hideButton = false, fallb
     const line = msg || (e1 ? `Done: ${e1.employeeCode || 'employee'} signs in with ${e1.companyEmail || e1.email || 'their login'}` : (flow ? 'No HRMS employee yet' : ''));
     return line ? <span className="small-muted" style={{ fontSize: 11.5 }}>{line}</span> : null;
   }
-  const label = BEFORE.includes(stage) ? LABEL[stage] : 'Result';
+  const label = BEFORE.includes(stage) ? LABEL[stage] : (buttonText || 'Result');
   const start = async (e) => {
     if (e) e.stopPropagation(); setErr('');
     if (!BEFORE.includes(stage)) { setOpen(true); return; }
     try { const r = await api.get(`/walkin/flow/${c.id}`); setFlow(r.data); setOpen(true); } catch (x) { setErr(errOf(x, 'Could not open it.')); }
   };
   startRef.current = () => start();
-  const done = (m, st) => { setOpen(false); setMsg(m); if (onDone) onDone(st || null); };
+  const done = (m, st) => { setOpen(false); setMsg(m); if (onDone) onDone(st || null, m); };
   const close = () => setOpen(false);
   let dialog = null;
   if (open) {
@@ -342,7 +342,7 @@ export default function WalkinResult({ c: row, onDone, hideButton = false, fallb
   }
   return (
     <>
-      {!hideButton && <button type="button" className="btn btn-sm" title="Internal hiring: the next step for this candidate" onClick={start}>{label}</button>}
+      {!hideButton && <button type="button" className={`btn btn-sm${primary ? ' btn-primary' : ''}`} title="Internal hiring: the next step for this candidate" onClick={start}>{label}</button>}
       {(msg || err) && <span className={err ? 'error-text' : 'small-muted'} style={{ fontSize: 11.5 }}>{err || msg}</span>}
       {dialog}
     </>

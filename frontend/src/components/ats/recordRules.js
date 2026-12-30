@@ -14,7 +14,8 @@ const CAND = {
   rejected: ['Do not send them to the same client again without asking the team lead.'],
   hold: ['Do not move them until the hold is over.'],
 };
-export const dontFor = (g) => CAND[g] || [];
+// TeamLink's own hiring has no team lead, client or invoice (owner 2026-12-30): those lines are for client work only
+export const dontFor = (g, ownHire = false) => (CAND[g] || []).filter((t) => !ownHire || !/team lead|client|invoice/i.test(t));
 
 const LIVE = ['OPEN', 'RECRUITER_ASSIGNED', 'SOURCING', 'CANDIDATES_AVAILABLE'];
 export function reqDont(status, inProcess = 0) {

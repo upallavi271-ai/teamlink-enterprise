@@ -9,6 +9,7 @@ import WaButton from './wa/WaButton.jsx'; // free WhatsApp quick chat
 import { WaOptInToggle } from './wa/WaOptIn.jsx';
 import CandidateBulkActions from './CandidateBulkActions.jsx';
 import ScheduleInterview from './ScheduleInterview.jsx';
+import WalkinResult, { canRecord as canRecordWalkin } from './interviews/WalkinResult.jsx'; // Selected / Rejected on TeamLink's own hiring
 import TellCandidate from './ats/TellCandidate.jsx'; // "Send message to candidate" (2026-12-26)
 import InterviewEditModal from './interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the profile (2026-12-02)
 import StatusChip from './ui/StatusChip.jsx';
@@ -588,6 +589,7 @@ const RES_SEL = '__RESULT_SELECTED'; // "Selected" in Move to at Interview done:
 const RES_REJ = '__RESULT_REJECTED'; // "Rejected" in Move to at Interview done: opens the Reject window, side Client
 const NOTDONE_AT = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 const INTERVIEW_WINDOW = ['bde_review', 'client_submission', 'client_decision', 'interview', 'feedback'];
+const RESULT_GIVEN = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED', 'HOLD'];
 
 export function CandidateActions({
   c, app, user, onChanged, onFlash, compact, noDelete = false, onLink = null,
@@ -619,6 +621,15 @@ export function CandidateActions({
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [moreOpen]);
+  // HR'S OWN HIRING (owner 2026-12-30): the walk-in is interviewed in person, so Selected / Rejected is recorded here with the same
+  // button as on the candidate list. No booking first, no team lead, no client manager. Only the logins that button is for (HR, Admin).
+  const ownHire = !!app && isInternalApp(app);
+  const [walkinLogin, setWalkinLogin] = useState(false);
+  useEffect(() => {
+    let on = true;
+    if (ownHire) canRecordWalkin().then((v) => { if (on) setWalkinLogin(v); });
+    return () => { on = false; };
+  }, [ownHire]);
 
   const internal = !!(c && c.viewer && c.viewer.internal);
   if (!internal) return null;
@@ -631,8 +642,11 @@ export function CandidateActions({
   // the exception (owner 2026-12-21): a BDE records the client's "no" while the person waits on the client's answer (backend permissions.js bdeRecordsClientNo)
   const bdeClientNo = viewerStageRole(user) === 'bde' && ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'].includes(stage);
   const mayReject = !!stage && (!pastClient || bdeClientNo) && stage !== 'REJECTED' && canMoveToStage(user, 'REJECTED');
+  const walkinNow = ownHire && walkinLogin && !!stage && !isPreAtsApplication(app) && !RESULT_GIVEN.includes(stage);
+  // own hiring is never booked from "Move step" (there is no date box there, so it only failed); Selected / Interview done come from the button
+  const notHere = (s) => ownHire && (s === 'INTERVIEW_SCHEDULED' || (walkinNow && (s === 'SELECTED' || (s === 'INTERVIEW_COMPLETED' && stage !== 'INTERVIEW_SCHEDULED'))));
   const otherStages = stage
-    ? workflowStages(user).filter((s) => s !== stage && !['HOLD', 'REJECTED'].includes(s) && !next.some((f) => f.to === s) && moveStepAllowed(user, stage, s) && stageUsed(pipelines, appDept, s))
+    ? workflowStages(user).filter((s) => s !== stage && !['HOLD', 'REJECTED'].includes(s) && !notHere(s) && !next.some((f) => f.to === s) && moveStepAllowed(user, stage, s) && stageUsed(pipelines, appDept, s))
     : [];
   const editMaster = can(user, 'ats', 'candidates', 'Candidate Master', 'edit');
   const dKind = dropKind(app);
@@ -783,6 +797,14 @@ export function CandidateActions({
       <div className="cdw-label">Actions</div>
       {app && !inPortal && <TellCandidate />}
       <div className="cdw-actions">
+        {walkinNow && (
+          <WalkinResult
+            c={{ latestApplicationId: app.id, name: c.name, currentStage: stage, internal: true }}
+            buttonText="Selected / Rejected"
+            primary
+            onDone={async (st, said) => { if (onFlash && said) onFlash(said); if (onChanged) await onChanged(); }}
+          />
+        )}
         {app && next.map((a, i) => (
           <button
             key={a.id}
@@ -901,7 +923,7 @@ export function CandidateActions({
         />
       )}
 
-      {app && stage === 'SELECTED' && <SelectionMailBox applicationId={app.id} onFlash={onFlash} />}
+      {app && stage === 'SELECTED' && <SelectionMailBox applicationId={app.id} ownHire={ownHire} onFlash={onFlash} />}
 
       {noteOpen && (
         <form onSubmit={saveNote} className="cdw-noteform">
