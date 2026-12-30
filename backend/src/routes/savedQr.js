@@ -116,7 +116,7 @@ router.put('/name', requirePerm('accounts', 'accounts', 'Office & Expenses', 'ed
 router.post('/read-proof', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
   const attachments = require('../utils/attachments'); // eslint-disable-line global-require
   let stored;
-  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file, { allowWord: true }); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
   let amount = null;
   let payee = null;
   try {
@@ -155,7 +155,7 @@ router.post('/bank-doc', requirePerm('accounts', 'accounts', 'Office & Expenses'
   const name = String(req.query.name || '').trim().slice(0, 120);
   if (!name) return res.status(400).json({ error: 'Say which vendor or category this is for.' });
   let stored;
-  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file, { allowWord: true }); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
   const entry = { fileName: stored.billName, mime: stored.billMime, file: stored.billFile, by: req.user.name || req.user.email || 'Unknown', at: new Date().toISOString() };
   const key = docKey({ kind: req.query.kind, name });
   let old = null;

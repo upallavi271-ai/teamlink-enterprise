@@ -3258,7 +3258,7 @@ router.post('/:id/proof', async (req, res) => {
     }
     let stored;
     try {
-      stored = attachments.store(parsed.file);
+      stored = attachments.store(parsed.file, { allowWord: true });
     } catch (err) {
       return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not store the upload.' });
     }

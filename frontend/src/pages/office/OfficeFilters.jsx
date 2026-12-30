@@ -271,8 +271,8 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>GST ₹
           <input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm((v) => ({ ...v, amount: e.target.value }))} required style={{ width: 130 }} aria-label="GST amount" />
         </label>
-        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Proof (PDF / JPG / PNG)
-          <input key={fileKey} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setFile((e.target.files && e.target.files[0]) || null)} aria-label="Proof" />
+        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Proof (PDF / Word / JPG / PNG)
+          <input key={fileKey} type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg" onChange={(e) => setFile((e.target.files && e.target.files[0]) || null)} aria-label="Proof" />
         </label>
         <button type="submit" className="btn btn-primary btn-sm">{editing ? 'Save changes' : 'Add'}</button>
         {editing && <button type="button" className="btn btn-sm" onClick={cancelEdit}>Cancel</button>}
@@ -290,7 +290,7 @@ function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose,
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {x.proof && <button type="button" className="btn btn-sm" onClick={() => view(x)}>View</button>}{' '}
                     <label className="btn btn-sm" style={{ cursor: 'pointer' }}>{x.proof ? 'Replace' : 'Attach proof'}
-                      <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(x, e.target.files && e.target.files[0]); e.target.value = ''; }} />
+                      <input type="file" hidden accept=".doc,.docx,.pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(x, e.target.files && e.target.files[0]); e.target.value = ''; }} />
                     </label>
                   </td>
                   <td>{x.auto ? <span style={{ whiteSpace: 'nowrap' }}><span className="small-muted">automatic</span>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span> : <span style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn btn-sm" onClick={() => edit(x)}>Edit</button>{' '}<button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></span>}</td>

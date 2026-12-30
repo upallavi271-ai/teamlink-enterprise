@@ -172,7 +172,7 @@ router.post('/:id/paid', async (req, res) => {
 // The payment proof of an entry that is not an Office & Expenses bill (founder 2026-12-22: scan, pay, then attach the proof).
 router.post('/:id/proof', async (req, res) => {
   let stored;
-  try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+  try { stored = attachments.store((await attachments.parseMultipart(req)).file, { allowWord: true }); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
   let old = null;
   const out = await change((list) => {
     const i = list.findIndex((n) => n.id === req.params.id);

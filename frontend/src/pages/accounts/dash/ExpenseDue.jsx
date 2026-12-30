@@ -98,7 +98,7 @@ export default function ExpenseDue() {
                         <label className="small-muted">Amount paid <input type="number" min="1" step="0.01" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
                         <label className="small-muted">Method <select value={pay.mode} onChange={(e) => setPay({ ...pay, mode: e.target.value })}>{NEW_MODES.map((m) => <option key={m}>{m}</option>)}</select></label>
                         <label className="small-muted">Reference / Transaction ID <input value={pay.reference} maxLength={80} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></label>
-                        <label className="small-muted">Proof (optional) <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setPay({ ...pay, file: (e.target.files && e.target.files[0]) || null })} /></label>
+                        <label className="small-muted">Proof (optional) <input type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg" onChange={(e) => setPay({ ...pay, file: (e.target.files && e.target.files[0]) || null })} /></label>
                         <span style={{ display: 'inline-flex', gap: 6 }}>
                           <button type="button" className="btn btn-sm btn-primary" disabled={busy || !(Number(pay.amount) > 0)} onClick={() => markPaid(x)}>{busy ? 'Saving…' : 'Save'}</button>
                           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setPay(null)}>Cancel</button>

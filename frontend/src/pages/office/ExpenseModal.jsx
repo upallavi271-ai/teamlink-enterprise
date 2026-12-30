@@ -38,7 +38,7 @@ const SECTIONS = [
 
 // The proof upload goes through utils/attachments.js on the server, which
 // takes these four types up to 5 MB and checks the file's first bytes.
-const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
 const PROOF_MAX = 5 * 1024 * 1024;
 
 const BLANK = {
@@ -219,7 +219,7 @@ export default function ExpenseModal({
     const f = e.target.files && e.target.files[0];
     setErr('');
     if (!f) { setFile(null); return; }
-    if (!PROOF_TYPES.includes(f.type)) { setErr(`${f.name} is not a PDF, PNG, JPEG or WebP file.`); e.target.value = ''; setFile(null); return; }
+    if (!PROOF_TYPES.includes(f.type) && !/\.docx?$/i.test(f.name)) { setErr(`${f.name} is not a PDF, Word, PNG, JPEG or WebP file.`); e.target.value = ''; setFile(null); return; }
     if (f.size > PROOF_MAX) { setErr(`${f.name} is larger than 5 MB — attach a smaller scan.`); e.target.value = ''; setFile(null); return; }
     setFile(f);
   };
@@ -553,7 +553,7 @@ export default function ExpenseModal({
         <FormSection id={SECTIONS[4].id} title={SECTIONS[4].title} className="oe-span3" />
         {/* Attach bill or receipt */}
         <label className="field oe-span3"><span>Attach bill or receipt</span>
-          <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" onChange={pickFile} />
+          <input ref={fileRef} type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" onChange={pickFile} />
           <Hint>
             PDF, PNG, JPEG or WebP, up to 5 MB. The vendor&apos;s own tax invoice is what lets the GST be claimed.
             {onFile ? ` On file now: ${row.proofName} — a new file replaces it.` : ''}

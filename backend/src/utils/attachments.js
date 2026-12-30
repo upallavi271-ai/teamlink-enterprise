@@ -233,6 +233,11 @@ function store(file, { maxBytes = MAX_BYTES, allowWord = false, allowSheet = fal
   if (file.data.length > maxBytes) {
     throw Object.assign(new Error('TOO_LARGE'), { code: 'TOO_LARGE' });
   }
+  // a computer without Word sends a .docx / .doc as "some bytes": the name says which, the first bytes must still agree
+  if (allowWord && (!file.contentType || file.contentType === 'application/octet-stream')) {
+    const x = /\.(docx|doc)$/i.exec(String(file.filename || ''));
+    if (x) file.contentType = Object.keys(WORD_TYPES).find((k) => WORD_TYPES[k] === x[1].toLowerCase());
+  }
   const ext = ALLOWED[file.contentType] || (allowWord ? WORD_TYPES[file.contentType] : undefined) || (allowSheet ? SHEET_TYPES[file.contentType] : undefined) || (allowVideo ? VIDEO_TYPES[file.contentType] : undefined) || (allowAudio ? AUDIO_TYPES[file.contentType] : undefined);
   if (!ext) throw Object.assign(new Error('BAD_TYPE'), { code: 'BAD_TYPE' });
   if (!sniffAgrees(file.contentType, file.data)) {

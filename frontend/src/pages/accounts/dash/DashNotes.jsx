@@ -165,8 +165,8 @@ export default function DashNotes() {
                             {(bills || []).map((b) => <option key={b.id} value={b.id}>{b.expenseCode} · {b.vendor || b.category} · {money2(b.net)}</option>)}
                           </select>
                         </label>
-                        <label className="small-muted">Proof (PDF / JPG / PNG, up to 5 MB)
-                          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" 
+                        <label className="small-muted">Proof (PDF / Word / JPG / PNG, up to 5 MB)
+                          <input type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" 
                             onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 5 * 1024 * 1024) { setMsg(`${f.name} is larger than 5 MB.`); e.target.value = ''; setPayFile(null); } else setPayFile(f || null); }} />
                         </label>
                         {billId !== NONE && !payFile && <span className="small-muted">No proof chosen - the bill will show "proof missing" until one is added.</span>}

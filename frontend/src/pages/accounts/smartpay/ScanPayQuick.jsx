@@ -145,7 +145,7 @@ export default function ScanPayQuick({ heading, amount, billId, bills, pickBill,
             {!qr && <label className="field" style={{ maxWidth: 200 }}><span>Amount ₹</span><input type="number" min="1" step="0.01" value={pay} onChange={(e) => setPay(e.target.value)} /></label>}
             <b>3. Attach the payment proof</b>
             <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-label="Payment proof"
+              <input type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-label="Payment proof"
                 onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f && f.size > 5 * 1024 * 1024) { setErr(`${f.name} is larger than 5 MB.`); e.target.value = ''; setFile(null); } else { setErr(''); pickProof(f || null); } }} />
               {many && dues.read && <div className="small-muted">{dues.read}</div>}
               <label className="field" style={{ maxWidth: 200 }}><span>Date paid</span><input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} /></label>

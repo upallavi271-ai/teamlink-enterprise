@@ -96,7 +96,7 @@ function make(KEY, LABEL) {
   // The challan / receipt of an entry (founder 2026-12-23).
   router.post('/:id/proof', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res) => {
     let stored;
-    try { stored = attachments.store((await attachments.parseMultipart(req)).file); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
+    try { stored = attachments.store((await attachments.parseMultipart(req)).file, { allowWord: true }); } catch (err) { return res.status(400).json({ error: attachments.MESSAGE[err.code] || 'Could not read the upload.' }); }
     let old = null;
     const out = await change((list) => {
       const i = list.findIndex((n) => n.id === req.params.id);

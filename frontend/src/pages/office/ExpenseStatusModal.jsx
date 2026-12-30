@@ -11,8 +11,8 @@ import Combo from '../../components/Combo.jsx';
 import { NEW_MODES } from './QuickExpenseModal.jsx';
 import { money2 } from './officeUtil';
 
-const TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const EXT = /\.(pdf|png|jpe?g)$/i;
+const TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+const EXT = /\.(docx?|pdf|png|jpe?g)$/i;
 const todayIso = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
 export default function ExpenseStatusModal({ expense, onClose, onDone }) {
@@ -34,7 +34,7 @@ export default function ExpenseStatusModal({ expense, onClose, onDone }) {
   const pick = (f) => {
     setErr('');
     if (!f) { setFile(null); return; }
-    if (!TYPES.includes(f.type) && !EXT.test(f.name)) { setErr(`${f.name} is not a PDF, JPG, JPEG or PNG file.`); return; }
+    if (!TYPES.includes(f.type) && !/\.docx?$/i.test(f.name) && !EXT.test(f.name)) { setErr(`${f.name} is not a PDF, Word, JPG or PNG file.`); return; }
     if (f.size > 5 * 1024 * 1024) { setErr(`${f.name} is larger than 5 MB.`); return; }
     setFile(f);
   };
@@ -97,8 +97,8 @@ export default function ExpenseStatusModal({ expense, onClose, onDone }) {
           )}
           {to === 'PAID' && (
             <div className="field">
-              <span>Proof of payment (PDF / JPG / PNG, up to 5 MB)</span>
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files && e.target.files[0])} />
+              <span>Proof of payment (PDF / Word / JPG / PNG, up to 5 MB)</span>
+              <input type="file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files && e.target.files[0])} />
               {x.attachment && !file && <div className="small-muted">Already attached: {x.attachment.name}. Choose a file only to replace it.</div>}
             </div>
           )}

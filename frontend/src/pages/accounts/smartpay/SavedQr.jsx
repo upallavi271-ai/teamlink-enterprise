@@ -49,7 +49,7 @@ export function BankDoc({ owner, doc, setDoc, onError }) {
       <b>Bank details</b>
       {doc && <button type="button" className="btn btn-sm" onClick={view}>Open {doc.name}</button>}
       <label className="btn btn-sm" style={{ cursor: 'pointer' }}>{doc ? 'Replace' : 'Attach PDF / photo'}
-        <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(e.target.files && e.target.files[0]); e.target.value = ''; }} />
+        <input type="file" hidden accept=".doc,.docx,.pdf,.png,.jpg,.jpeg" onChange={(e) => { attach(e.target.files && e.target.files[0]); e.target.value = ''; }} />
       </label>
       {doc && <span className="small-muted">by {doc.by} on {String(doc.at).slice(0, 10)}</span>}
     </div>

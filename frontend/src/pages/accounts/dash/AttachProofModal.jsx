@@ -9,7 +9,7 @@ import { money2, fmtD } from '../../invoices/invFormat';
 //   an office bill      -> POST /office-expenses/:id/proof (the Office page's own)
 // A typed reference on its own is kept, but it is "Reference only — document
 // missing" until a document (or a bank line) is on file.
-const TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+const TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
 export default function AttachProofModal({ rec, onClose, onDone }) {
   const [file, setFile] = useState(null);
   const [ref, setRef] = useState('');
@@ -19,7 +19,7 @@ export default function AttachProofModal({ rec, onClose, onDone }) {
 
   const save = async () => {
     setErr('');
-    if (file && !TYPES.includes(file.type)) { setErr(`${file.name} is not a PDF, JPG or PNG file.`); return; }
+    if (file && !TYPES.includes(file.type) && !/\.docx?$/i.test(file.name)) { setErr(`${file.name} is not a PDF, Word, JPG or PNG file.`); return; }
     if (file && file.size > 5 * 1024 * 1024) { setErr(`${file.name} is larger than 5 MB.`); return; }
     if (!file && !(isInvoice && ref.trim())) { setErr(isInvoice ? 'Choose the proof file, or type the bank reference / UTR.' : 'Choose the bill / vendor invoice file.'); return; }
     setBusy(true);
@@ -63,7 +63,7 @@ export default function AttachProofModal({ rec, onClose, onDone }) {
       <div className="acd-kv" style={{ marginBottom: 12 }}><span className="k">Missing</span><b>{rec.proofType}</b></div>
       <label className="acd-modal-row">
         <span>{isInvoice ? 'Receipt / bank proof (PDF, JPG or PNG, up to 5 MB)' : 'Bill / vendor tax invoice (PDF, JPG or PNG, up to 5 MB)'}</span>
-        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files && e.target.files[0])} />
+        <input type="file" accept=".doc,.docx,.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files && e.target.files[0])} />
       </label>
       {isInvoice && (
         <label className="acd-modal-row">

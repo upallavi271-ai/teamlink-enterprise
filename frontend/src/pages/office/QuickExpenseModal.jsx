@@ -26,8 +26,8 @@ const GST_RATES = [0, 5, 12, 18, 28];
 const TDS_RATES = [0, 0.1, 1, 2, 5, 10, 20];
 // Spec 11: PDF, JPG, JPEG, PNG. The server (utils/attachments.js) checks the
 // file's first bytes as well and takes up to 5 MB.
-const BILL_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const BILL_EXT = /\.(pdf|png|jpe?g)$/i;
+const BILL_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+const BILL_EXT = /\.(docx?|pdf|png|jpe?g)$/i;
 const BILL_MAX = 5 * 1024 * 1024;
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -144,8 +144,8 @@ export default function QuickExpenseModal({
     const x = e.target.files && e.target.files[0];
     setErr('');
     if (!x) { setFile(null); return; }
-    if (!BILL_TYPES.includes(x.type) && !BILL_EXT.test(x.name)) {
-      setErr(`${x.name} is not a PDF, JPG, JPEG or PNG file.`); e.target.value = ''; setFile(null); return;
+    if (!BILL_TYPES.includes(x.type) && !/\.docx?$/i.test(x.name) && !BILL_EXT.test(x.name)) {
+      setErr(`${x.name} is not a PDF, Word, JPG or PNG file.`); e.target.value = ''; setFile(null); return;
     }
     if (x.size > BILL_MAX) { setErr(`${x.name} is larger than 5 MB — attach a smaller scan.`); e.target.value = ''; setFile(null); return; }
     setFile(x);
@@ -380,7 +380,7 @@ export default function QuickExpenseModal({
           <input value={f.billNumber} maxLength={60} onChange={set('billNumber')} placeholder="The vendor's invoice number" />
         </label>
         <label className="field"><span>Bill / Invoice Upload</span>
-          <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg" onChange={pickFile} />
+          <input ref={fileRef} type="file" accept=".doc,.docx,.pdf,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg" onChange={pickFile} />
           <em className="oe-qx-hint">PDF, JPG, JPEG or PNG · up to 5 MB{editing && row.proofName ? ` · on file: ${row.proofName} (a new file replaces it)` : ''}</em>
         </label>
 

@@ -19,8 +19,8 @@ const when = (v) => {
   if (Number.isNaN(d.getTime())) return String(v);
   return `${fmtD(d.toISOString().slice(0, 10))}, ${d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`;
 };
-const BILL_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const BILL_EXT = /\.(pdf|png|jpe?g)$/i;
+const BILL_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+const BILL_EXT = /\.(docx?|pdf|png|jpe?g)$/i;
 
 function Row({ k, children }) {
   return <div className="oe-drw-kv"><span>{k}</span><div>{children}</div></div>;
@@ -78,7 +78,7 @@ export default function ExpenseDrawer({
   const onFile = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (!BILL_TYPES.includes(file.type) && !BILL_EXT.test(file.name)) { setErr(`${file.name} is not a PDF, JPG, JPEG or PNG file.`); return; }
+    if (!BILL_TYPES.includes(file.type) && !/\.docx?$/i.test(file.name) && !BILL_EXT.test(file.name)) { setErr(`${file.name} is not a PDF, Word, JPG or PNG file.`); return; }
     if (file.size > 5 * 1024 * 1024) { setErr(`${file.name} is larger than 5 MB.`); return; }
     const fd = new FormData();
     fd.append('file', file);
@@ -239,7 +239,7 @@ export default function ExpenseDrawer({
             <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
           </div>
         </div>
-        <input ref={fileRef} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg" onChange={onFile} />
+        <input ref={fileRef} type="file" hidden accept=".doc,.docx,.pdf,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg" onChange={onFile} />
       </aside>
       {line && (
         <BankLineModal
