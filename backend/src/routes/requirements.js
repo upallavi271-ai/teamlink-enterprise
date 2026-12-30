@@ -1835,6 +1835,35 @@ async function teamOfTl(tlId) {
 const inTeam = (team, person) => !!team && (team.ids.includes(person.id)
   || (!team.ids.length && personDepartments(person).some((d) => team.departments.includes(d))));
 
+// THE OTHER MEDICAL DESK'S RECRUITERS ON A SHARED MEDICAL CLIENT (owner 2026-12-30: an Admin gave REQ-0962 of Nova, a Medical job, to Neha of the
+// Manufacturing desk and was told "not in its team lead's team", so the job stayed with no recruiter and nobody could add candidates). On the shared
+// clients (utils/nonItClients.js) both Medical desks work every job, so a recruiter of either desk fits it, whoever gives it: an Admin / Manager as
+// well as the other desk's own team lead. Returns the team lead(s) of those recruiters, to be named beside the job's team lead so it shows on their
+// list; [] when none is found; null when somebody is not on a Medical desk (the usual refusal stands).
+const MEDICAL_DESKS = ['medical', 'non it medical', 'manufacturing'];
+async function otherDeskTls(people, tlTeam) {
+  const onDesk = (p) => personDepartments(p).some((d) => MEDICAL_DESKS.includes(String(d).toLowerCase()));
+  if (!people.length || !people.every(onDesk)) return null;
+  const tls = (await allTlBench()).filter((t) => (t.departments || []).some((d) => MEDICAL_DESKS.includes(String(d).toLowerCase())));
+  const out = [];
+  for (const p of people) {
+    let own = null;
+    // the team lead whose team names this person first; a team lead with no named team stands in for their department
+    // eslint-disable-next-line no-restricted-syntax
+    for (const pass of [1, 2]) {
+      // eslint-disable-next-line no-restricted-syntax
+      for (const t of tls) {
+        if (own) break;
+        // eslint-disable-next-line no-await-in-loop
+        const team = await tlTeam(t.id);
+        if (team && (pass === 1 ? team.ids.includes(p.id) : inTeam(team, p))) own = t;
+      }
+    }
+    if (own && !out.some((t) => t.id === own.id)) out.push({ id: own.id, name: own.name });
+  }
+  return out;
+}
+
 // THE RECRUITERS THIS LOGIN MAY GIVE A JOB TO, least busy first.
 //   TL                 their own team (whatever the job's department)
 //   Admin / Manager…   everyone on their bench, grouped by team; with
@@ -2151,6 +2180,7 @@ router.post('/bulk', async (req, res, next) => {
       // OTHER desk's team lead (Bhavana on Keerthana's job, or the other way round) gives the job to THEIR OWN recruiters - added beside the
       // recruiter already on it (never in place of them), the team lead named on the job as an extra team lead, and no candidate changes hands.
       let crossDesk = false;
+      let deskTls = null; // the other Medical desk's team lead(s), when someone else (an Admin / Manager) gives the job to that desk's recruiters
       if (action === 'assign-recruiter' && r.clientId && s.atsRole === 'TL' && (viaShared || (r.tlId !== user.id && require('../utils/nonItClients').idsSync().has(r.clientId)))) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         const mine = await tlTeam(user.id);
@@ -2158,7 +2188,13 @@ router.post('/bulk', async (req, res, next) => {
       }
       if (viaShared && !crossDesk) { results.push({ ...base, ok: false, error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' }); continue; }
       // eslint-disable-next-line no-await-in-loop
-      if (action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target))) {
+      let misfit = action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target));
+      if (misfit && r.clientId && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
+        // eslint-disable-next-line no-await-in-loop
+        deskTls = await otherDeskTls(targets || [target], tlTeam);
+        if (deskTls) { crossDesk = true; misfit = false; } // added beside the recruiter already on it, as the other desk's own team lead does it
+      }
+      if (misfit) {
         results.push({
           ...base,
           ok: false,
@@ -2186,7 +2222,7 @@ router.post('/bulk', async (req, res, next) => {
         // The department's one default TL is written onto the job with its recruiter.
         // a shared Medical client's job with no team lead yet: the team lead giving it to her recruiters becomes its team lead (founder 2026-12-07:
         // Bhavana was told "not in its team lead's team" on such a job)
-        const lead = crossDesk && !r.tlId ? { id: user.id, name: user.name } : eff;
+        const lead = crossDesk && !r.tlId ? (deskTls ? (eff || deskTls[0]) : { id: user.id, name: user.name }) : eff;
         if (!r.tlId && lead) { data.tlId = lead.id; data.tl = lead.name; }
       }
       // eslint-disable-next-line no-await-in-loop
@@ -2201,7 +2237,12 @@ router.post('/bulk', async (req, res, next) => {
         if (!crossDesk) await require('../utils/handover').toDefaultOwner(updated, { id: user.id, name: user.name }).catch(() => null);
         // the other desk's team lead is named on the job beside its own team lead, so it stays on their team's list
         // eslint-disable-next-line no-await-in-loop
-        if (crossDesk && updated.tlId && updated.tlId !== user.id && !RT.extrasOf(r.id).includes(user.id)) await RT.setExtras(r.id, updated.tlId, [...RT.extrasOf(r.id), user.id]);
+        if (crossDesk && updated.tlId) {
+          const have = RT.extrasOf(r.id);
+          const add = (deskTls ? deskTls.map((t) => t.id) : [user.id]).filter((id) => id && id !== updated.tlId && !have.includes(id));
+          // eslint-disable-next-line no-await-in-loop
+          if (add.length) await RT.setExtras(r.id, updated.tlId, [...have, ...add]);
+        }
       }
       // eslint-disable-next-line no-await-in-loop
       if (action === 'assign-tl') await RT.setExtras(r.id, target.id, wantTlExtras); // assigning TLs REPLACES the team (several = main + also assigned)
