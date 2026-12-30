@@ -43,7 +43,6 @@ const MUTED = '#555555';
 const BORDER = '#cccccc';
 const HEAD_BG = '#f2f2f2';
 const BOX_BG = '#f4f4f4';
-const AMBER = '#b45309';
 const REG = 'Helvetica';
 const BOLD = 'Helvetica-Bold';
 const ITAL = 'Helvetica-Oblique';
@@ -128,11 +127,7 @@ function renderPayslipNish(p, out, opts = {}) {
   };
   const rule = (y, w = 1) => doc.lineWidth(w).strokeColor(INK).moveTo(X, y).lineTo(X + W, y).stroke();
 
-  // Calculated but not approved yet: said at the very top, as on TeamLink's payslip
-  if (p.provisional) {
-    text('PROVISIONAL PAYSLIP - calculated, not yet approved. The figures can still change until payroll is approved.', X, 11,
-      { size: 8.5, font: BOLD, color: AMBER, align: 'center' });
-  }
+  // (Founder 2026-12-30: no "provisional ... can still change" sentences on the payslip itself; the Payslips list keeps a small Provisional tag.)
 
   // --- Title, company, logo --------------------------------------------------
   text(`PAYSLIP ${monthTitle(p)}`, X, 28, { size: 19, font: BOLD, color: INK });
@@ -226,9 +221,7 @@ function renderPayslipNish(p, out, opts = {}) {
   text('Note:', X, ny, { size: 9.5, font: BOLD, color: INK, width: 40 });
   text('All amounts displayed in this payslip are in INR', X + 31, ny, { size: 9.5, font: ITAL, color: INK, width: W - 31 });
   ny += 18;
-  text(p.provisional
-    ? '* Provisional: this becomes your payslip once payroll is approved. Check with HR if anything looks wrong.'
-    : '* This is computer generated statement, does not require signature.', X, ny, { size: 9.5, font: ITAL, color: INK });
+  text('* This is computer generated statement, does not require signature.', X, ny, { size: 9.5, font: ITAL, color: INK });
   // Absent without leave: plain words under the notes (the rupees are inside the unpaid days line)
   if (p.absentNoLeave) {
     const a = p.absentNoLeave;
@@ -273,9 +266,7 @@ function screenModel(p) {
     netInWords: amountInWords(p.netPay),
     notes: [
       'All amounts displayed in this payslip are in INR',
-      p.provisional
-        ? '* Provisional: this becomes your payslip once payroll is approved. Check with HR if anything looks wrong.'
-        : '* This is computer generated statement, does not require signature.',
+      '* This is computer generated statement, does not require signature.',
     ],
   };
 }

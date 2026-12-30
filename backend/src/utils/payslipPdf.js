@@ -114,11 +114,7 @@ function renderPayslip(p, out, opts = {}) {
 
   const top = y;
 
-  // Calculated but not approved yet (2026-11-24): said at the very top, above the letterhead, so nobody takes the figures for final.
-  if (p.provisional) {
-    doc.font(F.bold).fontSize(9).fillColor('#b45309')
-      .text('PROVISIONAL PAYSLIP - calculated, not yet approved. The figures can still change until payroll is approved.', X, 20, { width: W, align: 'center', lineBreak: false, ellipsis: true });
-  }
+  // (Founder 2026-12-30: the "provisional ... can still change" sentences are not printed on the payslip; the list keeps a Provisional tag.)
 
   // --- Employee grid: 8 rows x 4 columns ----------------------------------
   const cw = [0.22 * W, 0.201 * W, 0.22 * W];
@@ -224,9 +220,7 @@ function renderPayslip(p, out, opts = {}) {
   }
   // Footer
   doc.font(F.regular).fontSize(10.5).fillColor(BLUE)
-    .text(p.provisional
-      ? 'Provisional: this becomes your payslip once payroll is approved. Check with HR if anything looks wrong.'
-      : 'This is a computer generated payslip, needs no signature', X, y + 14, { width: W, align: 'center' });
+    .text('This is a computer generated payslip, needs no signature', X, y + 14, { width: W, align: 'center' });
 
   LS.drawFooters(doc, { L: X, W, company, fit: true });
 

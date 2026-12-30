@@ -110,7 +110,7 @@ const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   const noDays = await render(payload({ daysWorked: null, workingDays: null }), { style: 'nish', compress: false });
   ok(!lines(noDays).some((t) => t.startsWith('Payable Units')), 'no payable units line when the days are unknown');
   const prov = await render(payload({ provisional: true }), { style: 'nish', compress: false });
-  ok(lines(prov).some((t) => t.startsWith('PROVISIONAL PAYSLIP')) && lines(prov).some((t) => t.startsWith('* Provisional:')) && !lines(prov).includes('* This is computer generated statement, does not require signature.'), 'a provisional payslip says so at the top and in the last note');
+  ok(!lines(prov).some((t) => /provisional|not yet approved|can still change/i.test(t)) && lines(prov).includes('* This is computer generated statement, does not require signature.'), 'a provisional payslip carries no "provisional / can still change" sentence, and has the normal last note');
   const awl = await render(payload({ absentNoLeave: { text: '2 unpaid days without leave', amount: 5000, dates: ['02 Nov 2026'], halfDates: [] } }), { style: 'nish', compress: false });
   ok(lines(awl).some((t) => t.includes('2 unpaid days without leave')), 'the absent-without-leave line is kept');
 
@@ -138,7 +138,7 @@ const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   ok(sm.netInWords === 'One Lakh Thirty Thousand Five Hundred Fifty Rupees Only', 'net salary in words');
   ok(sm.unitsText === 'Payable Units: 30 Days' && NISH.screenModel(payload({ daysWorked: 27.5, lopDays: 2.5 })).unitsText === 'Payable Units: 27.5 Days' && NISH.screenModel(payload({ daysWorked: null, workingDays: null })).unitsText === null, 'payable units (whole, half, unknown)');
   ok(sm.notes[0] === 'All amounts displayed in this payslip are in INR' && sm.notes[1] === '* This is computer generated statement, does not require signature.', 'the two notes');
-  ok(NISH.screenModel(payload({ provisional: true })).notes[1].startsWith('* Provisional:'), 'a provisional payslip says so in the last note');
+  ok(NISH.screenModel(payload({ provisional: true })).notes[1] === '* This is computer generated statement, does not require signature.', 'a provisional payslip has the normal last note on screen too');
   const smBlank = NISH.screenModel(payload({ employee: { ...person, uanNumber: null, pfNumber: '', panNumber: undefined, designation: null, dateOfJoiningIso: null, dateOfJoining: null } }));
   ok(smBlank.grid1[1][1] === '\u2014' && smBlank.grid1[3][1] === '\u2014' && smBlank.grid2[1][1] === '\u2014' && smBlank.grid2[2][1] === '\u2014' && smBlank.grid2[3][1] === '\u2014', 'missing values show a dash');
   ok(JSON.stringify(sm).indexOf('TeamLink') < 0 && NISH.screenModel(payload({ payMode: 'Stipend', earnings: [{ label: 'Stipend', amount: 15000 }], deductions: [], gross: 15000, totalDeductions: 0, netPay: 15000 })).deductions.length === 0, 'nothing of TeamLink in it; a stipend lists no tax rows');
@@ -160,6 +160,10 @@ const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   delete process.env.COMPANY_KEY;
   const tl = await render(p, { compress: false });
   ok(tl.slice(0, 5).toString() === '%PDF-' && pages(tl) === 1 && !lines(tl).includes('PAYSLIP NOV 2026'), 'TeamLink prints its own payslip (one page, not the NISH title)');
+  const tlProv = await render(payload({ provisional: true }), { compress: false });
+  // TeamLink's payslip uses an embedded font, so its text cannot be read back line by line: a provisional one must print exactly like a normal one
+  const strip = (b) => b.toString('latin1').replace(/\/(CreationDate|ModDate)\s*\([^)]*\)/g, '').replace(/\/ID\s*\[[^\]]*\]/g, '');
+  ok(pages(tlProv) === 1 && strip(tlProv) === strip(tl), 'TeamLink\'s provisional payslip prints exactly like a normal one (no "provisional / can still change" sentence)', `${strip(tlProv).length} vs ${strip(tl).length}`);
   if (keep === undefined) delete process.env.COMPANY_KEY; else process.env.COMPANY_KEY = keep;
 
   console.log(`\n${pass} passed, ${fail} failed`);
