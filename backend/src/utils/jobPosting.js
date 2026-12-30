@@ -170,6 +170,21 @@ async function pushAndAudit(r, ctx, what) {
   return push;
 }
 
+// EVERY ATS OPENING IS ON THE JOB PORTAL (2026-12-30): a live requirement that has never been posted goes to the TeamLink Job
+// Portal even while no recruiter / response recipient is chosen or no site is ticked. Nothing is sent to any other board from here; the
+// ticks already on the job are kept, with the portal added if it was missing. Once it has been posted, unticking / unpublishing it is respected (it is never put back by this).
+// Not openings: our own internal ones and the "Interview Screening" placeholders.
+async function putOnPortal(r, ctx = {}) {
+  if (!requirementIsLive(r.status) || r.portalPublished || r.portalPublishedAt || r.internal) return false;
+  if (/^\s*interview screening\s*$/i.test(r.title || '')) return false;
+  await prisma.requirement.update({
+    where: { id: r.id },
+    data: { portalPublished: true, portalPublishedAt: new Date(), portalPublishedBy: ctx.actorId || null, portalUnpublishedAt: null, portalSyncStatus: 'Pending', ...(siteTicked(r, 'jobportal') ? {} : { postingSources: [...tickedSites(r).filter((x) => x !== NONE_TICKED), 'jobportal'].join(',') }) },
+  });
+  await audit(ctx, r, 'Posted', 'TeamLink Job Portal', 'Every open requirement is posted on the Job Portal');
+  return true;
+}
+
 // ctx: { actorId, actorName, trigger: 'create'|'edit'|'status'|'retry', prevStatus, background }
 async function autoPost(requirementId, ctx = {}) {
   try {
@@ -178,14 +193,15 @@ async function autoPost(requirementId, ctx = {}) {
     // A NEW job waits for a recruiter before it is posted (Admin switch "Require a recruiter before posting", utils/atsWork/allocation.js).
     if (!r.portalPublished && requirementIsLive(r.status)) {
       const wait = await require('./atsWork/allocation').postingBlock(r).catch(() => null); // eslint-disable-line global-require
-      if (wait) return { ok: false, skipped: wait, blocked: 'needs-recruiter' };
+      if (wait) return (await putOnPortal(r, ctx)) ? pushAndAudit(r, ctx) : { ok: false, skipped: wait, blocked: 'needs-recruiter' };
     }
     // THE TL TICKS WHO GETS THE RESPONSES FIRST (founder's flow; audit 2026-12-07: REQ-0920 / 0922 / 0930 were auto-posted with nobody ticked):
     // a new job is not posted until a response recipient is set - saving the recipients posts it (utils/responseRecipients.js save)
     if (!r.portalPublished && requirementIsLive(r.status)) {
       const stop = await require('./responseRecipients').postingRefusal(r).catch(() => null); // eslint-disable-line global-require
-      if (stop) return { ok: false, skipped: stop.error, blocked: 'needs-recipients' };
+      if (stop) return (await putOnPortal(r, ctx)) ? pushAndAudit(r, ctx) : { ok: false, skipped: stop.error, blocked: 'needs-recipients' };
     }
+    if (!wantsPublic(r) && (await putOnPortal(r, ctx))) return pushAndAudit(r, ctx);
     // A job whose ticks name no public site is kept off every public channel.
     const live = requirementIsLive(r.status) && wantsPublic(r);
     // A status move between two live statuses is not a reopen.
@@ -304,6 +320,7 @@ function plainPortalReason(raw) {
 }
 
 module.exports = {
+  putOnPortal,
   autoPost, postingChannels, JOB_BOARDS, FEED_PATHS,
   SITES, tickedSites, siteTicked, wantsPublic, postingSourcesFor, siteStatuses, plainPortalReason,
   DEFAULT_SITE_IDS, defaultSites, setDefaultSites,

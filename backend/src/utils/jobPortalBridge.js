@@ -707,6 +707,9 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
   require('./portalInterest').runQuietly(); // interested on WhatsApp = account, application, recruiter told (OFF until switched on) // eslint-disable-line global-require
   require('./jobPortalRecruiters').ensureAdminsQuietly(); // ...and every Admin / Super Admin a portal admin login // eslint-disable-line global-require
   try {
+    // openings that came in without anything posting them (a sheet import, a restore) are posted now (utils/jobPosting.js)
+    const waiting = await prisma.requirement.findMany({ where: { portalPublished: false, portalPublishedAt: null, status: { in: REQUIREMENT_LIVE_STATUSES } } });
+    for (const w of waiting) await require('./jobPosting').putOnPortal(w, { actorName: 'TeamLink' }).catch(() => false); // eslint-disable-line global-require, no-await-in-loop
     const where = { portalPublished: true, status: { in: REQUIREMENT_LIVE_STATUSES } };
     // Unticked "Job Portal" on the job = not offered there (closeOthers closes it).
     const live = (await prisma.requirement.findMany({ where, include: { client: { select: { name: true, legalName: true } } } })).filter(portalTicked);
