@@ -322,10 +322,15 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
     ['state', 'State', (c) => stateOf(c) || 'Not given'],
     ['dist', 'District', (c) => districtOf(c) || 'Not given'],
     ['loc', 'City / town', (c) => (isState(c.location) ? '' : placeName(c.location)) || placesOf(c)[0] || 'Not given'],
-    ...(seeAgreement ? [['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')]] : []),
+    ...(seeAgreement ? [
+      ['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')],
+      // the "Renews / ends" column: an end date written on the agreement = Ends, else it renews; a client answers to both
+      // the word (Renews) and its month (Renews Jan 2027), so either can be picked
+      ['term', 'Renews / ends', (c) => { const d = agreementDates(c, todayYmd); if (!d || !d.renews) return 'No date'; const w = d.explicit ? 'Ends' : 'Renews'; return [w, `${w} ${monthWords(d.renews.slice(0, 7))}`]; }],
+    ] : []),
   ];
   const needle = q.trim().toLowerCase();
-  const passes = (c, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(c) === ff[k])
+  const passes = (c, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || [].concat(get(c)).includes(ff[k]))
     && (!needle || `${c.name} ${c.displayCode || ''} ${c.accountManager || c.bdeLabel || ''} ${deptOf(c) || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().includes(needle));
   const rows = all.filter((c) => passes(c));
   const [reqsOf, setReqsOf] = useState(null); // the client whose requirements are open over this box (founder 2026-12-11: the count opens them)
@@ -340,11 +345,15 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
           <input className="input" style={{ maxWidth: 260 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search these clients" aria-label="Search these clients" />
           {facets.map(([k, label, get]) => {
             const m = new Map();
-            all.filter((c) => passes(c, k)).forEach((c) => { const v = get(c); m.set(v, (m.get(v) || 0) + 1); });
-            const opts = [...m.entries()].sort((a, b) => b[1] - a[1]);
+            const pool = all.filter((c) => passes(c, k));
+            pool.forEach((c) => [].concat(get(c)).forEach((v) => m.set(v, (m.get(v) || 0) + 1)));
+            if (k === 'term') ['Renews', 'Ends'].forEach((v) => { if (!m.has(v)) m.set(v, 0); }); // both always offered, even at 0
+            // Renews / ends: the two words first, then their months in date order; the other drop-downs: biggest first
+            const rank = (v) => { if (v === 'Renews') return '0'; if (v === 'Ends') return '1'; if (v === 'No date') return '9'; const [w, mon, yr] = v.split(' '); return `2 ${yr} ${String(new Date(`${mon.slice(0, 3)} 1, 2000`).getMonth()).padStart(2, '0')} ${w}`; };
+            const opts = [...m.entries()].sort(k === 'term' ? (a, b) => rank(a[0]).localeCompare(rank(b[0])) : (a, b) => b[1] - a[1]);
             return (
               <select key={k} className="input" style={{ width: 'auto', minWidth: 140 }} aria-label={label} value={ff[k] || ''} onChange={(e) => setFf((x) => ({ ...x, [k]: e.target.value }))}>
-                <option value="">{`${label}: all (${opts.reduce((n, [, c]) => n + c, 0)})`}</option>
+                <option value="">{`${label}: all (${pool.length})`}</option>
                 {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${c})`}</option>)}
               </select>
             );
