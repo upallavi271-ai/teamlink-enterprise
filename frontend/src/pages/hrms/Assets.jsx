@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { Panel, PanelHead, AssignRow, EmptyMini, QaRow, FeatureTable } from '../../components/proto.jsx';
@@ -19,12 +19,16 @@ import EmployeeStatusTag from '../../components/EmployeeStatusTag.jsx'; // an as
 import AssetReplacements from './AssetReplacements.jsx'; // replacement requests from repair vendors / approved tickets (Stage C, 28 Oct 2026)
 // Accounts spec S2: the fields Accounts needs + the repair log.
 import { AccountsFields, DisposalFields, AssetRepairsModal, accountsDefaults, accountsNote } from './AssetAccountsFields.jsx';
+import './Assets.css';
 
 // The inventory's own statuses (backend/src/routes/assetInventory.js) and an
 // asset REQUEST's (an EmployeeRecord: raised Open, then Approved / Rejected).
 const ASSET_STATUSES = ['Available', 'Assigned', 'In Repair', 'Retired', 'Sold', 'Written off'];
 // Out of use: no assign / repair / retire buttons (Sold / Written off: Accounts spec S2).
 const OUT_OF_USE = ['Retired', 'Sold', 'Written off'];
+// In the status filter only (founder 2026-12-30): somebody holds it and got it from another person (the server works it out: a.transfer).
+const TRANSFER_TO = 'Transfer to';
+const dayText = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 const REQUEST_STATUSES = ['Open', 'Approved', 'Rejected'];
 const EMPTY_ASSET_FILTERS = { q: '', code: '', name: '', department: '', role: '', status: '', category: '', from: '', to: '' };
 const EMPTY_REQUEST_FILTERS = { q: '', code: '', name: '', department: '', role: '', status: '', from: '', to: '' };
@@ -227,8 +231,16 @@ export default function Assets() {
   // for which asset id, and the "Saved …" line shown after an action.
   const [repair, setRepair] = useState(null); // { mode: 'send' | 'back' | 'history', id }
   const [repairFlash, setRepairFlash] = useState('');
+  // A CARD OPENS ITS RECORDS: which number card is open, what the server said behind each card, and a counter that re-reads the cards after a change.
+  const [card, setCard] = useState(null);
+  const [cardData, setCardData] = useState(null);
+  const [stamp, setStamp] = useState(0);
+  const [catPick, setCatPick] = useState(null); // a "By Category" row on the Asset report tab
+  const [reportCat, setReportCat] = useState('');
+  const listTop = useRef(null);
 
   function load() {
+    setStamp((n) => n + 1);
     api.get('/asset-inventory').then((res) => setAssets(res.data)).catch(() => setAssets([]));
     api.get('/assets').then((res) => setRequests(res.data)).catch(() => setRequests([]));
     api.get('/asset-complaints').then((res) => setComplaints(new Map(res.data.rows.map((c) => [c.id, c])))).catch(() => setComplaints(new Map()));
@@ -283,8 +295,13 @@ export default function Assets() {
   // The server decides it once (assetInventory.js deptOfSeat: the seat code's
   // FIRST word — "BDE MED" is BDE) and sends it as a.department.
   const inDept = (a, d) => !d || a.department === d;
-  const shownAssets = assets.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
-    && peopleMatches(a, { ...af, department: '' }, holderOf, undefined, purchasedOf) && inDept(a, af.department)
+  // With a card open the list starts from exactly the assets that card counted.
+  const cardTile = card && cardData ? (cardData.tiles || []).find((t) => t.key === card) : null;
+  const cardIds = cardTile && cardData.tileIds ? new Set(cardData.tileIds[card] || []) : null;
+  const pool = cardIds ? assets.filter((a) => cardIds.has(a.id)) : assets;
+  const statusOf = (a) => (af.status === TRANSFER_TO && a.transfer ? TRANSFER_TO : a.status);
+  const shownAssets = pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
+    && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf) && inDept(a, af.department)
     && (!af.category || (a.category || 'Other') === af.category))
     .sort((ASSET_SORTS.find(([k]) => k === sort) || ASSET_SORTS[0])[2]);
   const assigned = shownAssets.filter((a) => a.assignedToId);
@@ -292,8 +309,8 @@ export default function Assets() {
   // DEPARTMENT FILTER = every active department (server list, scoped by role),
   // each with how many assets its people hold among the rows matching the
   // OTHER filters — so it cascades. 0 shows "(0)" and stays pickable (user ask).
-  const otherThanDept = assets.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
-    && peopleMatches(a, { ...af, department: '' }, holderOf, undefined, purchasedOf)
+  const otherThanDept = pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
+    && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf)
     && (!af.category || (a.category || 'Other') === af.category));
   const deptNames = [...new Set([...((opts && opts.departments) || []), ...assetOpts.departments])].sort((x, y) => x.localeCompare(y));
   const deptHeld = {};
@@ -304,15 +321,15 @@ export default function Assets() {
   const deptOptions = deptNames.map((d) => ({ value: d, label: `${d} (${deptHeld[d] || 0})` }));
   // Category counts the same way (rows matching every filter but category).
   const catHeld = {};
-  assets.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
-    && peopleMatches(a, { ...af, department: '' }, holderOf, undefined, purchasedOf) && inDept(a, af.department))
+  pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
+    && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf) && inDept(a, af.department))
     .forEach((a) => { const c = a.category || 'Other'; catHeld[c] = (catHeld[c] || 0) + 1; });
   const assetCategories = oneCategoryList([...ASSET_CATEGORIES, ...assets.map((a) => a.category)]);
-  const assetBar = (statuses = ASSET_STATUSES, rows = shownAssets) => (
+  const assetBar = (statuses = [...ASSET_STATUSES, TRANSFER_TO], rows = shownAssets) => (
     <PeopleFilterBar
       filters={af} setFilters={setAf} search="Asset code, name, type or location" people={hrView}
       departments={hrView ? deptOptions : undefined} roles={hrView ? assetOpts.roles : undefined}
-      statuses={statuses} shown={rows.length} total={assets.length}
+      statuses={statuses} shown={rows.length} total={pool.length}
       dates="Purchased on" labels={{ category: 'Category' }}
     >
       <Combo value={af.category} title="Category" onChange={(e) => setAf((f) => ({ ...f, category: e.target.value }))}>
@@ -329,7 +346,16 @@ export default function Assets() {
     </PeopleFilterBar>
   );
   const afLike = { activeCount: Object.values(af).filter(Boolean).length, clear: () => setAf(EMPTY_ASSET_FILTERS) };
-  const emptyAssets = (none) => <ListEmpty lf={afLike} noun="assets" title={none} />;
+  const emptyAssets = (none) => <ListEmpty lf={afLike} noun="assets" title={cardIds && !pool.length ? 'No assets under this card.' : none} />;
+
+  // Click a card: the list below shows its records, with no other filter narrowing them. Click it again, or "Show all assets", to go back.
+  function openCard(key) {
+    setAf(EMPTY_ASSET_FILTERS);
+    setOpenId(null);
+    if (card === key) { setCard(null); return; }
+    setCard(key);
+    setTimeout(() => { if (listTop.current) listTop.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 0);
+  }
 
   // Asset REQUESTS are per employee, with the request's own status.
   const shownRequests = requests.filter((r) => textMatches(`${r.title} ${r.detail || ''} ${r.employee?.name || ''}`, rf.q) && peopleMatches(r, rf));
@@ -404,12 +430,13 @@ export default function Assets() {
 
   const byCat = {};
   assets.forEach((a) => { const c = a.category || 'Other'; byCat[c] = (byCat[c] || 0) + 1; });
+  const openCategory = (c) => setCatPick({ category: reportCat === c ? '' : c });
 
   return (
     <div>
       <div className="tabs" role="tablist" aria-label="Assets">
         {[['assets', 'Assets'], ['report', 'Asset report']].map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={part === k} className={`tab-btn${part === k ? ' active' : ''}`} onClick={() => setPart(k)}>{label}</button>
+          <button key={k} type="button" role="tab" aria-selected={part === k} className={`tab-btn${part === k ? ' active' : ''}`} onClick={() => { setPart(k); setCatPick(null); }}>{label}</button>
         ))}
       </div>
 
@@ -419,10 +446,12 @@ export default function Assets() {
             <PanelHead title="By Category" />
             {Object.keys(byCat).length === 0
               ? <EmptyMini>No assets yet.</EmptyMini>
-              : Object.keys(byCat).map((c) => <AssignRow key={c}><span>{c}</span><b>{byCat[c]}</b></AssignRow>)}
+              : Object.keys(byCat).map((c) => (
+                <button key={c} type="button" className="assign-row asset-cat-row" aria-pressed={reportCat === c} title={`Show the ${c} assets in the report below`} onClick={() => openCategory(c)}><span>{c}</span><b>{byCat[c]}</b></button>
+              ))}
           </Panel>
           {/* hrms-24 §6 — the filterable, exportable asset report. */}
-          <AssetReport />
+          <AssetReport pick={catPick} onCategory={setReportCat} />
         </>
       )}
 
@@ -431,7 +460,9 @@ export default function Assets() {
       {/* hrms-24 §1 / §9 — the date and department filter and the number cards:
           now, and what was assigned and returned inside the range, in this
           login's scope. No charts under them (founder 2026-12-14). */}
-      <InsightsPanel module="assets" storageKey="tl_range_assets" exportModule={null} only={[]} />
+      <div className="asset-cards">
+        <InsightsPanel module="assets" storageKey="tl_range_assets" exportModule={null} only={[]} onData={setCardData} onTile={openCard} openTile={card} refreshKey={stamp} />
+      </div>
 
       <QaRow style={{ margin: '14px 0' }}>
         {isHR && <button className="btn btn-primary btn-sm" onClick={addAsset}>+ Add Asset</button>}
@@ -467,22 +498,29 @@ export default function Assets() {
         </Panel>
       )}
 
+      <div ref={listTop} className="asset-jump" />
+      {cardIds && (
+        <div className="asset-card-open" role="status">
+          <span>Showing the card <b>{cardTile.label}</b>{(card === 'assignedIn' || card === 'returnedIn') && cardData.period ? ` (${cardData.period.label})` : ''}: {pool.length} {pool.length === 1 ? 'asset' : 'assets'}</span>
+          <button type="button" className="btn btn-sm" onClick={() => { setCard(null); setAf(EMPTY_ASSET_FILTERS); }}>Show all assets</button>
+        </div>
+      )}
       {assetBar()}
 
       <div style={{ marginTop: 10, fontWeight: 700 }}>
-        {shownAssets.length === assets.length ? `All ${assets.length}` : `${shownAssets.length} of ${assets.length}`} assets
+        {shownAssets.length !== pool.length ? `${shownAssets.length} of ${pool.length}` : cardIds ? pool.length : `All ${assets.length}`} assets
       </div>
       <FeatureTable
-        heads={['Code', 'Asset', 'With', 'Seat / Department', 'Status', 'Warranty until', '']}
+        heads={['Code', 'Asset', af.status === TRANSFER_TO ? 'Transferred to' : 'With', 'Seat / Department', 'Status', 'Warranty until', '']}
         empty={emptyAssets('No assets on file.')}
         rows={page.slice.map((a) => (
           <Fragment key={a.id}>
             <tr>
               <td><b>{a.assetCode}</b></td>
               <td>{a.name}<div className="small-muted">{[a.category, a.assetType].filter(Boolean).join(' · ') || '—'}</div></td>
-              <td className="cell-muted">{a.assignedToName ? <>{a.assignedToName}<EmployeeStatusTag employee={a.assignedTo} />{a.assignedTo?.employeeCode ? <div className="small-muted">{a.assignedTo.employeeCode}</div> : null}</> : 'In stock'}</td>
+              <td className="cell-muted">{a.assignedToName ? <>{a.assignedToName}<EmployeeStatusTag employee={a.assignedTo} />{a.assignedTo?.employeeCode ? <div className="small-muted">{a.assignedTo.employeeCode}</div> : null}{af.status === TRANSFER_TO && a.transfer ? <div className="small-muted">from <b>{a.transfer.from}</b>{a.transfer.fromCode ? ` (${a.transfer.fromCode})` : ''}{a.transfer.on ? ` · ${dayText(a.transfer.on)}` : ''}</div> : null}</> : 'In stock'}</td>
               <td className="cell-muted">{a.seatDepartment ? <><b>{a.location}</b><br /></> : null}{a.department || (a.seatDepartment ? '' : '—')}{a.assignedTo && a.seatDepartment && a.seatDepartment !== a.assignedTo.department ? <div className="small-muted">seat is {a.seatDepartment}</div> : null}</td>
-              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted" title="It goes to the next person put in this seat">Kept for seat {a.keptForSeat}</div> : null}</td>
+              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted" title="It goes to the next person put in this seat">Kept for seat {a.keptForSeat}</div> : null}{card === 'assignedIn' && a.assignedAt ? <div className="small-muted">Assigned {dayText(a.assignedAt)}</div> : null}{card === 'returnedIn' && a.returnedAt ? <div className="small-muted">Returned {dayText(a.returnedAt)}</div> : null}</td>
               <td className="cell-muted">{a.warrantyUntil || '—'}</td>
               <td>
                 <div className="asrep-row-actions">

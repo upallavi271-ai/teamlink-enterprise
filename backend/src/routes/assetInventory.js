@@ -12,6 +12,8 @@ const { notifyDataIo } = require('../utils/dataIoNotify');
 const AP = require('../utils/assetPosting');
 // An asset of somebody who left, waiting for the next person in their seat (founder 2026-12-07).
 const { keptSeatOf } = require('../utils/assetsOnExit');
+// Who the present holder got an asset from, read from its history (founder 2026-12-30: "Transfer to").
+const { transferOf } = require('../utils/assetTransfers');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -62,6 +64,7 @@ function present(a) {
     category: rest.category ? canonicalCategory(rest.category) : rest.category, // one name per category (utils/assetCategory.js)
     assignedTo: holder,
     history: parseHistory(a.history).map(publicEntry),
+    transfer: holder ? transferOf(parseHistory(a.history), holder) : null,
     assignedToName: holder ? holder.name : null,
     allocation: a.assignedToId ? 'Allocated' : 'Unallocated',
     // The department it counts under (holder's, or in stock its seat's) and
@@ -242,6 +245,16 @@ function assetWhere(user, q = {}) {
   return { AND: and };
 }
 
+// "Transfer to" in the status filters is not a stored status: somebody holds the asset and got it from another person.
+const TRANSFER_TO = 'Transfer to';
+function registerFilter(user, q = {}) {
+  if (str(q.status) !== TRANSFER_TO) return { where: assetWhere(user, q), keep: () => true };
+  return {
+    where: { AND: [assetWhere(user, { ...q, status: '' }), { assignedToId: { not: null } }] },
+    keep: (a) => !!transferOf(parseHistory(a.history), a.assignedTo),
+  };
+}
+
 const ymd = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 // Purchase cost in ₹ (user, 2026-10-03). '' / null clears it; anything else
 // must be a number of 0 or more. Returns undefined when the field is absent.
@@ -328,10 +341,11 @@ router.get('/', async (req, res) => {
   // whole company's asset register.
   // The report filters (assetWhere above) narrow that same scoped set.
   await refreshInUse(prisma);
+  const { where, keep } = registerFilter(req.user, req.query);
   const assets = await prisma.asset.findMany({
-    where: assetWhere(req.user, req.query), include: { assignedTo: { select: HOLDER_SELECT } }, orderBy: { createdAt: 'desc' },
+    where, include: { assignedTo: { select: HOLDER_SELECT } }, orderBy: { createdAt: 'desc' },
   });
-  res.json(assets.map(present));
+  res.json(assets.filter(keep).map(present));
 });
 
 // The choices the report's selects offer — distinct values over the SCOPED,
@@ -349,9 +363,10 @@ router.get('/options', async (req, res, next) => {
     // asked for that, so it stays selectable. The counts CASCADE: they are
     // taken over the rows matching every OTHER filter sent in the query.
     const others = { ...req.query, department: '' };
-    const filtered = await prisma.asset.findMany({
-      where: assetWhere(req.user, others), select: { location: true, assignedTo: { select: { department: true } } },
-    });
+    const narrow = registerFilter(req.user, others);
+    const filtered = (await prisma.asset.findMany({
+      where: narrow.where, select: { location: true, history: true, assignedTo: { select: { department: true, name: true, employeeCode: true } } },
+    })).filter(narrow.keep);
     const names = await departmentChoices(req.user, assets);
     // Held by someone in it, or in stock at one of its seats (departmentArm).
     const held = {};
@@ -430,10 +445,14 @@ router.get('/people', requirePerm(null, 'hrms', 'Employee Services', 'edit'), as
 // action is the permission; the scope is assetWhere()'s, the same as the list.
 async function sendAssetExport(req, res, format) {
   await refreshInUse(prisma);
+  const { where, keep } = registerFilter(req.user, req.query);
   const assets = (await prisma.asset.findMany({
-    where: assetWhere(req.user, req.query), include: { assignedTo: { select: HOLDER_SELECT } }, orderBy: { assetCode: 'asc' },
-  })).map(present);
-  const rows = assets.map(exportRow);
+    where, include: { assignedTo: { select: HOLDER_SELECT } }, orderBy: { assetCode: 'asc' },
+  })).filter(keep).map(present);
+  // the "Transfer to" file also says from whom and when; every other export keeps its columns
+  const moved = str(req.query.status) === TRANSFER_TO;
+  const headers = moved ? [...EXPORT_HEADERS, 'Transferred From', 'Transferred From ID', 'Transferred On'] : EXPORT_HEADERS;
+  const rows = assets.map((a) => (moved ? [...exportRow(a), a.transfer?.from || '', a.transfer?.fromCode || '', a.transfer?.on || ''] : exportRow(a)));
   await logAudit({
     userId: req.user.id, action: `Asset report exported (${format.toUpperCase()})`, entity: 'Asset',
     toValue: `${rows.length} asset(s)`,
@@ -444,20 +463,20 @@ async function sendAssetExport(req, res, format) {
   if (format === 'csv') {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="asset-report-${stamp}.csv"`);
-    return res.send(toCsv(EXPORT_HEADERS, rows));
+    return res.send(toCsv(headers, rows));
   }
   // hrms-24 §3 — the same rows as a PDF, for the shared Export menu.
   if (format === 'pdf') {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="asset-report-${stamp}.pdf"`);
-    return res.send(toPdf(EXPORT_HEADERS, rows, {
+    return res.send(toPdf(headers, rows, {
       title: 'Asset Report',
       subtitle: `${rows.length} asset(s) · exported ${new Date().toLocaleString('en-GB')} by ${req.user.name || 'user'}`,
     }));
   }
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="asset-report-${stamp}.xlsx"`);
-  return res.send(toXlsx(EXPORT_HEADERS, rows, 'Assets'));
+  return res.send(toXlsx(headers, rows, 'Assets'));
 }
 router.get('/export.csv', requirePerm(null, 'hrms', 'Employee Services', 'export'), (req, res, next) => sendAssetExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', requirePerm(null, 'hrms', 'Employee Services', 'export'), (req, res, next) => sendAssetExport(req, res, 'xlsx').catch(next));

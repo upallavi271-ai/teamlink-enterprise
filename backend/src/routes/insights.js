@@ -847,9 +847,15 @@ async function assetInsights(req, reach, period) {
     include: { assignedTo: { select: { department: true } } },
   });
   const within = (v) => { const d = ymd(v); return !!d && d >= period.from && d <= period.to; };
-  const status = (s) => all.filter((a) => a.status === s).length;
-  const assignedIn = all.filter((a) => within(a.assignedAt)).length;
-  const returnedIn = all.filter((a) => within(a.returnedAt)).length;
+  const withStatus = (s) => all.filter((a) => a.status === s);
+  const status = (s) => withStatus(s).length;
+  // THE ROWS BEHIND EACH CARD (founder 2026-12-30: "click a card, show its data"): the card's number is the length of the same list
+  const behind = {
+    total: all, assigned: withStatus('Assigned'), available: withStatus('Available'), repair: withStatus('In Repair'),
+    assignedIn: all.filter((a) => within(a.assignedAt)), returnedIn: all.filter((a) => within(a.returnedAt)),
+  };
+  const assignedIn = behind.assignedIn.length;
+  const returnedIn = behind.returnedIn.length;
   const byDept = countBy(all.filter((a) => a.status === 'Assigned'), (a) => (a.assignedTo && a.assignedTo.department) || 'No department')
     .sort((a, b) => b.value - a.value);
   return {
@@ -861,6 +867,7 @@ async function assetInsights(req, reach, period) {
       { key: 'assignedIn', label: 'Assigned in range', value: assignedIn },
       { key: 'returnedIn', label: 'Returned in range', value: returnedIn },
     ],
+    tileIds: Object.fromEntries(Object.entries(behind).map(([k, list]) => [k, list.map((a) => a.id)])),
     charts: [
       {
         id: 'asset-status', kind: 'bar', title: 'Assigned, available, maintenance', sub: 'Current status',

@@ -9,7 +9,12 @@
 .stn-card{background:var(--paper-raised);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left}
 .stn-card.amber{border-left-color:var(--amber);background:var(--amber-tint)}
 .stn-card.red{border-left-color:var(--red);background:var(--red-tint)}
+.stn-section{scroll-margin-top:72px}
 .stn-card.hidden-item{opacity:.6}
+.stn-card[role="button"]{cursor:pointer}
+.stn-card[role="button"]:hover{border-color:var(--navy-3)}
+.stn-card[aria-pressed="true"]{box-shadow:0 0 0 2px var(--brand-ring)}
+.stn-card[role="button"]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--brand-ring)}
 .stn-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .stn-card-head b{font-size:14px}
 .stn-card-left{font-size:13px;color:var(--ink-soft)}

@@ -40,6 +40,9 @@ export default function InsightsPanel({
   belowTiles,
   only,
   onData,
+  onTile, // a card opens its records on the same screen (Assets): onTile(tile key)
+  openTile, // the card that is open now, so it is marked
+  refreshKey, // the host changed the records: read the numbers again
   multiDepartment = false, // the department box takes several at once (the Payroll Dashboard; the value is one string, "IT|HR")
   exportModule,
   exportFormats,
@@ -75,7 +78,7 @@ export default function InsightsPanel({
       .finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, key]);
+  }, [module, key, refreshKey]);
 
   // a page that draws its own card from this answer (the Payroll Dashboard's work-from-home card)
   useEffect(() => { if (onData) onData(data); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,7 +89,7 @@ export default function InsightsPanel({
   const cells = [
     // `tileKeys` also sets the order.
     ...(data ? (tileKeys ? tileKeys.map((k) => (data.tiles || []).find((t) => t.key === k)).filter(Boolean) : (data.tiles || []))
-      .map((t) => ({ label: t.label, value: t.money ? fullValue(t.value, 'money') : t.value, hint: t.hint })) : []),
+      .map((t) => ({ label: t.label, value: t.money ? fullValue(t.value, 'money') : t.value, hint: t.hint, ...(onTile ? { onClick: () => onTile(t.key), open: openTile === t.key } : {}) })) : []),
     ...(extraTiles || []).filter(Boolean),
   ];
 

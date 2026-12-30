@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { can, isHR as hasHrmsAdmin } from '../../permissions';
@@ -60,7 +60,9 @@ function paramsOf(f) {
   return p;
 }
 
-export default function AssetReport() {
+// pick = { category } from the "By Category" list above (founder 2026-12-30): show exactly that category's assets; onCategory says which is on.
+export default function AssetReport({ pick = null, onCategory }) {
+  const top = useRef(null);
   const { user } = useAuth();
   const mayExport = can(user, 'hrms', 'hrms', 'Employee Services', 'export');
   // Employee ID / name / department / assigned-by are for a login that sees
@@ -98,6 +100,14 @@ export default function AssetReport() {
       .finally(() => setLoading(false));
   }, [appliedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!pick) return;
+    const next = { ...EMPTY_ASSET_REPORT, category: pick.category };
+    setF(next); setApplied(next);
+    if (pick.category && top.current) top.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [pick]);
+  useEffect(() => { if (onCategory) onCategory(f.category); }, [f.category]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const clear = () => { setF(EMPTY_ASSET_REPORT); setApplied(EMPTY_ASSET_REPORT); };
   const submit = (e) => { e.preventDefault(); setApplied({ ...f }); };
@@ -128,7 +138,7 @@ export default function AssetReport() {
   const lfLike = { activeCount, clear };
 
   return (
-    <div className="asr">
+    <div className="asr asset-jump" ref={top}>
       <form className="asr-panel lf" onSubmit={submit}>
         <MoreFilters
           storageKey="asset-report"
@@ -146,7 +156,7 @@ export default function AssetReport() {
                 </Combo>
               )}
               <Combo value={f.category} title="Category" onChange={set('category')}><option value="">All categories</option>{list(opts?.categories)}</Combo>
-              <Combo value={f.status} title="Status" onChange={set('status')}><option value="">All statuses</option>{list(opts?.statuses || ['Available', 'Assigned', 'In Repair', 'Retired'])}</Combo>
+              <Combo value={f.status} title="Status" onChange={set('status')}><option value="">All statuses</option>{list([...(opts?.statuses || ['Available', 'Assigned', 'In Repair', 'Retired']), 'Transfer to'])}</Combo>
               <span className="lf-dates" title="Date range">
                 <Combo value={f.dateField} onChange={set('dateField')} aria-label="Date range applies to" title="Date range applies to">
                   {Object.entries(DATE_FIELDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -206,7 +216,7 @@ export default function AssetReport() {
             <thead>
               <tr>
                 <th>Asset ID</th><th>Asset</th><th>Category / Type</th><th>Status</th><th>Allocation</th>
-                <th>Employee</th><th>Department</th><th>Location</th><th>Assigned</th><th>Assigned By</th><th>Returned</th>
+                <th>{applied.status === 'Transfer to' ? 'Transferred to' : 'Employee'}</th><th>Department</th><th>Location</th><th>Assigned</th><th>Assigned By</th><th>Returned</th>
               </tr>
             </thead>
             <tbody>
@@ -217,7 +227,7 @@ export default function AssetReport() {
                   <td className="cell-muted">{a.category || '—'}{a.assetType ? ` · ${a.assetType}` : ''}</td>
                   <td><span className={`status ${a.status === 'Available' ? 'active' : a.status === 'Retired' ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted">Kept for seat {a.keptForSeat}</div> : null}</td>
                   <td className="cell-muted">{a.allocation}</td>
-                  <td>{a.assignedTo ? <>{a.assignedTo.name}<div className="small-muted">{a.assignedTo.employeeCode}</div></> : <span className="cell-muted">—</span>}</td>
+                  <td>{a.assignedTo ? <>{a.assignedTo.name}<div className="small-muted">{a.assignedTo.employeeCode}</div>{applied.status === 'Transfer to' && a.transfer ? <div className="small-muted">from <b>{a.transfer.from}</b>{a.transfer.fromCode ? ` (${a.transfer.fromCode})` : ''}{a.transfer.on ? ` · ${fmt(a.transfer.on)}` : ''}</div> : null}</> : <span className="cell-muted">—</span>}</td>
                   <td className="cell-muted">{a.department || '—'}</td>
                   <td className="cell-muted">{a.location || '—'}</td>
                   <td className="cell-muted">{fmt(a.assignedAt)}</td>

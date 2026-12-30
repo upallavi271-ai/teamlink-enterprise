@@ -12,7 +12,7 @@
 //   everyone else             only what was given to them
 // The screen only mirrors those answers (GET /stationery/me).
 // ---------------------------------------------------------------------------
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Combo from '../../components/Combo.jsx';
@@ -463,8 +463,16 @@ export function MyStationery({ compact = false }) {
 
 // ---- Employee-wise counts (the main thing) ---------------------------------------------------
 const EMPTY = { department: '', employeeId: '', itemId: '', kit: '', from: '', to: '', q: '', all: '' };
-function WhoGotWhat({ reloadKey, onOpen, scope }) {
+// pick = { itemId } from an item card above (founder 2026-12-30): who got that item; onItem says which item is on.
+function WhoGotWhat({ reloadKey, onOpen, scope, pick = null, onItem }) {
   const [f, setF] = useState(EMPTY);
+  const top = useRef(null);
+  useEffect(() => {
+    if (!pick) return;
+    setF({ ...EMPTY, itemId: pick.itemId });
+    if (pick.itemId) setTimeout(() => { if (top.current) top.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 0);
+  }, [pick]);
+  useEffect(() => { if (onItem) onItem(f.itemId); }, [f.itemId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busyX, setBusyX] = useState(false);
@@ -499,7 +507,7 @@ function WhoGotWhat({ reloadKey, onOpen, scope }) {
   }
   const facets = (data && data.facets) || {};
   return (
-    <div className="stn-section">
+    <div className="stn-section" ref={top}>
       <div className="stn-filters">
         <FacetSelect label="Department" value={f.department} onChange={set('department')} options={facets.department} allLabel="All departments" loading={loading} />
         <FacetSelect label="Employee" value={f.employeeId} onChange={set('employeeId')} options={facets.employeeId} allLabel="Everyone" loading={loading} />
@@ -655,6 +663,8 @@ export default function Stationery() {
   const [history, setHistory] = useState(null);
   const [flash, setFlash] = useState(null); // { text, undoStockId }
   const [view, setView] = useState('who');
+  const [itemPick, setItemPick] = useState(null); // the item card that was clicked
+  const [openItemId, setOpenItemId] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   const [meTry, setMeTry] = useState(0);
@@ -690,6 +700,7 @@ export default function Stationery() {
 
   const shown = me.seeAll ? items : [];
   const tabs = [['who', 'Who got what'], ['dept', 'By department'], ...(me.seeAll ? [['stock', 'Stock history']] : [])];
+  const openItem = (id) => { setView('who'); setItemPick({ itemId: view === 'who' && openItemId === id ? '' : id }); };
   return (
     <div className="stn">
       <p className="stn-sub">{me.canManage
@@ -719,7 +730,12 @@ export default function Stationery() {
           {shown.filter((i) => i.active || i.added > 0).map((i) => {
             const tone = i.left <= 0 ? 'red' : i.low ? 'amber' : 'ok';
             return (
-              <div key={i.id} className={`stn-card ${tone}${i.active ? '' : ' hidden-item'}`}>
+              <div
+                key={i.id} className={`stn-card ${tone}${i.active ? '' : ' hidden-item'}`}
+                role="button" tabIndex={0} aria-pressed={view === 'who' && openItemId === i.id} title={`See who got ${i.name}`}
+                onClick={(e) => { if (!e.target.closest('button')) openItem(i.id); }}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openItem(i.id); } }}
+              >
                 <div className="stn-card-head">
                   <b>{i.name}</b>
                   {me.canManage && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal({ item: i })}>Edit</button>}
@@ -738,9 +754,9 @@ export default function Stationery() {
       )}
 
       <div className="stn-views" role="tablist">
-        {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={`stn-view${view === k ? ' on' : ''}`} onClick={() => setView(k)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={`stn-view${view === k ? ' on' : ''}`} onClick={() => { setView(k); setItemPick(null); }}>{l}</button>)}
       </div>
-      {view === 'who' && <WhoGotWhat reloadKey={reloadKey} onOpen={setHistory} scope={me.seeAll ? 'all' : 'team'} />}
+      {view === 'who' && <WhoGotWhat reloadKey={reloadKey} onOpen={setHistory} scope={me.seeAll ? 'all' : 'team'} pick={itemPick} onItem={setOpenItemId} />}
       {view === 'dept' && <ByDepartment reloadKey={reloadKey} />}
       {view === 'stock' && me.seeAll && <StockHistory items={items} reloadKey={reloadKey} canManage={me.canManage} onChanged={reload} />}
 
