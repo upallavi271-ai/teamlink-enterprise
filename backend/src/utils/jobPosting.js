@@ -179,7 +179,7 @@ async function putOnPortal(r, ctx = {}) {
   if (/^\s*interview screening\s*$/i.test(r.title || '')) return false;
   await prisma.requirement.update({
     where: { id: r.id },
-    data: { portalPublished: true, portalPublishedAt: new Date(), portalPublishedBy: ctx.actorId || null, portalUnpublishedAt: null, portalSyncStatus: 'Pending', ...(siteTicked(r, 'jobportal') ? {} : { postingSources: [...tickedSites(r).filter((x) => x !== NONE_TICKED), 'jobportal'].join(',') }) },
+    data: { portalPublished: true, portalPublishedAt: new Date(), portalPublishedBy: ctx.actorId || null, portalUnpublishedAt: null, portalSyncStatus: 'Pending', ...(siteTicked(r, 'jobportal') ? {} : { postingSources: postingSourcesFor(r, [...tickedSites(r), 'jobportal']) }) },
   });
   await audit(ctx, r, 'Posted', 'TeamLink Job Portal', 'Every open requirement is posted on the Job Portal');
   return true;
