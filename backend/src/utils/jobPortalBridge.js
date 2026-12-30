@@ -109,7 +109,9 @@ function jobPayload(row) {
     mode: r.workMode || null,
     exp: (ad && ad.exp) || exp || 'Experience not specified',
     pay: (ad && ad.pay) || (r.salary && r.salary !== '—' ? r.salary : 'Salary not disclosed'),
-    type: r.employmentType || null,
+    // Urgent Hiring and Walk-in as the ATS says (founder 2026-12-30): the portal's chips of the same names find these jobs
+    type: r.walkin ? 'Walk-in' : r.employmentType || null,
+    urgent: r.priority === 'Urgent',
     department: r.department || null,
     education: ad ? ad.education : r.education || null,
     openings: r.openings || 1,
@@ -175,6 +177,7 @@ async function pushRequirement(requirementId) {
     if (!r) return { ok: false, skipped: 'no such requirement' };
     // Never published: the portal has never heard of it and has nothing to close.
     if (!r.portalPublished && !r.portalPublishedAt) return { ok: true, skipped: 'never published' };
+    r.walkin = (await require('./walkinOpenings').walkinIds()).includes(r.id); // eslint-disable-line global-require
     const payload = jobPayload(r);
     await portalFetch(`/integrations/teamlink/jobs/${encodeURIComponent(r.id)}`, { method: 'PUT', body: payload });
     if (r.portalPublished) {
@@ -709,6 +712,7 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
     const live = (await prisma.requirement.findMany({ where, include: { client: { select: { name: true, legalName: true } } } })).filter(portalTicked);
     // Every requirement ever published: a portal job outside this list belongs
     // to a requirement deleted here, and the portal removes it if nobody applied.
+    const walking = new Set(await require('./walkinOpenings').walkinIds()); // eslint-disable-line global-require
     const known = await prisma.requirement.findMany({
       where: { OR: [{ portalPublished: true }, { portalPublishedAt: { not: null } }] }, select: { id: true },
     });
@@ -733,7 +737,7 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
     const res = await portalFetch('/integrations/teamlink/jobs/sync', {
       method: 'POST',
       timeoutMs: 60000,
-      body: { jobs: live.map(jobPayload).concat(stubs), closeOthers: true, pruneMissing: true, knownIds: known.map((k) => k.id).concat(stubs.map((x) => x.requirementId)) },
+      body: { jobs: live.map((x) => jobPayload({ ...x, walkin: walking.has(x.id) })).concat(stubs), closeOthers: true, pruneMissing: true, knownIds: known.map((k) => k.id).concat(stubs.map((x) => x.requirementId)) },
     });
     out.pruned = ((res && res.pruned) || []).length;
     // only the live requirements are counted / marked Synced here: the import stubs are not published

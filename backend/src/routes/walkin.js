@@ -96,6 +96,9 @@ staff.get('/', wrap(async (req, res) => {
   res.json({ forms: out, openings: await openInternal() });
 }));
 
+// the Job Portal's Walk-in mark follows the QR at once (the hourly sync would do it too)
+const tellPortal = (requirementId) => { require('../utils/jobPortalBridge').pushRequirement(requirementId).catch(() => {}); }; // eslint-disable-line global-require
+
 staff.post('/', wrap(async (req, res) => {
   const id = clip(req.body && req.body.requirementId, 40);
   const r = (await openInternal()).find((x) => x.id === id);
@@ -105,6 +108,7 @@ staff.post('/', wrap(async (req, res) => {
   const f = { code: crypto.randomBytes(6).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || crypto.randomBytes(4).toString('hex'), requirementId: r.id, active: true, createdById: req.user.id, createdByName: req.user.name || null, createdAt: new Date().toISOString() };
   await saveForm(f, req.user);
   await logAudit({ userId: req.user.id, action: 'Walk-in QR made', entity: 'Requirement', entityId: r.id, toValue: f.code, reason: r.title });
+  tellPortal(r.id);
   res.status(201).json({ ok: true, code: f.code, message: `Walk-in QR made for ${r.title}.` });
 }));
 
@@ -120,6 +124,7 @@ staff.post('/:code', wrap(async (req, res) => {
   }
   f.updatedAt = new Date().toISOString(); f.updatedByName = req.user.name || null;
   await saveForm(f, req.user);
+  tellPortal(f.requirementId);
   await logAudit({ userId: req.user.id, action: f.active ? 'Walk-in QR on' : 'Walk-in QR off', entity: 'Requirement', entityId: f.requirementId, toValue: f.code });
   res.json({ ok: true, message: f.active ? 'The QR takes registrations.' : 'The QR is switched off: the page says registrations are closed.' });
 }));

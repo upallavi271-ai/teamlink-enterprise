@@ -294,6 +294,8 @@ function cleanJob(body) {
     responsibilities: list(b.responsibilities),
     requirements: list(b.requirements),
     status,
+    // Urgent Hiring follows the ATS priority (founder 2026-12-30); the portal shows it for 30 days from the last sync
+    ...(typeof b.urgent === 'boolean' ? { urgent: b.urgent, urgent_until: b.urgent ? new Date(Date.now() + 30 * 86400000).toISOString() : null } : {}),
   };
 }
 

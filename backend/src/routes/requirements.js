@@ -659,10 +659,7 @@ async function lastActivityFor(ids) {
 // Every GET / filter, as one scoped where — shared by the paged list, the
 // tab counts and the legacy full list.
 // WALK-INS (founder 2026-12-30): an opening whose Walk-in QR is on. Found by the Priority filter's "Walk-in" and by searching "walkin".
-async function walkinIds() {
-  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: 'walkin.form.' } } });
-  return rows.map((r) => { try { return JSON.parse(r.value); } catch { return null; } }).filter((f) => f && f.active && f.requirementId).map((f) => f.requirementId);
-}
+const { walkinIds } = require('../utils/walkinOpenings');
 async function listWhere(req) {
   const q = req.query;
   const where = { AND: [requirementWhere(req.user)] };
