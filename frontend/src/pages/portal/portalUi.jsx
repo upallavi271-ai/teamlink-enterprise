@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import api from '../../api';
 import StatusChip from '../../components/ui/StatusChip.jsx';
 import './portal.css';
@@ -75,7 +76,7 @@ export function InterviewLine({ iv }) {
     <div className="tlp-box">
       <div>
         <b>{iv.kind || 'Interview'}</b> · {fmtDateTime(iv.at)}
-        {iv.mode ? ` · ${iv.mode}` : ''}{iv.round > 1 ? ` · Round ${iv.round}` : ''}
+        {iv.mode ? ` · ${interviewModeLabel(iv.mode)}` : ''}{iv.round > 1 ? ` · Round ${iv.round}` : ''}
         {' '}<Chip label={iv.status} />
       </div>
       {iv.location && <div className="tlp-meta">Place: {iv.location}</div>}

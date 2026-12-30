@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import { MoreDetails } from '../components/atsPlus/MoreDetails.jsx'; // Admin-added client fields (market wave 13.02)
 import { ClientAiSummary } from '../components/atsPlus/BusinessDev.jsx'; // AI client summary / pitch (market wave 2026-11-21)
 import { ClientContacts, ClientCredit, PortalUsage } from '../components/clients/ClientDepth.jsx'; // unlimited contacts with roles, credit terms, portal usage (audit 133 / 134 / 142 / 711)
@@ -1039,7 +1040,7 @@ export default function ClientDetail() {
                   <td className="cell-muted">{a.requirementCode || a.requirementTitle}</td>
                   <td className="cell-muted">{a.interviewAt ? protoDate(a.interviewAt) : '—'}</td>
                   <td className="cell-muted">{a.interviewRound || '—'}</td>
-                  <td className="cell-muted">{[a.interviewType, a.interviewMode].filter(Boolean).join(' · ') || '—'}</td>
+                  <td className="cell-muted">{[a.interviewType, interviewModeLabel(a.interviewMode)].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="cell-muted">{a.interviewer || '—'}</td>
                   <td><StatusChip status={interviewStatusLabel(a.interviewStatus)} /></td>
                   <td className="cell-muted">{a.interviewResult || '—'}</td>

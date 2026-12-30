@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import BRAND from '../brand.js'; // NISH (IT staffing): no job-posting section on the requirement page
 import JobKitsTab from '../components/jobs/JobKitsTab.jsx'; // market wave 2026-11-21: interview kits, apply form, tests, SMS campaign
 import { MoreDetails, CurrencyNote } from '../components/atsPlus/MoreDetails.jsx'; // Admin-added job fields + the rupee value of another currency (market wave 13.02 / 13.07)
@@ -1166,7 +1167,7 @@ export default function RequirementDetail() {
                   <td className="cell-muted">{[a.interviewCode, a.interviewType, a.interviewRound ? `Round ${a.interviewRound}` : null].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="cell-muted">{a.interviewAt ? fmtWhen(a.interviewAt) : '—'}</td>
                   <td>{a.interviewStatus ? <span className="status review">{a.interviewStatus}</span> : <span className="cell-muted">—</span>}</td>
-                  <td className="cell-muted">{[a.interviewMode, a.interviewer].filter(Boolean).join(' · ') || '—'}</td>
+                  <td className="cell-muted">{[interviewModeLabel(a.interviewMode), a.interviewer].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="cell-muted">{a.interviewResult || '—'}</td>
                 </tr>
               ))}

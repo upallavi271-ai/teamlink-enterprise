@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import OutreachTools from '../components/candidate/OutreachTools.jsx'; // market wave 2026-11-21: AI drafts, sequences, call notes, email tools, tests
 import { useEffect, useState } from 'react';
 import CallHistory from '../components/browsercall/CallHistory.jsx'; // real browser calls on this candidate
@@ -1041,7 +1042,7 @@ export default function CandidateDetail() {
                 <div className="kv"><span className="k">Interview ID</span><span>{a.interviewCode || '—'}</span></div>
                 <div className="kv"><span className="k">Round</span><span>{a.interviewRound || 1}</span></div>
                 <div className="kv"><span className="k">Date / Time</span><span>{dateTime(a.interviewAt)}</span></div>
-                <div className="kv"><span className="k">Mode</span><span>{a.interviewMode || '—'}</span></div>
+                <div className="kv"><span className="k">Mode</span><span>{interviewModeLabel(a.interviewMode) || '—'}</span></div>
                 <div className="kv"><span className="k">Type</span><span>{a.interviewType || '—'}</span></div>
                 <div className="kv"><span className="k">Interviewer</span><span>{a.interviewer || '—'}</span></div>
                 <div className="kv">

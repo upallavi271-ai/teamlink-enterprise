@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import TabStrip from './ui/TabStrip.jsx'; // main tabs + More menu + the caption line (founder 2026-11-20)
@@ -286,7 +287,7 @@ export function InterviewsTab({ c, app, internal }) {
                     <td className="cell-muted">{clientOf(a) || '—'}</td>
                     <td className="cpl-nowrap">{when(a.interviewAt)}</td>
                     <td>{a.interviewRound || '—'}</td>
-                    <td className="cell-muted">{a.interviewMode || '—'}</td>
+                    <td className="cell-muted">{interviewModeLabel(a.interviewMode) || '—'}</td>
                     <td>{a.interviewStatusLabel || '—'}</td>
                     <td className="cell-muted">{a.interviewResult || (a.clientFeedbackPending ? 'Waiting for feedback' : '—')}</td>
                   </tr>

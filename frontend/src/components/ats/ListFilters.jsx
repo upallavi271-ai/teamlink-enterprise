@@ -15,7 +15,7 @@ const opt = (list) => list.map(([value, label]) => ({ value, label }));
 const WORK_MODES = opt([['Work From Office', 'Work from office'], ['Hybrid', 'Hybrid'], ['Remote', 'Remote'], ['Work From Home', 'Work from home']]);
 const PRIORITIES = opt([['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low']]);
 const IV_STATUS = opt([['SCHEDULED', 'Scheduled'], ['CONFIRMED', 'Confirmed'], ['STARTED', 'Started'], ['COMPLETED', 'Completed'], ['PENDING_FEEDBACK', 'Feedback pending'], ['FEEDBACK_SUBMITTED', 'Feedback given'], ['CANCELLED', 'Cancelled'], ['NO_SHOW', 'No show'], ['RESCHEDULED', 'Rescheduled']]);
-const IV_MODE = opt([['Online', 'Online'], ['In Person', 'In person'], ['Telephonic', 'Telephonic']]);
+const IV_MODE = opt([['Online', 'Online'], ['In Person', 'In person'], ['Telephonic', 'Conference call']]);
 const IV_ROUND = opt([['1', 'Round 1'], ['2', 'Round 2'], ['3', 'Round 3'], ['4', 'Round 4']]);
 const BGV = opt([['Pending', 'Not started'], ['In progress', 'In progress'], ['Clear', 'Clear'], ['Discrepancy', 'Discrepancy'], ['Not needed', 'Not needed']]);
 const OFFER_STATUS = opt([['Not Issued', 'Not issued'], ['Offer being prepared', 'Being prepared'], ['Offer Released', 'Offer sent'], ['Offer Accepted', 'Accepted'], ['Offer Declined', 'Declined'], ['Offer Expired', 'Expired']]);

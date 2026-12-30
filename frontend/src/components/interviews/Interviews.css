@@ -16,7 +16,7 @@
 .ivx-pick .ivx-who-t div{font-size:12px;color:var(--ink-soft)}
 .ivx-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ivx-two input{width:100%}
-.ivx-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ivx-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .ivx-mode{border:1px solid var(--line);border-radius:10px;background:var(--paper-raised,#fff);padding:12px 10px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
 .ivx-mode.is-on{border-color:var(--blue);background:var(--blue-tint);color:var(--blue);box-shadow:0 0 0 1px var(--blue) inset}
 .ivx-book input[type=text],.ivx-book input[type=url],.ivx-book input:not([type]){width:100%}

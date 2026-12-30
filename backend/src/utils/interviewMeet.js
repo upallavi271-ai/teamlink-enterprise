@@ -105,8 +105,11 @@ const istParts = (d) => {
   const g = (t) => (f.find((x) => x.type === t) || {}).value || '';
   return { date: `${g('weekday')}, ${g('day')} ${g('month')} ${g('year')}`, time: `${g('hour')}:${g('minute')} ${g('dayPeriod').toLowerCase()} IST` };
 };
-const isOnline = (app) => !String(app.interviewMode || '').toLowerCase().includes('person');
+// 'Telephonic' (shown as "Conference call") is on the phone: no meeting link, never worded as online
+const isPhone = (app) => /tele|phone|conference/i.test(String(app.interviewMode || ''));
+const isOnline = (app) => !isPhone(app) && !String(app.interviewMode || '').toLowerCase().includes('person');
 function whereWords(app) {
+  if (isPhone(app)) return 'Conference call (on your phone)';
   if (!isOnline(app)) return `In person${app.interviewLocation ? ` at ${app.interviewLocation}` : ''}`;
   return app.interviewMeetingLink && /meet\.google\.com/i.test(app.interviewMeetingLink) ? 'Online (Google Meet)' : 'Online (video call)';
 }
@@ -147,7 +150,7 @@ function buildIcs({
 }) {
   const start = new Date(app.interviewAt);
   const end = new Date(start.getTime() + minutes * 60000);
-  const loc = isOnline(app) ? (app.interviewMeetingLink || 'Online') : (app.interviewLocation || 'In person');
+  const loc = isPhone(app) ? 'Conference call' : isOnline(app) ? (app.interviewMeetingLink || 'Online') : (app.interviewLocation || 'In person');
   const lines = [
     'BEGIN:VCALENDAR', 'PRODID:-//TeamLink//Interviews//EN', 'VERSION:2.0', 'CALSCALE:GREGORIAN', `METHOD:${method}`,
     'BEGIN:VEVENT',
@@ -205,7 +208,7 @@ function candidateMail(app, event, ctx) {
     lines.push(`Date: ${when.date}`, `Time: ${when.time}`, `Mode: ${whereWords(app)}`);
     if (isOnline(app)) lines.push(app.interviewMeetingLink ? `Join Meet: ${app.interviewMeetingLink}` : 'Meeting link: we will send it to you before the interview.');
     if (event === 'rescheduled' && ctx.fromSlot) { const o = istParts(ctx.fromSlot); lines.push(`Old time: ${o.date}, ${o.time}`); }
-    lines.push('', 'Please join 5 minutes early. If you cannot make it, reply to this email or tell your recruiter as soon as you can.');
+    lines.push('', `${isPhone(app) ? 'Please keep your phone with you and be free 5 minutes early.' : 'Please join 5 minutes early.'} If you cannot make it, reply to this email or tell your recruiter as soon as you can.`);
     lines.push('Questions? Reply to this email and your TeamLink recruiter will answer.');
   } else {
     lines.push('Questions? Reply to this email and your TeamLink recruiter will answer.');
@@ -226,7 +229,7 @@ function candidateMail(app, event, ctx) {
     ],
     link: event !== 'cancelled' && isOnline(app) ? app.interviewMeetingLink : null,
     notes: event === 'cancelled' ? ['Questions? Reply to this email and your TeamLink recruiter will answer.']
-      : ['Please join 5 minutes early. If you cannot make it, reply to this email or tell your recruiter as soon as you can.', 'The calendar invite is attached: add it to your calendar.'],
+      : [`${isPhone(app) ? 'Please keep your phone with you and be free 5 minutes early.' : 'Please join 5 minutes early.'} If you cannot make it, reply to this email or tell your recruiter as soon as you can.`, 'The calendar invite is attached: add it to your calendar.'],
     hasLogo,
   });
   return { subject: event === 'cancelled' ? `${w.subj}: ${job}` : subject, text: lines.join('\n'), html, summary: `Interview: ${job}`, description: lines.slice(2, -2).join('\n') };
@@ -535,5 +538,5 @@ const PASTE_LINK = 'This is an online interview: paste the meeting link (Google 
 
 module.exports = {
   fallbackLink, retryHeld, holdForRetry, PASTE_LINK, KEY, MAIL_PREFIX, DEFAULTS, loadSettings, saveSettings, checkLink, maskEmail, buildIcs, icsUid, candidateMail, staffMail, sendInvites, mailStatus, removeRecord,
-  setMailer, startCtx, startState, mayStart, isNamedInterviewer, readRecord, plainReason, isAdminUser, STARTABLE, isOnline,
+  setMailer, startCtx, startState, mayStart, isNamedInterviewer, readRecord, plainReason, isAdminUser, STARTABLE, isOnline, isPhone,
 };

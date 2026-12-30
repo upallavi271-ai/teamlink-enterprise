@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import { useEffect, useState } from 'react';
 import api from '../api';
 import Modal from './Modal.jsx';
@@ -296,7 +297,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
           <label className="field">
             <span>Mode</span>
             <Combo value={form.interviewMode} onChange={(e) => set({ interviewMode: e.target.value })}>
-              {INTERVIEW_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+              {INTERVIEW_MODES.map((m) => <option key={m} value={m}>{interviewModeLabel(m)}</option>)}
             </Combo>
           </label>
           <label className="field">

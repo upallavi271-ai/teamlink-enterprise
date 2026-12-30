@@ -321,6 +321,8 @@ export function nextActionForStage(stage, { internal = false } = {}) {
   return NEXT_ACTION_BY_STAGE[stage] || '—';
 }
 export const INTERVIEW_MODES = ['Online', 'In Person', 'Telephonic'];
+// 'Telephonic' is the stored value; on screen people call it a conference call
+export const interviewModeLabel = (m) => (m === 'Telephonic' ? 'Conference call' : (m || ''));
 export const INTERVIEW_RESULTS = ['Recommended', 'Hold', 'Not Selected'];
 
 // STATUS is where the interview IS; RESULT is what it DECIDED. Two columns,

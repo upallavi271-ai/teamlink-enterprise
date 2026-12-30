@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { useEffect, useState } from 'react';
 import { Avatar, Icon, Pill } from '../atskit/AtsKit.jsx';
 import { interviewStatusLabel } from '../../atsVocab';
@@ -108,7 +109,7 @@ export default function DetailsCard({
             {row.rescheduleCount > 0 ? <span className="iv4-muted">{` · moved ${row.rescheduleCount}×`}</span> : null}
           </Field>
           <Field icon="chat" label="Interview type">{row.type || '—'}</Field>
-          <Field icon="send" label="Mode">{row.mode === 'In Person' ? 'Offline (in person)' : (row.mode || '—')}</Field>
+          <Field icon="send" label="Mode">{row.mode === 'In Person' ? 'Offline (in person)' : (interviewModeLabel(row.mode) || '—')}</Field>
           <Field icon="building" label="Client">
             {r.client?.name || 'TeamLink (internal)'}
             {hire(row.hiringType) ? <span className="iv4-muted">{` · ${hire(row.hiringType)}`}</span> : null}

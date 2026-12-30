@@ -17,7 +17,7 @@ const prisma = require('../db');
 const { logAudit } = require('./audit');
 
 const MAX_AGE_DAYS = 366; // a year is a slip of the finger, not a past interview
-const MODES = { online: 'Online', 'in person': 'In Person', inperson: 'In Person', 'in-person': 'In Person' };
+const MODES = { online: 'Online', 'in person': 'In Person', inperson: 'In Person', 'in-person': 'In Person', telephonic: 'Telephonic', 'conference call': 'Telephonic', conference: 'Telephonic', phone: 'Telephonic' };
 const LIVE = ['SCHEDULED', 'CONFIRMED', 'STARTED', 'RESCHEDULED'];
 const DAY = 86400000;
 
@@ -28,7 +28,7 @@ function check(b, now = Date.now()) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Pick the date the interview happened.' };
   if (!/^\d{2}:\d{2}$/.test(time)) return { error: 'Pick the time the interview happened.' };
   const mode = MODES[String((b && b.mode) || '').trim().toLowerCase()];
-  if (!mode) return { error: 'Pick Online or In person.' };
+  if (!mode) return { error: 'Pick Online, In person or Conference call.' };
   // India time, written out, so the slot never depends on the server's zone (the same as /book)
   const at = new Date(`${date}T${time}:00+05:30`);
   if (Number.isNaN(at.getTime())) return { error: 'That date or time is not valid.' };

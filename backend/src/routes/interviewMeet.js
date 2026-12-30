@@ -106,7 +106,7 @@ router.put('/interviews/:id/meet-link', async (req, res, next) => {
     const ctx = await IM.startCtx(req.user);
     if (!IM.mayStart(ctx, req.user, got.app, got.ids)) return res.status(403).json(DENIED);
     if (!IM.STARTABLE.includes(got.app.interviewStatus)) return res.status(409).json({ error: 'This interview is over or cancelled, so the link cannot be changed.' });
-    if (!IM.isOnline(got.app)) return res.status(409).json({ error: 'This interview is in person, so it needs no meeting link.' });
+    if (!IM.isOnline(got.app)) return res.status(409).json({ error: IM.isPhone(got.app) ? 'This interview is a conference call, so it needs no meeting link.' : 'This interview is in person, so it needs no meeting link.' });
     const chk = IM.checkLink(req.body && req.body.meetingLink);
     if (!chk.ok) return res.status(400).json({ error: chk.error });
     const changed = got.app.interviewMeetingLink !== chk.url;

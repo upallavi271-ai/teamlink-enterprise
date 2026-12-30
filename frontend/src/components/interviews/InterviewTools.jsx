@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import TabStrip from '../ui/TabStrip.jsx';
@@ -134,7 +135,7 @@ function Briefing({ applicationId }) {
           <h4>{d.job.title}</h4>
           {kv('Client', d.job.client)}
           {kv('Experience asked', d.job.experience)}
-          {kv('Round', `${d.interview.round} · ${when(d.interview.at)} · ${d.interview.mode || ''}`)}
+          {kv('Round', `${d.interview.round} · ${when(d.interview.at)} · ${interviewModeLabel(d.interview.mode)}`)}
           {kv('Interviewer', d.interview.interviewer)}
           {d.interview.link && <div className="kv"><span className="k">Link</span><a href={d.interview.link} target="_blank" rel="noreferrer">open</a></div>}
         </div>

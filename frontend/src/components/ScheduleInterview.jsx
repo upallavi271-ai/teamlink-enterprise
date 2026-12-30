@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../atsVocab';
 import { useEffect, useState } from 'react';
 import api from '../api';
 import { Modal } from './proto.jsx';
@@ -265,8 +266,8 @@ export default function ScheduleInterview({
       <Modal title={`${past ? 'Recorded' : 'Booked'} ${okN} of ${results.length}`} onClose={finish} footer={<button type="button" className="btn btn-primary" onClick={finish}>Done</button>}>
         <div className="ivx-book">
           <div className="ivx-hint">{past
-            ? `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : 'Online'}. Saved as done. Nothing was sent to anybody. Add the feedback in Interview Calendar > "Interview done, no feedback".`
-            : `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : 'Online'}. Tell each person by Call, WhatsApp, SMS or Mail with "Tell them".`}</div>
+            ? `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : interviewModeLabel(form.mode)}. Saved as done. Nothing was sent to anybody. Add the feedback in Interview Calendar > "Interview done, no feedback".`
+            : `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : interviewModeLabel(form.mode)}. Tell each person by Call, WhatsApp, SMS or Mail with "Tell them".`}</div>
           <div className="ivx-many">
             {results.map((x) => (
               <div key={x.row.id} className="ivx-many-row">
@@ -426,12 +427,12 @@ export default function ScheduleInterview({
 
         <div className="ivx-sec">
           <b>How</b>
-          <div className="ivx-modes" role="radiogroup" aria-label="Online or in person">
-            {[['Online', '💻 Online (video call)'], ['In Person', '🏢 Offline — in person']].map(([v, label]) => (
+          <div className="ivx-modes" role="radiogroup" aria-label="Online, in person or conference call">
+            {[['Online', '💻 Online (video call)'], ['In Person', '🏢 Offline — in person'], ['Telephonic', '📞 Conference call']].map(([v, label]) => (
               <button key={v} type="button" role="radio" aria-checked={form.mode === v} className={`ivx-mode${form.mode === v ? ' is-on' : ''}`} onClick={() => set({ mode: v })}>{label}</button>
             ))}
           </div>
-          {!past && (
+          {!past && form.mode !== 'Telephonic' && (
           <div style={{ marginTop: 8 }}>
             {form.mode === 'Online' ? (
               <>

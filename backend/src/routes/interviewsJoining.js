@@ -1589,7 +1589,7 @@ router.patch('/applications/:id/roll-status', async (req, res) => {
 // candidate, the recruiter / TL / client manager and the client are told
 // (utils/interviewNotices.js announceInterview).
 // ---------------------------------------------------------------------------
-const BOOK_MODES = { online: 'Online', 'in person': 'In Person', inperson: 'In Person', 'in-person': 'In Person' };
+const BOOK_MODES = { online: 'Online', 'in person': 'In Person', inperson: 'In Person', 'in-person': 'In Person', telephonic: 'Telephonic', 'conference call': 'Telephonic', conference: 'Telephonic', phone: 'Telephonic' };
 
 // Who can be booked: in your area, not decided, no live slot. Shortlisted by
 // the client first (that is who an interview is for); ?q= finds anyone else
@@ -1681,7 +1681,7 @@ router.post('/interviews/:id/book', mayBookHere, async (req, res) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Pick the interview date.' });
   if (!/^\d{2}:\d{2}$/.test(time)) return res.status(400).json({ error: 'Pick the interview time.' });
   const mode = BOOK_MODES[String(b.mode || '').trim().toLowerCase()];
-  if (!mode) return res.status(400).json({ error: 'Pick Online or In person.' });
+  if (!mode) return res.status(400).json({ error: 'Pick Online, In person or Conference call.' });
   // India time, written out, so the slot never depends on the server's zone.
   const interviewAt = new Date(`${date}T${time}:00+05:30`);
   if (Number.isNaN(interviewAt.getTime())) return res.status(400).json({ error: 'That date or time is not valid.' });

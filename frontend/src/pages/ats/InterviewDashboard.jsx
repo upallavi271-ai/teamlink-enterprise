@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
@@ -298,7 +299,7 @@ export default function InterviewDashboard() {
                           <td className="nw">{when(r.interviewAt)}</td>
                           <td><div className="idb-person"><i style={{ background: hueOf(r.candidate?.name) }}>{initials(r.candidate?.name)}</i><b>{r.candidate?.name}</b></div></td>
                           <td>{r.requirement?.title || '—'}</td>
-                          <td className="idb-muted">{[r.type, r.mode].filter(Boolean).join(' · ') || '—'}</td>
+                          <td className="idb-muted">{[r.type, interviewModeLabel(r.mode)].filter(Boolean).join(' · ') || '—'}</td>
                           <td>{r.interviewer || '—'}</td>
                           <td><span className={`idb-badge ${STATUS[b].cls}`}><i />{b === 'other' ? r.statusLabel : STATUS[b].label}</span></td>
                           <td>

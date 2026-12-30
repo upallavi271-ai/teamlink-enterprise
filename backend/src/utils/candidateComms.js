@@ -308,7 +308,7 @@ async function recordStageCommunications({
         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
       })
       : 'a time we will confirm',
-    mode: (application && application.interviewMode) || 'to be confirmed',
+    mode: (application && (application.interviewMode === 'Telephonic' ? 'Conference call' : application.interviewMode)) || 'to be confirmed',
     interviewer: (application && application.interviewer) || 'to be confirmed',
     deadline: (application && application.aiInterviewDeadline) || 'the date in your invite',
     aiInterviewLink: require('./messageContext').appTokens({ requirement: requirement || {} }).aiInterviewLink || '', // eslint-disable-line global-require

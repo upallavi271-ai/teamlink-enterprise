@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { t as tr } from '../../i18n.jsx'; // ATS headings in Telugu / Hindi (ATS wave 2 Z, 13.06)
 import { deptOptionsWithTeams, joinDeptValue, splitDeptValue } from '../../utils/eduTeamDept.js'; // Education Team A / B in the Department list
 import { useEffect, useMemo, useState } from 'react';
@@ -1072,7 +1073,7 @@ export default function InterviewCalendar() {
       </td>
       <td><span className="ivv3-round">{`Round ${r.round || 1}`}</span></td>
       <td>
-        {r.mode === 'In Person' ? 'Offline (in person)' : (r.mode || '—')}
+        {r.mode === 'In Person' ? 'Offline (in person)' : (interviewModeLabel(r.mode) || '—')}
         {r.meetingLink
           ? <div className="ivv3-sub2"><a href={r.meetingLink} target="_blank" rel="noreferrer" title={r.meetingLink}>Open link</a></div>
           : r.location && <div className="ivv3-sub2" title={r.location}>{r.location}</div>}
@@ -1982,7 +1983,7 @@ function EditInterviewForm({ dialog, setDialog, act, error }) {
           <label className="field"><span>Date</span><input id="ive-date" type="date" required value={v.date} onChange={set('date')} /></label>
           <label className="field"><span>{`Time${v.time ? ` (${h12Of(v.time)})` : ''}`}</span><input id="ive-time" type="time" required value={v.time} onChange={set('time')} /></label>
           <label className="field"><span>Interview type</span><select id="ive-type" value={v.interviewType} onChange={set('interviewType')}>{['Client Interview', 'Recruiter Interview', 'TL Interview'].map((t) => <option key={t}>{t}</option>)}</select></label>
-          <label className="field"><span>Mode</span><select id="ive-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label className="field"><span>Mode</span><select id="ive-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t} value={t}>{interviewModeLabel(t)}</option>)}</select></label>
           <label className="field"><span>Interviewer</span><input id="ive-who" value={v.interviewer} onChange={set('interviewer')} placeholder="Who takes the interview" /></label>
           <label className="field"><span>Round</span><input id="ive-round" type="number" min="1" max="10" value={v.interviewRound} onChange={set('interviewRound')} /></label>
           <label className="field"><span>Location</span><input id="ive-loc" value={v.interviewLocation} onChange={set('interviewLocation')} placeholder="Address (in person)" /></label>
@@ -2136,12 +2137,12 @@ function DetailPanel({
       <div className="grid-2" style={{ marginBottom: 10 }}>
         <div><div className="small-muted">When</div><b>{fmtDate(row.interviewAt)} · {fmtTime(row.interviewAt)}</b></div>
         <div><div className="small-muted">Status</div><StatusChip status={row.statusLabel} />{isLateFeedback(row) && <> <StatusChip status="Feedback late" tone="red" /></>}</div>
-        <div><div className="small-muted">Where</div>{link ? <a href={link} target="_blank" rel="noreferrer">{row.mode || 'Online'} — open link</a> : <span>{[row.mode, row.location].filter(Boolean).join(' — ') || '—'}</span>}</div>
+        <div><div className="small-muted">Where</div>{link ? <a href={link} target="_blank" rel="noreferrer">{interviewModeLabel(row.mode) || 'Online'} — open link</a> : <span>{[interviewModeLabel(row.mode), row.location].filter(Boolean).join(' — ') || '—'}</span>}</div>
         <div><div className="small-muted">{(row.panel || []).length > 1 ? 'Panel' : 'Interviewer'}</div><span>{(row.panel || []).length ? row.panel.map((p) => p.name).join(', ') : (row.interviewer || '—')}</span></div>
         <div><div className="small-muted">Round</div><span className="ivv3-round">{`Round ${row.round || 1}`}</span></div>
         <div><div className="small-muted">Department</div><span>{row.requirement.department || '—'}</span></div>
       </div>
-      {canAct && live && !link && String(row.mode || 'Online') !== 'In Person' && (
+      {canAct && live && !link && !['In Person', 'Telephonic'].includes(String(row.mode || 'Online')) && (
         <div style={{ marginBottom: 10 }}><MeetingLinkButton applicationId={row.id} onMade={onChanged} /></div>
       )}
       <div style={{ marginBottom: 10 }}>

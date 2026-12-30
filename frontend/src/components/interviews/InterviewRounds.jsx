@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import TellCandidate from '../ats/TellCandidate.jsx';
@@ -224,7 +225,7 @@ export default function InterviewRounds({ applicationId, user, canDecide, onDeci
                   <option value="">Type…</option>{data.roundTypes.map((t) => <option key={t}>{t}</option>)}
                 </select>
               ) : <span className="status active">{type || 'Type not set'}</span>}
-              <span className="small-muted">{when(r.scheduledAt)}{r.mode ? ` · ${r.mode}` : ''}{r.location ? ` · ${r.location}` : ''}</span>
+              <span className="small-muted">{when(r.scheduledAt)}{r.mode ? ` · ${interviewModeLabel(r.mode)}` : ''}{r.location ? ` · ${r.location}` : ''}</span>
               {r.meetingLink && <a href={r.meetingLink} target="_blank" rel="noreferrer">{r.linkProvider || 'Meeting'} link</a>}
             </div>
             {peopleOf.length > 0 && <div className="small-muted">Interviewers: {peopleOf.map((p) => p.name).join(', ')}</div>}

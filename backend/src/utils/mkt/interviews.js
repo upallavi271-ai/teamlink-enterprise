@@ -341,7 +341,7 @@ async function createSelfBook(app, b, user) {
   if (!slots.length) slots = (await suggestSlots(app, { minutes })).slots.map((s) => new Date(s.start));
   if (!slots.length) return { status: 400, error: 'No free times were found. Pick the times yourself.' };
   if (slots.length > 12) return { status: 400, error: 'At most 12 times in one link.' };
-  const mode = ['Online', 'In Person'].includes(b.mode) ? b.mode : (app.interviewMode || 'Online');
+  const mode = ['Online', 'In Person', 'Telephonic'].includes(b.mode) ? b.mode : (app.interviewMode || 'Online');
   const interviewer = txt(b.interviewer || app.interviewer, 120);
   if (!interviewer) return { status: 400, error: 'Add who will take the interview first (the panel), so the booking is complete.' };
   await C.ensure();
@@ -383,7 +383,7 @@ async function pickSelfBook(row, slotIso) {
   const live = ['SCHEDULED', 'CONFIRMED', 'RESCHEDULED'].includes(app && app.interviewStatus);
   const res = live
     ? await asUser(row.createdById, 'POST', `/ats/interviews/${row.applicationId}/reschedule`, { interviewAt: slot, reason: 'The candidate picked a new time from the self-scheduling link' })
-    : await asUser(row.createdById, 'POST', `/ats/interviews/${row.applicationId}/book`, { date: ist.slice(0, 10), time: ist.slice(11, 16), mode: row.mode === 'In Person' ? 'in person' : 'online', interviewer: meta.interviewer, location: meta.location || undefined, meetingLink: meta.meetingLink || undefined, round: Number(row.round) || undefined });
+    : await asUser(row.createdById, 'POST', `/ats/interviews/${row.applicationId}/book`, { date: ist.slice(0, 10), time: ist.slice(11, 16), mode: row.mode === 'In Person' ? 'in person' : row.mode === 'Telephonic' ? 'telephonic' : 'online', interviewer: meta.interviewer, location: meta.location || undefined, meetingLink: meta.meetingLink || undefined, round: Number(row.round) || undefined });
   if (res.status !== 200) {
     await x('UPDATE "MktSelfBook" SET "status" = \'open\' WHERE "token" = ?', row.token);
     return { status: 409, error: 'That time could not be booked just now. The team has been told and will confirm with you.', detail: res.body && res.body.error };
@@ -437,7 +437,7 @@ function icsOf(events, calName = 'TeamLink interviews') {
     lines.push('BEGIN:VEVENT', `UID:interview-${a.id}-r${a.interviewRound || 1}@teamlink`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(s)}`, `DTEND:${stamp(e)}`,
       `SUMMARY:${icsEsc(`Interview: ${(a.candidate && a.candidate.name) || 'candidate'} - ${(a.requirement && a.requirement.title) || ''} (round ${a.interviewRound || 1})`)}`,
       `DESCRIPTION:${icsEsc(`Interviewer: ${a.interviewer || '-'}. Open TeamLink > Interview Calendar for the briefing and the scorecard.`)}`,
-      `LOCATION:${icsEsc(a.interviewMode === 'In Person' ? (a.interviewLocation || 'In person') : (a.interviewMeetingLink || 'Online'))}`,
+      `LOCATION:${icsEsc(a.interviewMode === 'Telephonic' ? 'Conference call' : a.interviewMode === 'In Person' ? (a.interviewLocation || 'In person') : (a.interviewMeetingLink || 'Online'))}`,
       `STATUS:${a.interviewStatus === 'CANCELLED' ? 'CANCELLED' : 'CONFIRMED'}`, 'END:VEVENT');
   });
   lines.push('END:VCALENDAR');
@@ -562,7 +562,7 @@ async function pushToCalendars(appId, { force = false, onlyUserId = null } = {})
       if (!tok) { errors.push(`${provider}: no access`); continue; } // eslint-disable-line no-continue
       const s = new Date(app.interviewAt); const e = new Date(s.getTime() + 3600e3);
       const title = `Interview: ${app.candidate.name} - ${app.requirement.title} (round ${app.interviewRound || 1})`;
-      const where = app.interviewMode === 'In Person' ? (app.interviewLocation || 'In person') : (app.interviewMeetingLink || 'Online');
+      const where = app.interviewMode === 'Telephonic' ? 'Conference call' : app.interviewMode === 'In Person' ? (app.interviewLocation || 'In person') : (app.interviewMeetingLink || 'Online');
       const had = (await q('SELECT "eventId" FROM "MktCalPush" WHERE "applicationId" = ? AND "round" = ? AND "userId" = ? AND "provider" = ?', app.id, app.interviewRound || 1, uid, provider))[0]; // eslint-disable-line no-await-in-loop
       const P = PROVIDERS[provider];
       const req = provider === 'google'

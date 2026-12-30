@@ -1,3 +1,4 @@
+import { interviewModeLabel } from '../../atsVocab';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import { Modal } from '../proto.jsx';
@@ -126,7 +127,7 @@ export default function InterviewTell({
           {note && <div className="ivt-note">{note}</div>}
           <div className="ivt-when">
             <b>{iv.candidateName}</b> · Round {iv.round} · {iv.when}
-            <span>{iv.mode === 'In Person' ? ` · ${iv.location || 'In person'}` : ' · Online'}</span>
+            <span>{iv.mode === 'In Person' ? ` · ${iv.location || 'In person'}` : ` · ${interviewModeLabel(iv.mode) || 'Online'}`}</span>
           </div>
           {kind === 'scheduled' && canMakeLink && iv.mode === 'Online' && !iv.meetingLink && <MeetingLinkButton applicationId={applicationId} onMade={load} />}
           {extra}

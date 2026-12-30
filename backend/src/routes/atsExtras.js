@@ -762,7 +762,8 @@ router.post('/interviews/:id/meeting-link', async (req, res) => {
   const app = await loadInterview(req, res);
   if (!app) return undefined;
   if (!app.interviewAt) return res.status(409).json({ error: 'Book the date and time first.' });
-  if (String(app.interviewMode || '').toLowerCase().includes('person')) return res.status(409).json({ error: 'This interview is in person, so it needs no meeting link.' });
+  const IMM = require('../utils/interviewMeet'); // eslint-disable-line global-require
+  if (!IMM.isOnline(app)) return res.status(409).json({ error: IMM.isPhone(app) ? 'This interview is a conference call, so it needs no meeting link.' : 'This interview is in person, so it needs no meeting link.' });
   const r = app.requirement || {};
   // THE CLIENT'S OWN LINK FIRST (founder 2026-12-07): no new meeting each time - the client's standing link is put on the interview
   if (!r.internal && r.clientId) {
@@ -974,6 +975,16 @@ router.put('/interviews/:id/details', async (req, res) => {
     if ((v || '') !== (app[k] || '')) { data[k] = v; changes.push([label, app[k] || '—', v || '—']); }
   });
   if (data.interviewMeetingLink && !/^https?:\/\//i.test(data.interviewMeetingLink)) return res.status(400).json({ error: 'The meeting link must start with http:// or https://' });
+  // changed to Conference call / In person: the old Meet link goes, the same as at booking (only an online interview has one)
+  if (data.interviewMode && data.interviewMode !== 'Online' && (data.interviewMeetingLink !== undefined ? data.interviewMeetingLink : app.interviewMeetingLink)) {
+    const at = changes.findIndex((c) => c[0] === 'Meeting link'); if (at >= 0) changes.splice(at, 1);
+    data.interviewMeetingLink = null; if (app.interviewMeetingLink) changes.push(['Meeting link', app.interviewMeetingLink, '—']);
+  }
+  // the same for the address: only an in person interview has one
+  if (data.interviewMode && data.interviewMode !== 'In Person' && (data.interviewLocation !== undefined ? data.interviewLocation : app.interviewLocation)) {
+    const at = changes.findIndex((c) => c[0] === 'Location'); if (at >= 0) changes.splice(at, 1);
+    data.interviewLocation = null; if (app.interviewLocation) changes.push(['Location', app.interviewLocation, '—']);
+  }
   if (b.interviewRound !== undefined && b.interviewRound !== '') {
     const r = Math.round(Number(b.interviewRound));
     if (!(r >= 1 && r <= 10)) return res.status(400).json({ error: 'The round is a number from 1 to 10.' });

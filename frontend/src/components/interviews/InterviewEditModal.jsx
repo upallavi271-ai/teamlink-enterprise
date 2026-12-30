@@ -7,6 +7,7 @@
 // dateOnly (owner 2026-12-21, "recruiters ki kuda reschedule option evvu"): a Recruiter moves the date and time only - the window shows just those
 // two and the reason, and sends nothing else (the type, mode, interviewer, place, link and round stay with the BDE).
 // ---------------------------------------------------------------------------
+import { interviewModeLabel } from '../../atsVocab';
 import { useEffect, useState } from 'react';
 import api from '../../api';
 import Modal from '../Modal.jsx';
@@ -61,7 +62,7 @@ export default function InterviewEditModal({ applicationId, name, onClose, onSav
             <label className="field"><span>{`Time${v.time ? ` (${h12Of(v.time)})` : ''}`}</span><input id="ivm-time" type="time" required value={v.time} onChange={set('time')} /></label>
             {!dateOnly && <>
             <label className="field"><span>Interview type</span><select id="ivm-type" value={v.interviewType} onChange={set('interviewType')}>{['Client Interview', 'Recruiter Interview', 'TL Interview'].map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label className="field"><span>Mode</span><select id="ivm-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t}>{t}</option>)}</select></label>
+            <label className="field"><span>Mode</span><select id="ivm-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t} value={t}>{interviewModeLabel(t)}</option>)}</select></label>
             <label className="field"><span>Interviewer</span><input id="ivm-who" value={v.interviewer} onChange={set('interviewer')} placeholder="Who takes the interview" /></label>
             <label className="field"><span>Round</span><input id="ivm-round" type="number" min="1" max="10" value={v.interviewRound} onChange={set('interviewRound')} /></label>
             <label className="field"><span>Location</span><input id="ivm-loc" value={v.interviewLocation} onChange={set('interviewLocation')} placeholder="Address (in person)" /></label>
