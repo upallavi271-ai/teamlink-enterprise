@@ -68,7 +68,8 @@ export function SelectionMailEditor({ mail, onDone, extra = null }) {
         <button type="button" className="btn btn-primary jrp-open" onClick={send} disabled={busy || !mail.email} autoFocus>{busy ? 'Sending…' : 'Send to the candidate'}</button>
         <button type="button" className="btn" onClick={() => setEdit(!edit)} disabled={busy}>{edit ? 'Done changing' : 'Change the words'}</button>
         {extra}
-        <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>Do not send</button>
+        {/* own hires wait for a vacancy: "Do not send" would cancel the draft for good, so it is not offered (owner 2026-12-30) */}
+        {!mail.ownHire && <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>Do not send</button>}
       </div>
     </>
   );
@@ -174,7 +175,7 @@ export function SelectionMailBox({ applicationId, onFlash, ownHire = false }) {
   if (!mail.maySend) return ownHire ? null : <div className="notice" style={{ marginTop: 8 }}>The selection mail is ready and waits for the team lead to press Send.</div>;
   return (
     <div className="cdw-card" style={{ marginTop: 8 }}>
-      <div className="cdw-label">Selection mail: waiting for your Send</div>
+      <div className="cdw-label">{mail.ownHire ? 'Selection mail: not sent yet' : 'Selection mail: waiting for your Send'}</div>
       <SelectionMailEditor mail={mail} onDone={(msg) => { if (onFlash) onFlash(msg); load(); }} />
     </div>
   );

@@ -16,6 +16,7 @@
 //
 // Who sends: the job's TL (requirement.tlId); with no TL on the job, a Super Admin / Admin. A Super
 // Admin / Admin, and a TL / STL / Manager who can see the candidate, may send any of them.
+// TeamLink's own hires: HR sends it too, from the candidate's page, whenever there is a vacancy (owner 2026-12-30).
 // Rows: raw table "SelectionMail" (made the first time it is needed).
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
@@ -108,12 +109,15 @@ async function maySend(user, row, app) {
   const { stageGlobal } = require('./permissions'); // eslint-disable-line global-require
   if (stageGlobal(user)) return true;
   if (split(row.tlIds).includes(user.id)) return true;
-  const { atsViewRole, applicationInScope } = require('./scope'); // eslint-disable-line global-require
+  const { atsViewRole, atsScopeOf, applicationInScope } = require('./scope'); // eslint-disable-line global-require
+  // the same HR logins that record the result (routes/walkin.js mayManage), own hires only
+  if (app && ownHire(app, app.requirement) && [user.role, user.atsRole, user.hrmsRole, atsScopeOf(user).atsRole].includes('HR')) return true;
   return ['tl', 'stl', 'mgmt', 'admin'].includes(atsViewRole(user)) && !!app && applicationInScope(user, app);
 }
 
 const shape = (row, app) => ({
   id: row.id,
+  ownHire: !!app && ownHire(app, app.requirement),
   applicationId: row.applicationId,
   candidateId: row.candidateId,
   candidate: app && app.candidate ? app.candidate.name : '',
