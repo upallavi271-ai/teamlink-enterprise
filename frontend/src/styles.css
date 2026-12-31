@@ -593,7 +593,9 @@ body.ai-docked .content-col{padding-right:var(--ai-dock)}
 .combo-clear:hover{color:var(--ink)}
 .filter-row .combo{width:auto;min-width:130px}
 .filter-row .combo input[type=text]{width:100%;min-width:0}
-.combo-pop{z-index:400}
+/* THE OPEN LIST IS ALWAYS ON TOP (2026-12-31: in a popup opened from the candidate side panel the Language and template lists opened
+   behind the popup, so only typing worked). It is on <body>, so it must be above every popup layer in the app (they go up to 10000). */
+.combo-pop{z-index:100000}
 .combo-list{background:#fff;border:1px solid var(--line);border-radius:7px;overflow-y:auto;
   box-shadow:0 10px 30px rgba(18,28,52,.18);padding:4px}
 .combo-opt{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:5px;font-size:13.5px;
