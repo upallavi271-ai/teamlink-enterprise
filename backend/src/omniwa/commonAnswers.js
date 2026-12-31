@@ -19,9 +19,16 @@ const steps = (link, te) => (te
   ? `Maa TeamLink Job Portal link:\n${link}\n\nRegister ila:\n1. Link open chesi paina "Register" nokkandi.\n2. Mee resume upload cheyyandi (details automatic ga fill avutayi).\n3. Details check chesi, submit cheyyandi.\n4. Meeku kavalsina job ki "Easy Apply" nokkandi.`
   : `Here is our TeamLink Job Portal link:\n${link}\n\nTo register:\n1. Open the link and press "Register" at the top.\n2. Upload your resume (your details are filled in automatically).\n3. Check the details and submit.\n4. Press "Easy Apply" on the job you want.`);
 
+// their answer to our New Year wish, or their own wish: the whole message is only that (founder 31 Dec 2026)
+const FILL = '(?:[\\s,.!🙏😊🎉✨🎊👍❤️-]|\\b(?:sir|madam|mam|andi|ji|thanks?|thank\\s*(?:you|u)|tq|to\\s+(?:you|u)(?:\\s+(?:too|also))?|and|your\\s+family|2027)\\b)*';
+const SAME = new RegExp(`^${FILL}\\b(?:same\\s*(?:to|2)\\s*(?:you|u)(?:\\s+(?:too|also))?|(?:wish(?:ing)?\\s+(?:you|u)\\s+)?(?:the\\s+)?same(?:\\s+to\\s+(?:you|u))?|(?:you|u)\\s+too)\\b${FILL}$`, 'iu');
+const WISHED = new RegExp(`^${FILL}\\b(?:wish(?:ing)?\\s+(?:you\\s+)?(?:a\\s+)?(?:very\\s+)?)?(?:happy|hpy)\\s*new\\s*(?:year|yr)\\b${FILL}$`, 'iu');
+
 function reply(input, { employer = false } = {}) {
   const t = String(input || '').trim();
   if (!t || t.length > 300) return null;
+  if (SAME.test(t)) return { text: 'Thank you! 😊', link: null, handoff: null };
+  if (WISHED.test(t)) return { text: 'Thank you! Wishing you a very Happy New Year too! 🎉', link: null, handoff: null };
   const te = TELUGU.test(t);
   const parts = [];
   let link = null; let handoff = null;

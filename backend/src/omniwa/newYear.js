@@ -23,7 +23,7 @@ const EMPLOYER = { en: '🎉 Happy New Year 2027! May it bring your organisation
 /** -> the wish for this person now, or '' (outside the days, or not the moment for one). */
 function wish({ input = '', phone = '', employer = false, ctx = {}, now = Date.now() } = {}) {
   if (now < FROM || now >= TO) return '';
-  if (ctx.notInterested || NOT_NOW.test(input) || /OPTED_OUT|URGENT|WRONG_NUMBER/.test(String(ctx.handoff || ''))) return '';
+  if (ctx.notInterested || NOT_NOW.test(input) || /\bsame\s*(to|2)\s*(you|u)\b|happy\s*new\s*(year|yr)/i.test(input) || /OPTED_OUT|URGENT|WRONG_NUMBER/.test(String(ctx.handoff || ''))) return '';
   const lang = TELUGU_SCRIPT.test(input) ? 'ts' : TELUGU_ROMAN.test(input) ? 'te' : 'en';
   if (employer) return EMPLOYER[lang];
   const n = Number(String(phone).replace(/\D/g, '').slice(-4)) || 0;
