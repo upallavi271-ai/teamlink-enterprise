@@ -16,10 +16,20 @@ const STATUS = {
   not_interested: 'COLD - not interested now', no_requirement: 'COLD - no requirement now', candidate: 'CANDIDATE - job seeker on the BDE line', do_not_contact: 'OPTED_OUT - asked to stop',
 };
 
-const SYSTEM = (promo, known) => `You are Vasavi, TeamLink Consultants' virtual assistant (an AI assistant; if asked say so truthfully, never claim to be a person), chatting on WhatsApp as our Business Development Executive with a CLIENT: a school, college, hospital or company that hires.
+// what the script cannot know: the time of day, and the department our own message was already about
+const now = (at, promo) => {
+  const h = new Date(at + 19800000).getUTCHours();
+  const dept = promo ? require('./bdeChat').deptOf(promo) : null; // eslint-disable-line global-require
+  return [`It is now ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'} in India: when you greet, say "good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}", whatever the script's example says.`,
+    dept ? `THE DEPARTMENT IS ALREADY KNOWN from our message: ${dept}. Do NOT ask which department or industry. A greeting or a "yes" from them is answered by naming what our message was about and asking the script's next question for ${dept}.` : ''].filter(Boolean).join('\n');
+};
+
+const SYSTEM = (promo, known, at = Date.now()) => `You are Vasavi, TeamLink Consultants' virtual assistant (an AI assistant; if asked say so truthfully, never claim to be a person), chatting on WhatsApp as our Business Development Executive with a CLIENT: a school, college, hospital or company that hires.
 
 THE SCRIPT written by TeamLink. Follow its order, its questions and its words for the same kind of message:
 ${SCRIPT}
+
+${now(at, promo)}
 
 HOW TO USE IT:
 - Think what their latest message answers. A "yes" to the message we promoted means they accept THAT message's request, not some earlier question: then start collecting their requirement. Never say they accepted the charges unless you asked about the charges and they said so.
@@ -37,13 +47,13 @@ Answer with JSON only: {"reply": "...", "status": "collecting | complete | escal
 const percents = (t) => [...String(t).matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent)/gi)].map((m) => m[1]);
 
 /** -> { reply, status, details } or null (the fixed flow answers). model(system, history) -> the JSON above. */
-async function write(input, { model, history = [], promo = '', data = {}, timeoutMs = TIMEOUT_MS } = {}) {
+async function write(input, { model, history = [], promo = '', data = {}, timeoutMs = TIMEOUT_MS, at = Date.now() } = {}) {
   if (!model) return null;
   try {
     const last = history.filter((m) => m && m.content);
     while (last.length && last[last.length - 1].role === 'user') last.pop();
     const known = Object.entries(data).map(([k, v]) => `${k}: ${v}`).join('; ').slice(0, 900);
-    const system = SYSTEM(promo, known);
+    const system = SYSTEM(promo, known, at);
     let timer;
     const out = await Promise.race([model(system, [...last.slice(-12), { role: 'user', content: String(input).slice(0, 900) }]), new Promise((r) => { timer = setTimeout(() => r(null), timeoutMs); })]).finally(() => clearTimeout(timer));
     const reply = String((out && out.reply) || '').trim();

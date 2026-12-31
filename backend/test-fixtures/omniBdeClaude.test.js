@@ -21,6 +21,10 @@ const alive = setInterval(() => {}, 1000);
   assert.deepStrictEqual(state.data, { department: 'Education' });
   const bad = await Bde.reply(conv, 'fee?', { state, save, claude: async () => ({ reply: 'We can do 5% for you.' }) });
   assert.ok(!bad.reply.includes('5%'));
+  const { SYSTEM } = require('../src/omniwa/bdeClaude');
+  const at = Date.UTC(2026, 11, 31, 9, 30); // 3 PM in India
+  const sys = SYSTEM('Regarding the faculty recruitment enquiry for your educational institution', '', at);
+  assert.ok(sys.includes('good afternoon') && sys.includes('ALREADY KNOWN from our message: Education'));
   clearInterval(alive);
   console.log('omniBdeClaude ok');
 })().catch((e) => { console.error(e); process.exit(1); });
