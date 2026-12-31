@@ -40,16 +40,43 @@ function needsOf(t) {
 }
 const labelOfToken = (k) => { const tk = T().TOKENS.find((x) => x.key === k); return tk ? tk.label : k; };
 
+// A TEMPLATE THAT WOULD SEND WRONG WORDS OR BE REFUSED (31 Dec 2026): words pasted from Meta's preview ("Dear Sample_Data_1") with no
+// blank set here. WhatsApp refuses a template sent with the wrong number of blanks (error 132000), so it cannot be picked.
+const SAMPLE_RE = /Sample_Data(_\d+)?/i;
+const blanksAtMeta = (s) => new Set(String(s || '').match(/\{\{\s*[^{}]+?\s*\}\}/g) || []).size;
+// the blank counts of Meta's own copy (kept by the 15-minute Meta check, outreach/tplFromMeta), by template name
+async function metaCopies(names) {
+  const want = [...new Set(names.filter(Boolean))];
+  const out = new Map();
+  if (!want.length) return out;
+  try {
+    const rows = await require('../outreach/store').q(`SELECT waTemplateName, body FROM "OutreachTemplate" WHERE channel = 'whatsapp' AND status = 'active' AND waTemplateName IN (${want.map(() => '?').join(',')})`, ...want); // eslint-disable-line global-require
+    rows.forEach((r) => out.set(r.waTemplateName, [...(out.get(r.waTemplateName) || []), blanksAtMeta(r.body)]));
+  } catch { /* Omni-Channel tables not set up: nothing to compare with */ }
+  return out;
+}
+function brokenOf(t, copies) {
+  if (SAMPLE_RE.test(`${t.subject || ''} ${t.body || ''}`)) return 'Its words still say "Sample_Data" where a name should be. An Admin has to correct them in Message templates.';
+  if (t.channel !== 'WhatsApp' || t.waStatus !== 'Approved' || !t.waTemplateName) return null;
+  const atMeta = copies.get(t.waTemplateName);
+  if (!atMeta) return null;
+  const here = (Array.isArray(t.waVars) ? t.waVars.map(T().canonOf).filter(Boolean) : []).length;
+  return atMeta.includes(here) ? null : `WhatsApp's approved template has ${atMeta[0]} blank(s) but ${here} are set here, so it would be refused. An Admin has to correct it in Message templates.`;
+}
+
 // the list for the screens: every active candidate template of the three ways, newest wording first per purpose
 async function list() {
   if (!T().supported()) return [];
   const rows = await T().list({ activeOnly: true }).catch(() => []);
   const strict = await strictDlt();
-  return rows
+  const mine = rows
     .filter((t) => ['WhatsApp', 'SMS', 'Email'].includes(t.channel) && (!t.audience || t.audience === 'candidate'))
-    .filter((t) => t.channel !== 'SMS' || dltOk(t, strict))
+    .filter((t) => t.channel !== 'SMS' || dltOk(t, strict));
+  const copies = await metaCopies(mine.filter((t) => t.channel === 'WhatsApp').map((t) => t.waTemplateName));
+  return mine
     .map((t) => {
       const needs = needsOf(t);
+      const broken = brokenOf(t, copies);
       return {
         key: keyOf(t.id), id: t.id, channel: t.channel, label: t.name || t.purposeLabel || 'Template', purpose: t.purposeLabel || null, language: t.language || 'en',
         subject: t.subject || '', body: t.body || '',
@@ -58,8 +85,8 @@ async function list() {
         waStatus: t.channel === 'WhatsApp' ? (t.waStatus || 'None') : null,
         dlt: t.channel === 'SMS' ? String(t.dltTemplateId || '') : null,
         blanks: t.channel === 'SMS' ? blanksOf(t.body) : 0, // DLT blanks the person fills
-        usable: !needs.length,
-        why: needs.length ? `Needs ${needs.map(labelOfToken).join(', ')}: not known when scheduling, so it cannot be used here.` : null,
+        usable: !needs.length && !broken,
+        why: broken || (needs.length ? `Needs ${needs.map(labelOfToken).join(', ')}: not known when scheduling, so it cannot be used here.` : null),
       };
     })
     .sort((a, b) => Number(b.usable) - Number(a.usable) || a.label.localeCompare(b.label));
@@ -74,6 +101,8 @@ async function pick(key, channel) {
   if (!t || !t.active) return { error: 'That template is switched off or removed. Pick another one.' };
   if (t.channel !== channel) return { error: `That template is for ${t.channel}, not ${channel}. Pick ${channel === 'Email' ? 'an' : 'a'} ${channel} template.` };
   if (channel === 'SMS' && !dltOk(t, await strictDlt())) return { error: `The template "${t.name}" has no approved DLT Template ID yet, so the SMS would not be delivered. Add the id in Administration > Message templates.` };
+  const broken = brokenOf(t, t.channel === 'WhatsApp' ? await metaCopies([t.waTemplateName]) : new Map());
+  if (broken) return { error: `The template "${t.name}" cannot be used. ${broken}` };
   const needs = needsOf(t);
   if (needs.length) return { error: `The template "${t.name}" needs ${needs.map(labelOfToken).join(', ')}, which is not known when scheduling. Pick another template.` };
   return { t };
