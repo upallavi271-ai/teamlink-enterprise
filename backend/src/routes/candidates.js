@@ -1,6 +1,12 @@
 const express = require('express');
 const crypto = require('crypto');
-const istDayOfDate = (v) => require('../utils/dateRange').istDayOf(v) || ''; // an IST day, not the UTC day (2026-11-20)
+// SPEED (2026-12-31): a require() inside a per-row function is looked up again for every row (~20% of a list build). These are loaded on first use, once.
+const once = (load) => { let v; return () => { if (v === undefined) v = load(); return v; }; };
+const dateRangeMod = once(() => require('../utils/dateRange')); // eslint-disable-line global-require
+const specCanonMod = once(() => require('../utils/specCanon')); // eslint-disable-line global-require
+const qualNameMod = once(() => require('../utils/qualName')); // eslint-disable-line global-require
+const rejectionsMod = once(() => require('../utils/rejections')); // eslint-disable-line global-require
+const istDayOfDate = (v) => dateRangeMod().istDayOf(v) || ''; // an IST day, not the UTC day (2026-11-20)
 const prisma = require('../db');
 const joinDayShared = require('../utils/joinDayShared');
 const JL = require('../utils/joinDayList'); // the joining day in the lists (feeds joinDayShared from the rows already loaded)
@@ -981,17 +987,27 @@ function joinedMatches(days, q) {
 // SPECIALIZATION AND EXPERIENCE FILTERS WITH COUNTS (founder 2026-11-17: "specialization meedha click cheyyagane radiology 7, cardiology 8, gynecology ...,
 // M.Tech 10, CSE 11; experience kuda filter undali - complete ATS lo"). The specialization is the master name when the profile is mapped, else the free text
 // the profile carries, tidied (so "radiology" and "Radiology " count together). Experience in bands.
-function specText(s) {
+// SPEED (2026-12-31): the tidy-up depends on the words alone and a few hundred words cover everybody, so each wording is worked out once.
+const wordMemo = (work) => {
+  const seen = new Map();
+  return (s) => {
+    if (typeof s !== 'string') return work(s);
+    let v = seen.get(s);
+    if (v === undefined) { v = work(s); if (seen.size > 20000) seen.clear(); seen.set(s, v); }
+    return v;
+  };
+};
+const specText = wordMemo((s) => {
   // the same tidy-up the database uses (utils/specCanon.js): known short forms in capitals (CSE, HR, OT), other words with a capital first
-  const t = require('../utils/specCanon').tidy(s); // eslint-disable-line global-require
+  const t = specCanonMod().tidy(s);
   return t ? t.slice(0, 60) : null;
-}
+});
 // the branch label: the usual spellings of one branch share one name (SPEC_SAME); only for Specialization, never the Qualification
 // (the rules live in utils/specCanon.js, the same ones the database uses when a specialization is saved)
-const specLabel = (v) => require('../utils/specCanon').canon(v) || null; // eslint-disable-line global-require
+const specLabel = wordMemo((v) => specCanonMod().canon(v) || null);
 const specOf = (c, specL) => (specL && c.specialisationId && specL.spec(c.specialisationId)) || specLabel(c.specialization);
 // one name for one degree (utils/qualName.js, 2026-12-11): M.Tech, M.TECH and Mtech are one choice of the Qualification filter
-const qualOf = (c, specL) => require('../utils/qualName').canon((specL && c.qualificationId && specL.qual(c.qualificationId)) || c.education); // eslint-disable-line global-require
+const qualOf = (c, specL) => qualNameMod().canon((specL && c.qualificationId && specL.qual(c.qualificationId)) || c.education);
 const EXP_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 function expBandOf(y) {
   if (y === null || y === undefined || y === '') return 'none';
@@ -1198,12 +1214,15 @@ async function buildPipelineRows(user, st, s, snap) {
   const fxIdx = await FX.loadIndex();
   await JRULE.refresh().catch(() => null);
   const linkIdx = await RP.linkIndex(user).catch((e) => { console.error('[candidates] replacement chips:', e.message); return new Map(); }); // who replaced whom
+  const wholePool = SC_POOL(user); // the same for every row of this login
+  const showAsFree = rejectionsMod().showAsFree;
   candidates.forEach((c) => {
     const apps = s.global ? (c.applications || []) : visibleApplications(user, c.applications, sharedIds);
-    if (s.global || SC_POOL(user) || apps.length) people += 1; // NISH: the People tab counts the whole pool, also people on no requirement
+    if (s.global || wholePool || apps.length) people += 1; // NISH: the People tab counts the whole pool, also people on no requirement
     const xhay = boolHayOf(c, bdeView); // one string per person, shared by their rows
     const inAts = apps.filter((a) => !isPreAtsApplication(a));
     const co = internalViewer ? CAME.cameOnOf(c, c.applications, bulkDays, dateMarks) : null;
+    const coAt = co ? co.at.toISOString() : undefined;
     preAts += apps.length - inAts.length;
     inAts.forEach((a) => {
       const r = a.requirement || null;
@@ -1214,6 +1233,7 @@ async function buildPipelineRows(user, st, s, snap) {
       const positionCode = shownSeat(fu, a, r);
       const cfp = isClientFeedbackPending(a, snap);
       const srcRow = internalViewer ? CS.sourceOfApplication(a, c) : { key: null, raw: null };
+      const rej = rjIx && a.stage === 'REJECTED' ? { x: rjIx.byApplication && rjIx.byApplication.get(a.id) } : null;
       const row = {
         id: a.id,
         applicationId: a.id,
@@ -1234,7 +1254,7 @@ async function buildPipelineRows(user, st, s, snap) {
         noticePeriod: c.noticePeriod || null,
         expectedSalary: c.expectedSalary || null,
         // ATS layout v3: the CTC column (TeamLink logins only).
-        ...(kind === 'client' ? {} : { currentSalary: c.currentSalary || null }),
+        currentSalary: kind === 'client' ? undefined : c.currentSalary || null, // (undefined is never sent)
         createdAt: a.createdAt,
         appliedDate: a.createdAt,
         applicationsCount: apps.length,
@@ -1285,8 +1305,8 @@ async function buildPipelineRows(user, st, s, snap) {
         interviewStatus: a.interviewStatus || null,
         lastActivityAt: realActivityAt([a], null, snap, a.createdAt), // the latest real work, not a correction (realActivityAt)
         aiInterviewStatus: a.aiInterviewStatus || 'Required',
-        ...(kind === 'client' ? {} : { matchScore: a.matchScore ?? a.resumeScore ?? null }),
-        ...(fitViewer ? { salaryFit: SALARY.fitFor(c, r, fitViewer) } : {}),
+        matchScore: kind === 'client' ? undefined : a.matchScore ?? a.resumeScore ?? null,
+        salaryFit: fitViewer ? SALARY.fitFor(c, r, fitViewer) : undefined,
         // cand7_: person-level facts the Filters panel and the board read.
         qualificationId: c.qualificationId || null,
         qualificationName: specL && c.qualificationId ? specL.qual(c.qualificationId) : null,
@@ -1300,19 +1320,21 @@ async function buildPipelineRows(user, st, s, snap) {
         doNotUse: c.profileStatus === 'Do Not Use',
         rejectedCount: rjIx ? (rjIx.byCandidate.get(c.id) || []).length : 0,
         // Rejections (spec 2026-10-03 §A1): the Rejected tab's Filters — whose decision and the reason.
-        ...(rjIx && a.stage === 'REJECTED' ? (() => {
-          const x = rjIx.byApplication && rjIx.byApplication.get(a.id);
-          return { rejSide: (x && x.side) || 'none', rejReason: (x && x.reason) || 'Not recorded' };
-        })() : {}),
+        rejSide: rej ? (rej.x && rej.x.side) || 'none' : undefined,
+        rejReason: rej ? (rej.x && rej.x.reason) || 'Not recorded' : undefined,
         candidateAddedAt: c.createdAt,
-        ...(co ? { cameOn: co.at.toISOString(), cameOnDay: co.day, cameOnKind: co.kind } : {}),
+        cameOn: co ? coAt : undefined,
+        cameOnDay: co ? co.day : undefined,
+        cameOnKind: co ? co.kind : undefined,
         needsAction: needsActionBy(a, na, viewer),
         isNew: isNewUnreviewed(a, na, viewer, snap),
         clientFeedbackPending: cfp,
         feedback: cfp ? feedbackWait(a, na, today) : null,
         // C1: lastContactAt / lastContactMode / lastContactBy / lastContactDays /
-        // contactDue / contactBadge — internal logins only.
-        ...(contactIdx ? FV.contactStatus({
+        // contactDue / contactBadge — internal logins only (put on just below).
+      };
+      if (contactIdx) {
+        Object.assign(row, FV.contactStatus({
           stage: a.stage,
           contact: FV.lastContactOf(contactIdx, a.id, c.id),
           followUpDue: latestFu && !latestFu.completedAt ? latestFu.dueDate : null,
@@ -1321,13 +1343,13 @@ async function buildPipelineRows(user, st, s, snap) {
           interviewAt: a.interviewAt,
           joiningDate: a.joiningDate || (snap.appDates.get(a.id) || {}).joiningDate || null,
           today,
-        }) : {}),
-      };
+        }));
+      }
       row.mine = (fu && fu.ownerUserId === me) || (!!r && (r.recruiterId === me || r.tlId === me || r.bdeId === me
         || String(r.recruiterIds || '').split(',').includes(me)))
-        || (SC_POOL(user) && a.ownerRecruiterId === me); // NISH: the application's own recruiter
+        || (wholePool && a.ownerRecruiterId === me); // NISH: the application's own recruiter
       if (row.left) { const di = JRULE.dropInfo(a.id); if (di) { row.leftOn = di.droppedOn || null; row.leftReason = di.reason || null; } }
-      require('../utils/rejections').showAsFree(row, rjIx, a.id); // eslint-disable-line global-require
+      showAsFree(row, rjIx, a.id);
       RP.put(row, linkIdx.get(a.id));
       row.interviewToday = !!a.interviewAt && istDay(a.interviewAt) === today
         && !['CANCELLED', 'NO_SHOW'].includes(a.interviewStatus);

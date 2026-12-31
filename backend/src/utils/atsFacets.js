@@ -293,17 +293,27 @@ async function candidateFacets(user, q0) {
     return attCache.get(key);
   };
   const match = (r, qq, ctx) => cand.pipelineRowMatches(r, qq, ctx);
+  // SPEED (2026-12-31): an option count leaves its own filter out. A filter that is not in use changes nothing by being left out, so those
+  // ~20 counts all go over the SAME rows: they are matched once. A filter that IS in use is still matched on its own, as before.
+  let allHits = null;
+  const hitsWithout = async (keys) => {
+    const own = keys.some((k) => q[k] !== undefined);
+    if (!own && allHits) return allHits;
+    const qq = own ? without(q, keys) : q;
+    const ctx = { ...base, personIds: await personIds(qq) };
+    const hit = rows.filter((r) => match(r, qq, ctx));
+    if (!own) allHits = hit;
+    return hit;
+  };
   const facets = {};
   const fxDefs = FX.facetDefs(user);
   for (const f of CAND_FACETS) {
-    const qq = without(q, f.key === 'recruiter' ? ['recruiter', 'positionCode'] : [f.key]);
     // eslint-disable-next-line no-await-in-loop
-    const ctx = { ...base, personIds: await personIds(qq) };
+    const hit = await hitsWithout(f.key === 'recruiter' ? ['recruiter', 'positionCode'] : [f.key]);
     const counts = new Map();
     const labels = new Map();
     const seen = f.perPerson ? new Set() : null;
-    rows.forEach((r) => {
-      if (!match(r, qq, ctx)) return;
+    hit.forEach((r) => {
       const got = f.get(r);
       (Array.isArray(got) ? got : [got]).forEach((v) => {
         if (v === null || v === undefined || v === '') return;
@@ -330,8 +340,7 @@ async function candidateFacets(user, q0) {
     const ctxB = { ...base, personIds: await personIds(qBase) };
     const maps = new Map(fxDefs.map((f) => [f.key, new Map()]));
     const seenBy = new Map(fxDefs.map((f) => [f.key, new Set()]));
-    rows.forEach((r) => {
-      if (!match(r, qBase, ctxB)) return;
+    (await hitsWithout(FX.NEW_KEYS)).forEach((r) => {
       const m = FX.failMask(r, q, ctxB);
       fxDefs.forEach((f) => {
         if ((m & ~FX.BIT_OF_FACET[f.key]) !== 0) return; // eslint-disable-line no-bitwise
@@ -356,10 +365,8 @@ async function candidateFacets(user, q0) {
   }
   // Tags: counted over the people in THIS login's scope (they were over the whole database), every other filter on.
   if (FX.rightsOf(user).internal) {
-    const qT = without(q, ['tag']);
-    const ctxT = { ...base, personIds: await personIds(qT) };
     const people = new Set();
-    rows.forEach((r) => { if (match(r, qT, ctxT)) people.add(r.candidateId); });
+    (await hitsWithout(['tag'])).forEach((r) => { people.add(r.candidateId); });
     const tags = FX.scopedTags(people);
     FX.csvOf(q.tag).forEach((w) => { if (!tags.some((o) => o.value.toLowerCase() === w.toLowerCase())) tags.push({ value: w, label: w, count: 0 }); });
     facets.tag = tags;
@@ -375,8 +382,7 @@ async function candidateFacets(user, q0) {
     return { facets, total: m.total };
   }
   await labelBdeOptions(facets.bde); // "Name · BDE MED" (value stays name:<name>)
-  const ctxAll = { ...base, personIds: await personIds(q) };
-  const hits = rows.filter((r) => match(r, q, ctxAll));
+  const hits = await hitsWithout([]);
   // the ATS Dashboard says "N candidates": people, not applications
   let total = q0.countPeople ? new Set(hits.map((r) => r.candidateId)).size : hits.length;
   // filters picked elsewhere on the dashboard and none here: everyone they leave, the same people as its Candidate list (job portal responses too)

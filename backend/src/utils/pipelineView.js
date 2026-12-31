@@ -91,13 +91,15 @@ function groupLabelOfStage(stage) {
 // The precise status WITHIN the visible group — the detail that used to be a
 // top-level stage. For the Interview group that is the interview lifecycle
 // status; everywhere else it is the underlying stage's own label.
+let stepShown = null; // loaded on first use, once (this runs for every row of the Candidates list)
 function stageDetail(application, { internal = false } = {}) {
   if (!application || !application.stage) return null;
   const g = groupOfStage(application.stage);
   if (g && g.id === 'interview' && application.interviewStatus) {
     return interviewStatusLabel(application.interviewStatus);
   }
-  return require('./atsVocab').stepShown(application, stageLabelFor(application.stage, { internal })); // eslint-disable-line global-require
+  if (!stepShown) ({ stepShown } = require('./atsVocab')); // eslint-disable-line global-require
+  return stepShown(application, stageLabelFor(application.stage, { internal }));
 }
 
 // How far along the visible pipeline a stage sits (-1 for Hold / Rejected /
