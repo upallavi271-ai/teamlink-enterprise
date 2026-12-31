@@ -162,8 +162,8 @@ const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   ok(tl.slice(0, 5).toString() === '%PDF-' && pages(tl) === 1 && !lines(tl).includes('PAYSLIP NOV 2026'), 'TeamLink prints its own payslip (one page, not the NISH title)');
   const tlProv = await render(payload({ provisional: true }), { compress: false });
   // TeamLink's payslip uses an embedded font, so its text cannot be read back line by line: a provisional one must print exactly like a normal one
-  const strip = (b) => b.toString('latin1').replace(/\/(CreationDate|ModDate)\s*\([^)]*\)/g, '').replace(/\/ID\s*\[[^\]]*\]/g, '');
-  ok(pages(tlProv) === 1 && strip(tlProv) === strip(tl), 'TeamLink\'s provisional payslip prints exactly like a normal one (no "provisional / can still change" sentence)', `${strip(tlProv).length} vs ${strip(tl).length}`);
+  const strip = (b) => b.toString('latin1').replace(/\/(CreationDate|ModDate)\s*\([^)]*\)/g, '').replace(/\(D:\d{14}[^)]*\)/g, '(date)').replace(/\/ID\s*\[[^\]]*\]/g, '');
+  ok(pages(tlProv) === 1 && strip(tlProv) === strip(tl), 'TeamLink\'s provisional payslip prints exactly like a normal one (no "provisional / can still change" sentence)', (() => { const x = strip(tlProv); const y = strip(tl); let k = 0; while (k < x.length && x[k] === y[k]) k += 1; return `first difference at ${k}: ${JSON.stringify(x.slice(Math.max(0, k - 40), k + 40))} vs ${JSON.stringify(y.slice(Math.max(0, k - 40), k + 40))}`; })());
   if (keep === undefined) delete process.env.COMPANY_KEY; else process.env.COMPANY_KEY = keep;
 
   console.log(`\n${pass} passed, ${fail} failed`);
