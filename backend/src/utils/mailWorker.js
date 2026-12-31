@@ -112,9 +112,21 @@ async function processRow(row, summary) {
     if (spec.dlt.senderId) opts.senderId = spec.dlt.senderId;
     opts.vars = Array.isArray(spec.vars) ? spec.vars : [];
   }
+  // A rejection on WhatsApp always carries the name and the job (utils/rejectionNote.js).
+  const RN = require('./rejectionNote'); // eslint-disable-line global-require
+  const note = await RN.forRow(row, spec);
+  if (note) { opts.template = note.template; opts.vars = note.vars; opts.text = note.text; }
   // eslint-disable-next-line global-require
-  const result = await require('./messaging').send(row.channel, opts);
+  let result = await require('./messaging').send(row.channel, opts);
+  let plain = false; // its own template was not taken: the same words the general way
+  if (note && !result.ok && RN.refused(result)) {
+    const { template, ...general } = opts;
+    result = await require('./messaging').send(row.channel, { ...general, vars: [note.text] }); // eslint-disable-line global-require
+    plain = true;
+  }
   const attempts = (row.attempts || 0) + 1;
+  // the history and the chat read the words that really went (or were tried)
+  const said = note && !result.notConfigured ? { body: note.text, sendSpec: plain ? null : JSON.stringify({ wa: note.template, vars: note.vars }) } : {};
   if (result.ok) {
     await prisma.candidateMessage.update({
       where: { id: row.id },
@@ -123,6 +135,7 @@ async function processRow(row, summary) {
         statusDetail: `Accepted by the provider${result.response ? ` — ${result.response}` : ''}`.slice(0, 500),
         providerRef: result.providerRef, sentAt: new Date(), attempts,
         lastAttemptAt: new Date(), nextAttemptAt: null, lastError: null,
+        ...said,
       },
     });
     summary.sent += 1;
@@ -152,6 +165,7 @@ async function processRow(row, summary) {
         : `Not delivered: ${result.error}`.slice(0, 500),
       lastError: String(result.error || '').slice(0, 500),
       attempts, lastAttemptAt: new Date(), nextAttemptAt: retryable ? backoffFor(attempts) : null,
+      ...said,
     },
   });
   if (retryable) summary.retried += 1; else summary.failed += 1;
