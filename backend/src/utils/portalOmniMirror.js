@@ -74,7 +74,7 @@ async function portalTemplates() {
 // The portal sends a template only when it holds an APPROVED WhatsApp template row (comm_templates). So the approved ones are pushed there
 // (embed PUT /api/integrations/teamlink/comm-templates -> comm_template_wa_upsert), at start and every 10 minutes. Variables are renamed to the
 // portal's field names; a template that uses a variable the portal cannot fill (unsubscribe) is left out and named in the answer.
-const KEY_OF = { name: 'candidate_name', job_title: 'job_title', company: 'company_name', apply_link: 'job_link', candidate_name: 'candidate_name', first_name: 'first_name', job_location: 'job_location', location: 'location', notice_period: 'notice_period', recruiter_name: 'recruiter_name', company_name: 'company_name', job_link: 'job_link' };
+const KEY_OF = { name: 'candidate_name', job_title: 'job_title', company: 'company_name', apply_link: 'job_link', candidate_name: 'candidate_name', first_name: 'first_name', job_location: 'job_location', location: 'location', notice_period: 'notice_period', recruiter_name: 'recruiter_name', company_name: 'company_name', job_link: 'job_link', firstname: 'first_name', role: 'job_title', recruitername: 'recruiter_name' };
 const slugLang = (l) => { const v = String(l || '').trim(); const m = { english: 'en', telugu: 'te', hindi: 'hi' }; return m[v.toLowerCase()] || v || 'en_US'; };
 function portalShape({ id, name, body, waName, language, department }) {
   const used = [...String(body || '').matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/gi)].map((m) => m[1].toLowerCase());
@@ -97,13 +97,15 @@ async function approvedWhatsApp() {
     const mt = await prisma.messageTemplate.findMany({ where: { channel: 'WhatsApp', active: true, waStatus: 'Approved', audience: 'candidate', NOT: { waTemplateName: null } } });
     mt.forEach((r) => { const o = portalShape({ id: `msg_${r.id}`, name: r.name, body: r.body, waName: r.waTemplateName, language: r.waLanguageCode || r.language }); if (o.row) rows.push(o.row); else skipped.push(o.skip); });
   } catch { /* none */ }
-  return { rows, skipped };
+  // WhatsApp knows a template by name + language, so the portal keeps one of each: two here with the same pair would overwrite each other on every sync
+  const seen = new Set();
+  return { rows: rows.filter((r) => { const k = `${r.waName}|${r.language}`; if (seen.has(k)) return false; seen.add(k); return true; }), skipped };
 }
 async function pushTemplatesToPortal() {
   const { rows, skipped } = await approvedWhatsApp();
   if (!rows.length) return { ok: true, pushed: 0, skipped };
   const bridge = require('./jobPortalBridge'); // eslint-disable-line global-require
-  const out = await bridge.portalFetch('/integrations/teamlink/comm-templates', { method: 'PUT', body: { templates: rows }, timeoutMs: 20000 });
+  const out = await bridge.portalFetch('/integrations/teamlink/comm-templates', { method: 'PUT', body: { templates: rows }, timeoutMs: 120000 });
   return { ok: true, pushed: rows.length, result: out, skipped };
 }
 let timer = null;

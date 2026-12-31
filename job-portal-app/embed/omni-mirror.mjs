@@ -64,8 +64,17 @@ export async function portalWhatsAppTemplates(withUser, SYSTEM) {
 /** Approved WhatsApp templates from TeamLink -> the portal's comm_templates (so Send WhatsApp Message lists them). One bad row never stops the rest. */
 export async function receiveWhatsAppTemplates(withUser, SYSTEM, list) {
   let done = 0; const failed = [];
-  for (const t of (Array.isArray(list) ? list : []).slice(0, 300)) {
+  /* ALL of them (2026-12-31: Omni-Channel had 1,669 approved templates and only the first 300 ever arrived). One that is already
+     here unchanged is left alone, so the ten-minute sync writes only what is new or edited. */
+  const have = new Map((await withUser(SYSTEM, async (c) => (await c.query(
+    `select wa_name, wa_language, name, body, department, wa_status, wa->'params' as params from comm_templates
+      where wa_name is not null and not archived`)).rows)).map((r) => [`${r.wa_name}|${r.wa_language}`, r]));
+  const same = (t) => { const o = have.get(`${String(t.waName).trim()}|${String(t.language).trim()}`);
+    return !!o && o.wa_status === 'approved' && o.body === String(t.body) && o.name === String(t.name).trim()
+      && (!t.department || o.department === t.department) && JSON.stringify(o.params || []) === JSON.stringify(Array.isArray(t.params) ? t.params : []); };
+  for (const t of (Array.isArray(list) ? list : []).slice(0, 5000)) {
     try {
+      if (same(t)) { done += 1; continue; }
       const wa = { category: 'utility', header: { type: 'none' }, footer: null, buttons: [], params: Array.isArray(t.params) ? t.params : [], fallbacks: {}, syncedAt: new Date().toISOString(), from: 'TeamLink Omni-Channel' };
       // eslint-disable-next-line no-await-in-loop
       await withUser(SYSTEM, (c) => c.query('select * from comm_template_wa_upsert($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9::text[],$10,$11)',
