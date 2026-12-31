@@ -9,16 +9,18 @@ import { PURPOSES, PORTAL_PURPOSES, purposeLabel, errorOf, statusWord } from './
 //   applicationIds   one candidate (shows the exact script) or several (a campaign)
 //   purpose          Screening | Shortlist Notification | Interview Notification | Interview Reminder
 //   offerId          when it comes from an "Offer" (after a Shortlisted move or an interview booking)
+//   byStage          start on the purpose that fits the candidate's step: an interview is booked -> tell the interview time
 //
 // The lines shown are the lines the assistant says: verified facts from the database only. The person may change the few
 // permitted parts (leave out salary / duties, add a short note) - never the facts.
 export default function AiCallDialog({
-  applicationIds, purpose: purposeIn, offerId, onClose, onDone,
+  applicationIds, purpose: purposeIn, offerId, byStage, onClose, onDone,
 }) {
   const ids = applicationIds || [];
   const many = ids.length > 1;
   const [purpose, setPurpose] = useState(purposeIn || 'Screening');
   const [language, setLanguage] = useState('');
+  const [toFit, setToFit] = useState(!!byStage && !purposeIn);
   const [fields, setFields] = useState({
     includeSalary: true, includeResponsibilities: true, instructions: '', extraNote: '',
   });
@@ -44,7 +46,14 @@ export default function AiCallDialog({
     setErr('');
     const t = setTimeout(() => {
       api.post('/ai-calling/preview', { applicationId: ids[0], purpose, language: language || undefined, fields })
-        .then((r) => { if (live) { setPv(r.data); if (!language) setLanguage(r.data.language); } })
+        .then((r) => {
+          if (!live) return;
+          if (toFit) {
+            setToFit(false);
+            if (r.data.candidate && r.data.candidate.stage === 'INTERVIEW_SCHEDULED') { setPurpose('Interview Notification'); return; }
+          }
+          setPv(r.data); if (!language) setLanguage(r.data.language);
+        })
         .catch((e) => { if (live) { setPv(null); setErr(errorOf(e, 'The preview could not be made.')); } });
     }, 250);
     return () => { live = false; clearTimeout(t); };
@@ -136,6 +145,8 @@ export default function AiCallDialog({
   const linkAllowed = !many && pv && !pv.fieldError && (pv.verdict.ok || ['off', 'test_number', 'dnd'].includes(pv.verdict.code));
   // the Exotel switches (Off / not set up) do not stop our own line; the server checks its own switch and every rule again
   const phoneAllowed = !many && phoneAi && phoneAi.ready && pv && !pv.fieldError && (pv.verdict.ok || ['off', 'test_number'].includes(pv.verdict.code));
+  // our own line is ready: what is missing for Exotel is not this person's problem, and its button would stay grey
+  const ownLineOnly = !many && !!(phoneAi && phoneAi.ready) && !!(pv && (pv.notReady || pv.mode === 'Off'));
   const title = many ? `Call ${ids.length} candidates with the AI assistant` : 'Call with the AI assistant';
   return (
     <Modal
@@ -160,9 +171,11 @@ export default function AiCallDialog({
               {busy ? 'Please wait…' : `Call with AI (phone)${phoneAi.mode === 'Test' ? ' - test' : ''}`}
             </button>
           )}
-          <button className="btn btn-primary" disabled={busy || (!many && !allowed)} onClick={confirm}>
-            {busy ? 'Please wait…' : many ? `Yes, call ${ids.length} candidates` : 'Yes, call now'}
-          </button>
+          {!ownLineOnly && (
+            <button className="btn btn-primary" disabled={busy || (!many && !allowed)} onClick={confirm}>
+              {busy ? 'Please wait…' : many ? `Yes, call ${ids.length} candidates` : 'Yes, call now'}
+            </button>
+          )}
         </>
       )}
     >
@@ -204,7 +217,7 @@ export default function AiCallDialog({
       ) : (
         <div>
           {pv && pv.mode === 'Test' && <div className="notice amber">Test mode is on: only the test phone numbers saved by the Admin can be called.</div>}
-          {pv && pv.mode === 'Off' && <div className="notice red">AI calling is switched off. An Admin turns it on in Administration &gt; Integrations &gt; AI Calling.</div>}
+          {pv && pv.mode === 'Off' && !ownLineOnly && <div className="notice red">AI calling is switched off. An Admin turns it on in Administration &gt; Integrations &gt; AI Calling.</div>}
           {err && <div className="error-text" style={{ marginBottom: 8 }}>{err}</div>}
           {pv && pv.candidate && !many && (
             <div style={{ marginBottom: 10 }}>
@@ -233,8 +246,8 @@ export default function AiCallDialog({
             </div>
           </div>
           {pv && !pv.verdict.ok && pv.verdict.code !== 'off' && <div className="notice red">{pv.verdict.reason}</div>}
-          {pv && pv.notReady && <div className="notice red">AI phone calls are not ready: {pv.notReady[0]}</div>}
-          {!many && (pv && (pv.notReady || pv.mode === 'Off')) && <div className="notice"><span>Phone calls are off, but you can still use the <b>free AI link</b>: the candidate talks to the same assistant on a web page, and you send the link from your WhatsApp. Press <b>Send free AI link (WhatsApp)</b> at the bottom of this window.</span></div>}
+          {pv && pv.notReady && !ownLineOnly && <div className="notice red">AI phone calls are not ready: {pv.notReady[0]}</div>}
+          {!many && !ownLineOnly && (pv && (pv.notReady || pv.mode === 'Off')) && <div className="notice"><span>Phone calls are off, but you can still use the <b>free AI link</b>: the candidate talks to the same assistant on a web page, and you send the link from your WhatsApp. Press <b>Send free AI link (WhatsApp)</b> at the bottom of this window.</span></div>}
           {pv && pv.duplicate && <div className="notice amber">This candidate already has a {statusWord(pv.duplicate.status).toLowerCase()} call for this requirement and purpose.</div>}
           {pv && pv.window && !pv.window.open && <div className="notice amber">{pv.window.refuse ? 'It is outside the calling hours, so the call will be refused.' : 'It is outside the calling hours. The call will wait and be placed at the next opening.'}</div>}
           {pv && pv.fieldError && <div className="notice red">{pv.fieldError}</div>}

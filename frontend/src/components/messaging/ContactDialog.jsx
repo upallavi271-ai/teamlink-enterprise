@@ -5,6 +5,7 @@ import { Modal } from '../proto.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ChannelStrip from './ChannelStrip.jsx';
 import CallLinePicker, { useCallLines } from './CallLinePicker.jsx';
+import AiCallDialog from '../aicalling/AiCallDialog.jsx';
 import { useBrowserCall } from '../browsercall/CallProvider.jsx';
 import { openBlank, sendTo, closeBlank, openFromClick, popupHost } from '../browsercall/vicidialPopup.js';
 import { useContactRule } from './useMayMessage.js';
@@ -155,6 +156,19 @@ export default function ContactDialog({
   const tries = useRef(0);
 
   const isCall = ch === 'Call';
+  // CALL WITH AI (user 2026-12-31): the existing AI call window, opened from here. Shown only to a role that may use AI calling, while a line is
+  // ready. Nothing is dialled by this button: the window shows the words first and asks for the confirmation.
+  const [ai, setAi] = useState(null); // /ai-calling/status
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiPlaced = useRef(false);
+  const aiPossible = isCall && audience === 'candidates' && !!applicationId;
+  useEffect(() => {
+    if (!aiPossible) return undefined;
+    let on = true;
+    api.get('/ai-calling/status').then((r) => { if (on) setAi(r.data); }).catch(() => { if (on) setAi(null); });
+    return () => { on = false; };
+  }, [aiPossible]);
+  const aiReady = aiPossible && !!(ai && ai.canCall && (ai.ready || (ai.phoneAi && ai.phoneAi.ready)));
   const purposes = useMemo(() => {
     const list = purposesFor(usable, [ch]);
     return rule.purposes ? list.filter((p) => rule.purposes.includes(p.key)) : list; // Accounts: payment reminders only
@@ -330,6 +344,9 @@ export default function ContactDialog({
   }
 
   // ================== CALL ====================================================
+  if (isCall && aiOpen) {
+    return <AiCallDialog applicationIds={[applicationId]} byStage onDone={() => { aiPlaced.current = true; }} onClose={() => { if (aiPlaced.current) onClose(); else setAiOpen(false); }} />;
+  }
   if (isCall) {
     const num = masked ? '' : (phone || (script && script.phone) || '');
     const hint = (script && script.phoneHint) || '';
@@ -397,6 +414,7 @@ export default function ContactDialog({
                   <div className="small-muted" style={{ marginTop: 4 }}>{gw && gw.configured ? 'This opens the dialler of your own phone or computer.' : 'This opens the dialler on your phone or computer.'} Then come back and save how it went.</div>
                 </>
               ) : <div className="msg-box orange">There is no phone number on this profile yet, so we cannot dial. Add the number first, or tell us how the call went below if you reached them another way.</div>}
+              {aiReady && (num || (masked && hint)) && <div style={{ marginTop: 10 }}><button type="button" className="btn" data-testid="ai-call" onClick={() => setAiOpen(true)}>🤖 Call with AI</button></div>}
             </div>
             <div className="field">
               <label>What to say{manage}</label>
