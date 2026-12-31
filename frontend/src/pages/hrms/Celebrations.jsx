@@ -1,6 +1,8 @@
 // COMPANY CELEBRATIONS (founder 2026-12-23): HR applies (the Super Admin may too), the Super Admin approves or rejects with a
 // remark. A section inside Employee Services > Announcements, and the waiting ones again on the Super Admin's Dashboard.
 // The server says who may see it (GET /celebrations/access); everybody else gets nothing here.
+// The same section also holds FESTIVAL GREETINGS (founder 2026-12-31: the New Year greeting for every festival, one common look): which
+// festivals greet staff when they open the app, on or off, and the wish line of each (backend utils/festivals.js). Nothing is sent to anybody.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
@@ -9,6 +11,7 @@ import Fold from '../../components/Fold.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { AssignRow } from '../../components/proto.jsx';
 import { ComposeModal, Field, Row, useSubmit } from '../../components/ComposeForm.jsx';
+import { FestiveScene } from '../../components/FestiveWelcome.jsx';
 
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const dayText = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -176,6 +179,103 @@ export function CelebrationsWaiting() {
   );
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// FESTIVAL GREETINGS: one row per festival of the year. The days come from Leave & Holidays (festivals that move with the moon) or are fixed.
+const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+function daysText(f, year) {
+  if (!f.days.length) return `Not on the holiday list for ${year} yet. Add it in Leave & Holidays and it will greet by itself.`;
+  return f.days.map(shortDay).join(', ') + (f.note ? ` · ${f.note}` : f.source === 'list' ? ' · from the holiday list' : '');
+}
+
+function FestivalGreetings() {
+  const { user } = useAuth();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [edit, setEdit] = useState(null); // { id, text }
+  const [preview, setPreview] = useState(null);
+  const first = String(user?.name || '').replace(/\(.*\)/, '').trim().split(/\s+/)[0];
+  const thisYear = Number(today().slice(0, 4));
+  const load = (year) => api.get('/celebrations/festivals', { params: year ? { year } : {} })
+    .then((r) => { setData(r.data); setError(''); })
+    .catch((e) => setError(e.response?.data?.error || 'Could not load the festival greetings.'));
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function send(key, call, told) {
+    setBusy(key); setNote(''); setError('');
+    try {
+      const r = await call();
+      setData(r.data);
+      setNote(told);
+      setEdit(null);
+    } catch (e) {
+      setError(e.response?.data?.error || 'Could not save.');
+    }
+    setBusy('');
+  }
+  const put = (f, patch, told) => send(f.id, () => api.put(`/celebrations/festivals/${f.id}`, { ...patch, year: data.year }), told);
+
+  if (!data) return error ? <div className="error-text">{error}</div> : <div className="cell-muted" style={{ fontSize: 12.5 }}>Loading…</div>;
+  const next = data.next;
+  return (
+    <div>
+      <div className="cell-muted" style={{ fontSize: 12.5, marginBottom: 8, lineHeight: 1.5 }}>
+        One greeting look for every festival, shown once each time staff open or refresh the app. It comes on the festival day and, with "Advance" on, on the
+        last working day before it. Festivals that move with the moon take their days from Leave &amp; Holidays. Nothing is sent to anybody outside the app.
+      </div>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <span className="cell-muted" style={{ fontSize: 12.5 }}>Year</span>
+          <select value={data.year} onChange={(e) => load(Number(e.target.value))}>
+            {[thisYear, thisYear + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+          <input type="checkbox" checked={data.advance} disabled={busy === 'advance'}
+            onChange={(e) => send('advance', () => api.put('/celebrations/festivals', { advance: e.target.checked, year: data.year }), e.target.checked ? '"Advance" is on: staff also get the greeting on the last working day before.' : '"Advance" is off: staff get the greeting on the festival day only.')} />
+          <span style={{ fontSize: 13 }}>Also greet on the last working day before (“Advance Happy …”)</span>
+        </label>
+      </div>
+      {next && <div style={{ fontSize: 13, marginBottom: 8 }}>Next greeting: <b>{next.emoji} {next.name}</b>, {shortDay(next.date)} {next.date.slice(0, 4)}</div>}
+      {note && <div className="notice" role="status">{note}</div>}
+      {error && <div className="error-text">{error}</div>}
+      {data.festivals.map((f) => (
+        <AssignRow key={f.id} flush>
+          <span style={{ minWidth: 0, flex: '1 1 260px' }}>
+            <b>{f.emoji} {f.name}</b><br />
+            <span className="cell-muted" style={{ fontSize: 12 }}>{daysText(f, data.year)}</span><br />
+            {edit && edit.id === f.id ? (
+              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                <input style={{ flex: '1 1 240px', minWidth: 0 }} value={edit.text} maxLength={200} autoFocus aria-label={`Wish line for ${f.name}`}
+                  onChange={(e) => setEdit({ id: f.id, text: e.target.value })} />
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy === f.id || !edit.text.trim()} onClick={() => put(f, { wish: edit.text }, `Saved the wish for ${f.name}.`)}>Save</button>
+                <button type="button" className="btn btn-sm" onClick={() => setEdit(null)}>Cancel</button>
+                {edit.text.includes('{year}') && <span className="cell-muted" style={{ fontSize: 11.5, flexBasis: '100%' }}>{'{year}'} becomes the year of the festival, so the line stays right every year.</span>}
+              </span>
+            ) : (
+              <span style={{ fontSize: 12.5 }}>
+                “{f.shown}” {f.edited && <span className="cell-muted">(edited)</span>}{' '}
+                <button type="button" className="link-btn" onClick={() => setEdit({ id: f.id, text: f.wish })}>Edit wish</button>
+                {f.edited && <> · <button type="button" className="link-btn" disabled={busy === f.id} onClick={() => put(f, { wish: '' }, `The usual wish is back for ${f.name}.`)}>Use the usual wish</button></>}
+              </span>
+            )}
+          </span>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={f.on} disabled={busy === f.id}
+                onChange={(e) => put(f, { on: e.target.checked }, `${f.name}: greeting ${e.target.checked ? 'on' : 'off'}.`)} />
+              <span style={{ fontSize: 13 }}>{f.on ? 'On' : 'Off'}</span>
+            </label>
+            <button type="button" className="btn btn-sm" onClick={() => setPreview(f.preview)}>Preview</button>
+          </span>
+        </AssignRow>
+      ))}
+      {preview && <FestiveScene celebration={preview} first={first} onClose={() => setPreview(null)} />}
+    </div>
+  );
+}
+
 export default function Celebrations() {
   const [access, setAccess] = useState(null);
   const check = () => api.get('/celebrations/access').then((r) => setAccess(r.data)).catch(() => {});
@@ -183,8 +283,13 @@ export default function Celebrations() {
   if (!access || !access.canSee) return null;
   const waiting = access.pending ? `${access.pending} waiting for ${access.canDecide ? 'your decision' : 'the Super Admin'}` : 'HR applies, the Super Admin approves';
   return (
-    <Fold id="celebrations" title="Celebration approvals" hint={waiting}>
-      <Requests access={access} onChanged={check} />
-    </Fold>
+    <>
+      <Fold id="celebrations" title="Celebration approvals" hint={waiting}>
+        <Requests access={access} onChanged={check} />
+      </Fold>
+      <Fold id="festival-greetings" title="Festival greetings" hint="The greeting staff see for every festival: on / off and the wish">
+        <FestivalGreetings />
+      </Fold>
+    </>
   );
 }

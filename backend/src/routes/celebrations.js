@@ -8,6 +8,7 @@
 //
 // Shown inside Employee Services > Announcements. Everybody else gets nothing: GET /access answers canSee: false and every
 // other call here answers 403. Rows are never deleted.
+// The one exception is GET /welcome: the festival greeting card every member of staff gets when the app opens (see FESTIVAL GREETINGS below).
 // ---------------------------------------------------------------------------
 const express = require('express');
 const prisma = require('../db');
@@ -91,6 +92,107 @@ router.get('/access', async (req, res) => {
   const me = await accessOf(req.user);
   const pending = me.canSee ? await prisma.celebrationRequest.count({ where: { status: 'Pending' } }) : 0;
   res.json({ ...me, pending });
+});
+
+// ---------------------------------------------------------------------------
+// FESTIVAL GREETINGS (founder 2026-12-31: the New Year greeting "for all festivals, with one common theme"; utils/festivals.js).
+// The card staff see after they sign in, and the switches for it inside Employee Services > Announcements > Festival greetings.
+// These routes come BEFORE the '/:id' ones below on purpose: PUT /festivals must not be read as a request id.
+// ---------------------------------------------------------------------------
+const festivals = require('../utils/festivals');
+
+// What staff get when the app opens: today's greeting or nothing. Anybody signed in may ask; clients, candidates and vendors always get nothing.
+// A failure here must never get in the way of opening the app, so it answers "nothing".
+router.get('/welcome', async (req, res) => {
+  try {
+    const u = req.user || {};
+    if (['CLIENT', 'CANDIDATE', 'VENDOR'].includes(u.role) || u.clientId) return res.json({ celebration: null });
+    return res.json({ celebration: await festivals.welcome() });
+  } catch (e) {
+    console.error('[celebrations] festival greeting failed:', e.message);
+    return res.json({ celebration: null });
+  }
+});
+
+// The settings list of a year: every festival, its days, the switch and the wish line (HR and the Super Admin).
+router.get('/festivals', async (req, res) => {
+  try {
+    if (!(await accessOf(req.user)).canSee) return res.status(403).json({ error: 'Festival greetings are for HR and the Super Admin.' });
+    return res.json(await festivals.overview(/^\d{4}$/.test(String(req.query.year || '')) ? Number(req.query.year) : undefined));
+  } catch (e) {
+    console.error('[celebrations] festival list failed:', e.message);
+    return res.status(500).json({ error: 'Could not load the festival greetings.' });
+  }
+});
+
+// Advance on or off: also greet on the last working day before a festival.
+router.put('/festivals', async (req, res) => {
+  try {
+    if (!(await accessOf(req.user)).canSee) return res.status(403).json({ error: 'Only HR or the Super Admin can change the festival greetings.' });
+    const advance = req.body && req.body.advance;
+    if (typeof advance !== 'boolean') return res.status(400).json({ error: 'Choose on or off.' });
+    const settings = await festivals.loadSettings();
+    if (settings.advance !== advance) {
+      settings.advance = advance;
+      await festivals.saveSettings(settings, req.user);
+      await logAudit({ userId: req.user.id, action: `Festival greetings: "Advance" day switched ${advance ? 'ON' : 'OFF'}`, entity: 'FestivalGreeting', entityId: 'advance', fromValue: advance ? 'off' : 'on', toValue: advance ? 'on' : 'off' });
+    }
+    return res.json(await festivals.overview(Number(req.body.year) || undefined));
+  } catch (e) {
+    console.error('[celebrations] festival advance failed:', e.message);
+    return res.status(500).json({ error: 'Could not save.' });
+  }
+});
+
+// A festival the list knows (the built-in ones, or a holiday of the list that got its own greeting).
+async function knownFestival(id) {
+  if (festivals.BY_ID.has(id)) return true;
+  if (!/^h-[a-z0-9-]{1,60}$/.test(id)) return false;
+  const y = Number(festivals.istDay().slice(0, 4));
+  for (const year of [y, y + 1, y - 1]) {
+    // eslint-disable-next-line no-await-in-loop
+    if ((await festivals.overview(year)).festivals.some((f) => f.id === id)) return true;
+  }
+  return false;
+}
+
+// One festival: { on?: true|false, wish?: 'text' (empty = the usual wish) }. Nothing is sent to anybody; the card changes for staff at their next sign-in.
+router.put('/festivals/:id', async (req, res) => {
+  try {
+    if (!(await accessOf(req.user)).canSee) return res.status(403).json({ error: 'Only HR or the Super Admin can change the festival greetings.' });
+    const id = text(req.params.id);
+    if (!(await knownFestival(id))) return res.status(404).json({ error: 'Festival not found.' });
+    const body = req.body || {};
+    const hasOn = body.on !== undefined;
+    const hasWish = body.wish !== undefined;
+    if (!hasOn && !hasWish) return res.status(400).json({ error: 'Nothing to change.' });
+    if (hasOn && typeof body.on !== 'boolean') return res.status(400).json({ error: 'Choose on or off.' });
+    if (hasWish && body.wish !== null && typeof body.wish !== 'string') return res.status(400).json({ error: 'Write the wish as text.' });
+    const wish = hasWish ? festivals.cleanWish(body.wish) : null;
+    if (hasWish && body.wish && String(body.wish).replace(/\s+/g, ' ').trim().length > festivals.MAX_WISH) return res.status(400).json({ error: `Keep the wish within ${festivals.MAX_WISH} letters.` });
+    const year = Number(body.year) || undefined;
+    const before = (await festivals.overview(year)).festivals.find((f) => f.id === id) || (await festivals.overview()).festivals.find((f) => f.id === id);
+    const settings = await festivals.loadSettings();
+    const label = before ? before.name : id;
+    if (hasOn) {
+      const usual = festivals.BY_ID.has(id) ? festivals.BY_ID.get(id).on : true;
+      if (body.on === usual) delete settings.switch[id]; else settings.switch[id] = body.on;
+      if ((before ? before.on : usual) !== body.on) {
+        await logAudit({ userId: req.user.id, action: `Festival greeting switched ${body.on ? 'ON' : 'OFF'}: ${label}`, entity: 'FestivalGreeting', entityId: id, fromValue: before && before.on ? 'on' : 'off', toValue: body.on ? 'on' : 'off' });
+      }
+    }
+    if (hasWish) {
+      const oldWish = before ? before.wish : '';
+      if (wish) settings.wishes[id] = wish; else delete settings.wishes[id];
+      const now = wish || (before ? before.defaultWish : '');
+      if (now !== oldWish) await logAudit({ userId: req.user.id, action: `Festival greeting wish ${wish ? 'changed' : 'put back to the usual'}: ${label}`, entity: 'FestivalGreeting', entityId: id, fromValue: oldWish, toValue: now });
+    }
+    await festivals.saveSettings(settings, req.user);
+    return res.json(await festivals.overview(year));
+  } catch (e) {
+    console.error('[celebrations] festival save failed:', e.message);
+    return res.status(500).json({ error: 'Could not save.' });
+  }
 });
 
 router.get('/', async (req, res) => {
