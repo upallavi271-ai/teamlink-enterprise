@@ -1,7 +1,8 @@
 // THE COMPANY CELEBRATION WELCOME (founder 2026-12-24 for Christmas: "when employee open the application its showing like christmas celebration theme,
-// colourful balloons"; 2026-12-26: Christmas off, New Year on 31 Dec comes by itself). Staff only (components/Shell.jsx). Every time the app is opened or
-// the page is refreshed (founder: "any number of times"): balloons, confetti, fireworks blasts, twinkling sparkles and a greeting, which closes itself; strings of
-// lights stay round the screen edge on those days. Moving between screens does not bring it back. Nothing here blocks a click. Which days: utils/festive.js.
+// colourful balloons"; 2026-12-26: Christmas off, New Year on 31 Dec comes by itself; 2026-12-31: more blasts and sparkles, no balloons and no strings of lights,
+// "today is advance happy new year, tomorrow is happy new year"). Staff only (components/Shell.jsx). Every time the app is opened or the page is refreshed
+// (founder: "any number of times"): confetti, fireworks blasts, twinkling sparkles and a greeting, which closes itself. Moving between screens does not bring
+// it back. Nothing here blocks a click. Which days and which words: utils/festive.js.
 import { useEffect, useState } from 'react';
 import { BRAND } from '../brand.js';
 import { celebrationOn } from '../utils/festive.js';
@@ -9,15 +10,8 @@ import './FestiveWelcome.css';
 
 const STAY_MS = 15000;
 const COLOURS = ['#e53935', '#43a047', '#fbc02d', '#1e88e5', '#ec407a', '#8e24aa', '#fb8c00', '#00acc1'];
-// left (% across), delay (s), rise time (s), size (px): fixed, so every screen gets an even spread
-const BALLOONS = [[3, 0, 9, 54], [11, 2.2, 11, 42], [19, 0.8, 8, 48], [27, 3.5, 10, 38], [36, 1.4, 12, 44], [45, 4.2, 9, 36],
-  [55, 0.3, 11, 40], [64, 2.8, 8.5, 50], [72, 1.1, 10.5, 40], [80, 3.9, 9.5, 46], [88, 0.6, 8, 52], [94, 2.5, 11.5, 40],
-  [8, 5.4, 9, 46], [50, 6.1, 10, 52], [85, 5.8, 9, 38], [32, 6.6, 8.5, 50]];
 const CONFETTI = Array.from({ length: 60 }, (_, i) => [(i * 137.5) % 100, (i * 0.37) % 7, 5 + (i % 5), 6 + (i % 4) * 2]);
-// four strings of coloured lights round the screen edge: more bulbs along the top and bottom, a string down each side
-const LIGHTS_ACROSS = Array.from({ length: 90 }, (_, i) => i);
-const LIGHTS_DOWN = Array.from({ length: 44 }, (_, i) => i);
-// FIREWORKS (founder 2026-12-31: "add the blast like sparkles, add more lights"): a rocket rises, then a blast of sparks. x and y = where it blasts
+// FIREWORKS (founder 2026-12-31: "add the blast like sparkles"): a rocket rises, then a blast of sparks. x and y = where it blasts
 // (% across, % down), delay (s) before its first launch; each one repeats about every 6.5 s while the greeting is open
 const BLASTS = [[16, 30, 0.3], [84, 26, 1.3], [50, 16, 2.2], [26, 58, 3.2], [74, 55, 4.1], [50, 40, 5.2]];
 const BLAST_COLOURS = [['#ff5252', '#ffeb3b'], ['#40c4ff', '#ffffff'], ['#69f0ae', '#ffd740'], ['#ff80ab', '#fff59d'], ['#b388ff', '#80d8ff'], ['#ffab40', '#ff5252']];
@@ -61,13 +55,6 @@ export default function FestiveWelcome({ user }) {
   const first = String(user?.name || '').replace(/\(.*\)/, '').trim().split(/\s+/)[0];
   return (
     <>
-      <div className="fw-lights" aria-hidden="true">
-        {[['fw-top', LIGHTS_ACROSS], ['fw-bottom', LIGHTS_ACROSS], ['fw-left', LIGHTS_DOWN], ['fw-right', LIGHTS_DOWN]].map(([side, bulbs]) => (
-          <div key={side} className={`fw-string ${side}`}>
-            {bulbs.map((i) => <span key={i} style={{ '--fw-c': COLOURS[(i + (side === 'fw-bottom' || side === 'fw-right' ? 3 : 0)) % COLOURS.length], animationDelay: `${(i % 6) * 0.2}s` }} />)}
-          </div>
-        ))}
-      </div>
       {open && (
         <div className="fw-scene">
           <div aria-hidden="true">
@@ -87,15 +74,12 @@ export default function FestiveWelcome({ user }) {
             {CONFETTI.map(([left, delay, time, size], i) => (
               <i key={`c${i}`} className="fw-confetti" style={{ left: `${left}%`, width: size, height: size * 0.55, background: COLOURS[i % COLOURS.length], animationDelay: `${delay}s`, animationDuration: `${time}s` }} />
             ))}
-            {BALLOONS.map(([left, delay, time, size], i) => (
-              <i key={`b${i}`} className="fw-balloon" style={{ left: `${left}%`, width: size, height: size * 1.22, '--fw-colour': COLOURS[i % COLOURS.length], animationDelay: `${delay}s`, animationDuration: `${time}s` }} />
-            ))}
           </div>
           <div className="fw-card" role="dialog" aria-label="New Year greetings">
             <button type="button" className="fw-x" aria-label="Close" onClick={() => setOpen(false)}>×</button>
             <YearBadge year={today.year} />
-            <h2>Happy New Year{first ? `, ${first}` : ''}!</h2>
-            <p>Wishing you and your family a happy, healthy and successful {today.year}, from {BRAND.name}.</p>
+            <h2>{today.greeting}{first ? `, ${first}` : ''}!</h2>
+            <p>{today.wish}, from {BRAND.name}.</p>
             <button type="button" className="btn btn-primary" onClick={() => setOpen(false)}>Thank you 🎉</button>
           </div>
         </div>
