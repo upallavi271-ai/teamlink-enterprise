@@ -25,6 +25,7 @@ const MAX_TLS = 10;
 
 let byJob = new Map(); // jobId -> [userId, ...]
 let loadedAt = 0;
+let rev = 0; // goes up with every change of byJob: a rule built from it is good for as long as this number stands (utils/scope.js)
 let loading = null;
 
 const clean = (list) => [...new Set((Array.isArray(list) ? list : String(list || '').split(',')).map((s) => String(s || '').trim()).filter(Boolean))];
@@ -40,6 +41,7 @@ async function load() {
       } catch { /* bad row: ignore */ }
     });
     byJob = next;
+    rev += 1;
   } catch { /* AppSetting not reachable: keep what we have */ }
   loadedAt = Date.now();
 }
@@ -93,6 +95,7 @@ async function setExtras(jobId, primary, extras, opts = {}) {
   if (!list.length) {
     await prisma.appSetting.deleteMany({ where: { key } }).catch(() => {});
     byJob.delete(String(jobId));
+    rev += 1;
     return [];
   }
   await prisma.appSetting.upsert({
@@ -101,12 +104,14 @@ async function setExtras(jobId, primary, extras, opts = {}) {
     update: { value: JSON.stringify(list) },
   });
   byJob.set(String(jobId), list);
+  rev += 1;
   return list;
 }
 
 async function removeJob(jobId) {
   await prisma.appSetting.deleteMany({ where: { key: PREFIX + jobId } }).catch(() => {});
   byJob.delete(String(jobId));
+  rev += 1;
 }
 
 const allIds = () => [...byJob.keys()];
@@ -130,4 +135,5 @@ async function extraLoad(userIds, liveStatuses) {
   return out;
 }
 
-module.exports = { allIds, MAX_TLS, ensure, middleware, extrasOf, tlsOf, idsForTl, tlArm, setExtras, removeJob, extrasMap, extraLoad, clean };
+module.exports = {
+  revision: () => rev, allIds, MAX_TLS, ensure, middleware, extrasOf, tlsOf, idsForTl, tlArm, setExtras, removeJob, extrasMap, extraLoad, clean };

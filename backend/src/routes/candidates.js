@@ -12,7 +12,7 @@ const joinDayShared = require('../utils/joinDayShared');
 const JL = require('../utils/joinDayList'); // the joining day in the lists (feeds joinDayShared from the rows already loaded)
 const { requireAuth, requirePerm, requireProduct } = require('../middleware/auth');
 const {
-  requirementWhere, matches, atsScopeOf: scopeOf, atsScopeCached, OUT_OF_SCOPE, CLIENT_SHARED_STAGES, applicationInScope, unattachedPersonOk,
+  requirementWhere, matches, atsScopeOf: scopeOf, atsScopeCached, sharedPoolCached, OUT_OF_SCOPE, CLIENT_SHARED_STAGES, applicationInScope, unattachedPersonOk,
 } = require('../utils/scope');
 const { logAudit } = require('../utils/audit');
 const { computeMatch } = require('../utils/matching');
@@ -156,7 +156,7 @@ function redactApplication(application, kind) {
 function visibleApplications(user, applications, sharedIds = null) {
   const s = atsScopeCached(user); // once per login, not once per candidate (Batch 1 perf)
   if (s.global) return applications;
-  if (s.atsRole !== 'CANDIDATE' && SC_POOL(user)) return applications;
+  if (s.atsRole !== 'CANDIDATE' && sharedPoolCached(user)) return applications;
   // A candidate sees only their OWN applications — never another candidate's,
   // even on a record they somehow reached.
   if (s.role === 'CANDIDATE') {

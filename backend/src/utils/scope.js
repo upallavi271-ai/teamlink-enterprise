@@ -919,6 +919,37 @@ function atsScopeCached(user) {
   const ctx = appScopeCtx(user);
   return ctx ? ctx.s : atsScopeOf(user);
 }
+// The same for "does this login work the shared pool" (sharedCandidatePool above).
+function sharedPoolCached(user) {
+  const ctx = appScopeCtx(user);
+  return ctx ? ctx.shared : sharedCandidatePool(user);
+}
+// The login's department rules, worked out once and not once per application (a team lead's Candidates list asked for them 20k times after every
+// change, 2026-12-31). They also read four things that can change while a login is being served - who sits in which department, the shared Medical
+// clients, a job's extra departments and extra team leads - so they are worked out again the moment any of those is a different copy.
+function appRules(ctx, user) {
+  const { s } = ctx;
+  const tl = s.atsRole === 'TL' && !ctx.bdeTl;
+  const people = tl ? deptPeople() : null;
+  const clients = NC.idsSync();
+  const deptRev = RD.revision();
+  const leadRev = RT.revision();
+  const was = ctx.rules;
+  if (was && was.people === people && was.clients === clients && was.deptRev === deptRev && was.leadRev === leadRev) return was;
+  const own = tl ? (s.departments || []).filter((d) => d && !/^bde$/i.test(d)) : [];
+  ctx.rules = {
+    people, clients, deptRev, leadRev,
+    others: new Set(tl ? otherDeptHolders(own) : []),
+    team: new Set(tl ? sameDeptHolders(own) : []),
+    shownAs: tl ? medicalShownAs(user) : null,
+    sharedClients: new Set(tl ? sharedClientIds(s.departments) : []),
+    dept: tl ? deptTlLimit(user, { shared: false }) : null,
+    walls: [deptTlLimit(user), nonItSplit(user)].filter(Boolean),
+    edu: eduSplit(user),
+    desk: bdeDeskShareWhere(user, s),
+  };
+  return ctx.rules;
+}
 function applicationInScope(user, application) {
   const ctx = appScopeCtx(user);
   const s = ctx.s;
@@ -935,16 +966,17 @@ function applicationInScope(user, application) {
   // lists show it, so its page shows it too (2026-12-10)
   if (s.atsRole === 'RECRUITER' && s.userId && application.ownerRecruiterId === s.userId && SEAT.seatVerdict(application.id, []) === 'none'
     && !['TeamLink Job Portal', 'Walk-in QR'].includes(application.source) && application.requirement && !application.requirement.internal) return true;
+  const rules = appRules(ctx, user);
   // a department TL: every profile of their department, and the ones they own (founder 2026-11-28, see applicationWhere)
   if (s.atsRole === 'TL' && !ctx.bdeTl) {
     if (s.userId && application.ownerRecruiterId === s.userId) return true;
     // held by another department's team: that team's TL's, not this one's (founder 2026-12-02)
-    if (application.ownerRecruiterId && otherDeptHolders((s.departments || []).filter((d) => d && !/^bde$/i.test(d))).includes(application.ownerRecruiterId)) return false;
+    if (application.ownerRecruiterId && rules.others.has(application.ownerRecruiterId)) return false;
     // the shared Medical clients, the Non IT desk (2026-12-04): on their Medical jobs only its own team's candidates
     const rq = application.requirement || {};
-    if (medicalShownAs(user) && rq.clientId && /^medical$/i.test(rq.department || '') && sharedClientIds(s.departments).includes(rq.clientId)
-      && !sameDeptHolders((s.departments || []).filter((d) => d && !/^bde$/i.test(d))).includes(application.ownerRecruiterId)) return false;
-    const dept = deptTlLimit(user, { shared: false });
+    if (rules.shownAs && rq.clientId && /^medical$/i.test(rq.department || '') && rules.sharedClients.has(rq.clientId)
+      && !rules.team.has(application.ownerRecruiterId)) return false;
+    const { dept } = rules;
     if (dept && application.requirement && matches(application.requirement, dept)) return true;
   }
   // another recruiter's candidate (founder 2026-10-26)
@@ -952,8 +984,8 @@ function applicationInScope(user, application) {
   if (s.atsRole === 'CANDIDATE') return application.candidateId === s.candidateId;
   const r = application.requirement;
   // one application on a profile page: the same department rules as the lists (2026-10-29)
-  for (const rule of [deptTlLimit(user), nonItSplit(user)]) if (rule && !(r && matches(r, rule))) return false;
-  const edu = eduSplit(user); // Education Team A vs Team B (2026-11-11)
+  for (const rule of rules.walls) if (!(r && matches(r, rule))) return false;
+  const { edu } = rules; // Education Team A vs Team B (2026-11-11)
   if (edu && !eduSplitOk(edu, application)) return false;
   if (s.atsRole === 'BDE' || ctx.bdeTl) {
     // a held profile counts when it had already been with the client (applicationSeat.js keeps that list), exactly as bdeStageWhere reads it
@@ -961,7 +993,7 @@ function applicationInScope(user, application) {
     if (!atClient) return false;
     const fits = (a) => (a.stage && a.stage.in ? a.stage.in.includes(application.stage) : (a.stage ? a.stage === application.stage : true)) && (!a.interviewAt || !!application.interviewAt);
     if (!ctx.teamWhere) ctx.teamWhere = teamRequirementWhere(user);
-    const desk = bdeDeskShareWhere(user, s);
+    const { desk } = rules;
     return !!r && (matches(r, ctx.teamWhere) || (!!desk && matches(r, desk.requirement) && (!desk.OR || desk.OR.some(fits))));
   }
   if (s.atsRole === 'MANAGER') return true;
@@ -1402,6 +1434,7 @@ const OUT_OF_SCOPE = { error: 'This record is outside your access scope' };
 
 module.exports = {
   sharedCandidatePool,
+  sharedPoolCached,
   GLOBAL_SCOPE_ROLES,
   CONFIGURABLE_GLOBAL_ROLES,
   HRMS_GLOBAL_ROLES,
