@@ -73,7 +73,27 @@ const log = (...a) => console.log(new Date().toISOString(), '[teamlink]', ...a);
  */
 export const FORGOT_ANSWER = { ok: true, message: "If an account exists for this email, we've sent a password reset link." };
 const FORGOT_GAP_MS = 15 * 60 * 1000;
-export async function forgotWithoutLogin(emailRaw, { withUser, loadInvite, seen, now = Date.now() }) {
+// NO ACCOUNT AT ALL (founder 2026-12-31: "forgot mail petinappudu mails povali, link ochi aa link lo kotha password"): there is no
+// password to reset, so the mail carries the link to Register, where they set one. At most once in 15 minutes per address, and
+// FORGOT_REGISTER_PER_HOUR in all, so the form cannot be used to fill strangers' inboxes.
+const FORGOT_REGISTER_PER_HOUR = 30;
+const registerSent = new WeakMap(); // per seen-map: when the register mails of the last hour left
+export function registerMail(origin) {
+  const link = `${String(origin || '').replace(/\/$/, '')}/#/register/candidate`;
+  return {
+    subject: 'Set your TeamLink password',
+    text: ['Hi,', '', 'We received a password request for this email address on TeamLink. There is no account for it yet.',
+      'Open this link to register and choose your password:', '', link, '',
+      "If you didn't request this, ignore this email."].join('\n'),
+    html: ['<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;font-size:15px;color:#1f2933">', '<p>Hi,</p>',
+      '<p>We received a password request for this email address on TeamLink. There is no account for it yet.</p>',
+      `<p style="margin:26px 0"><a href="${link}" style="background:#2a4bc0;color:#ffffff;text-decoration:none;padding:12px 22px;`,
+      'border-radius:8px;display:inline-block;font-weight:600">Register and set password</a></p>',
+      '<p style="color:#52606d">If you didn&#39;t request this, ignore this email.</p>', '</div>'].join(''),
+  };
+}
+
+export async function forgotWithoutLogin(emailRaw, { withUser, loadInvite, seen, sendRegister = null, now = Date.now() }) {
   const email = String(emailRaw || '').trim().toLowerCase();
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { handled: false, why: 'not an email' };
   const found = await withUser(SYSTEM, async (c) => {
@@ -86,7 +106,20 @@ export async function forgotWithoutLogin(emailRaw, { withUser, loadInvite, seen,
   });
   if (found.account) return { handled: false, why: 'has an account', account: found.account };
   const k = found.cand;
-  if (!k) return { handled: false, why: 'not a candidate' };
+  if (!k) {
+    if (!sendRegister) return { handled: false, why: 'not a candidate' };
+    const before = seen.get(email);
+    if (before && now - before < FORGOT_GAP_MS) return { handled: true, result: 'recent' };
+    const hour = (registerSent.get(seen) || []).filter((t) => now - t < 60 * 60 * 1000);
+    if (hour.length >= FORGOT_REGISTER_PER_HOUR) return { handled: true, result: 'register-limit' };
+    registerSent.set(seen, [...hour, now]);
+    seen.set(email, now);
+    if (seen.size > 5000) seen.delete(seen.keys().next().value);
+    const out = await sendRegister(email);
+    const ok = !out || !out.status || out.status === 'sent' || out.status === 'delivered';
+    log(`forgot password: no account -> register link ${ok ? 'mailed' : 'NOT mailed'}`);
+    return { handled: true, result: ok ? 'register-link' : 'not-sent', reason: ok ? null : String(out.error || out.status).slice(0, 200) };
+  }
   if (k.user_id) return { handled: false, why: 'has a login under another address' };
   if (k.do_not_contact) return { handled: true, result: 'do-not-contact' };
   const last = seen.get(email);
@@ -98,6 +131,8 @@ export async function forgotWithoutLogin(emailRaw, { withUser, loadInvite, seen,
   const sent = await inviteCandidate({ id: k.id, name, email, phone: k.phone || null }, { invitedBy: 'Forgot password' });
   const result = sent.invited ? 'invited' : (sent.reason === 'already invited' ? 'already' : 'not-sent');
   log(`forgot password: candidate ${k.id} had no login -> ${result}${sent.reason ? ` (${sent.reason})` : ''}`);
+  // the account exists now: go on to the portal's own route, which mails the link to choose a new password
+  if (sent.accountCreated) return { handled: false, why: 'login made, reset link', result, delivery: sent.delivery || null };
   return { handled: true, result, reason: sent.reason || null, delivery: sent.delivery || null };
 }
 
@@ -800,6 +835,11 @@ export function teamlinkFrontRouter({ root, express }) {
       withUser: async (...a) => (await portal()).withUser(...a),
       loadInvite: () => import(pathToFileURL(join(ROOT, 'api', 'src', 'notify', 'invite.js')).href),
       seen: forgotSeen,
+      sendRegister: async (to) => {
+        const at = (p) => import(pathToFileURL(join(ROOT, 'api', 'src', p)).href);
+        const [{ emailProvider }, { config }] = await Promise.all([at('notify/providers.js'), at('config.js')]);
+        return emailProvider.send({ to, ...registerMail(config.publicOrigin) });
+      },
     }).then((out) => {
       Object.assign(entry, { path: out.handled ? `invite: ${out.result}` : out.why, account: out.account || null, reason: out.reason || null,
         delivery: out.delivery || null });

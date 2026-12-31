@@ -29,10 +29,10 @@ test('an address with an account goes to the portal\'s own reset, nothing is inv
   assert.equal(w.invited.length, 0);
 });
 
-test('a candidate without a login is invited: account made and the login mailed', async () => {
+test('a candidate without a login is invited, then goes on to the portal reset link', async () => {
   const w = world({ candidates: [{ id: 'c2', name: 'Sita', email: 'Sita@Example.com', phone: '9876543210', user_id: null, do_not_contact: false }] });
   const out = await forgotWithoutLogin('sita@example.com', w);
-  assert.deepEqual(out, { handled: true, result: 'invited', reason: null, delivery: null });
+  assert.deepEqual(out, { handled: false, why: 'login made, reset link', result: 'invited', delivery: null });
   assert.equal(w.invited.length, 1);
   assert.deepEqual(w.invited[0].cand, { id: 'c2', name: 'Sita', email: 'sita@example.com', phone: '9876543210' });
   assert.equal(w.invited[0].opts.invitedBy, 'Forgot password');
@@ -91,4 +91,19 @@ test('an account is reported with its role and status; an invite passes its deli
   const w2 = world({ candidates: [{ id: 'c7', name: 'B', email: 'b@example.com', user_id: null, do_not_contact: false }], invite: { invited: true, delivery: { email: 'sent' } } });
   const inv = await forgotWithoutLogin('b@example.com', w2);
   assert.deepEqual(inv.delivery, { email: 'sent' });
+});
+
+test('an address with no account is mailed the register link, once in 15 minutes and 30 an hour in all', async () => {
+  const w = world();
+  const to = [];
+  const sendRegister = async (e) => { to.push(e); return { status: 'sent' }; };
+  const t0 = Date.parse('2026-12-31T10:00:00Z');
+  assert.deepEqual(await forgotWithoutLogin(' New@Example.com ', { ...w, sendRegister, now: t0 }), { handled: true, result: 'register-link', reason: null });
+  assert.equal((await forgotWithoutLogin('new@example.com', { ...w, sendRegister, now: t0 + 60000 })).result, 'recent');
+  for (let i = 1; i < 30; i++) await forgotWithoutLogin(`p${i}@example.com`, { ...w, sendRegister, now: t0 });
+  assert.equal((await forgotWithoutLogin('p30@example.com', { ...w, sendRegister, now: t0 })).result, 'register-limit');
+  assert.equal(to.length, 30);
+  assert.equal(to[0], 'new@example.com');
+  const { registerMail } = await import(pathToFileURL(join(import.meta.dirname, '..', 'teamlink-integration.mjs')).href);
+  assert.match(registerMail('https://jobs.example/').text, /https:\/\/jobs\.example\/#\/register\/candidate/);
 });
