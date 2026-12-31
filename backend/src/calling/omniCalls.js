@@ -219,7 +219,7 @@ function dialogueFor(row, s) {
   const a = j.agentScript || {};
   const name = (j.omni && j.omni.name) || '';
   const d = new ScriptDialogue({
-    purpose: row.purpose, language: row.language || 'English', data: { name, firstName: firstName(name), jobTitle: '', company: '' }, fields: {},
+    purpose: row.purpose, language: row.language || 'English', data: { name: require('./scripts').spokenName(name), firstName: firstName(require('./scripts').spokenName(name)), jobTitle: '', company: '' }, fields: {},
     recordingNotice: !!(s && (s.recording || s.keepTranscripts)), script: a.text, scriptLanguage: a.language, scripts: a.texts, scriptName: a.name, seed: row.id, limits: LIMITS, facts: a.facts || null, contactNumber: a.contactNumber || null,
   });
   const snap = svc.safeJson(row.botStateJson);

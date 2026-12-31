@@ -83,6 +83,35 @@ function listJobs() {
     return fs.readdirSync(jobDir()).filter((n) => /^bj_.*\.json$/.test(n)).map((n) => readJob(n.slice(0, -5))).filter(Boolean);
   } catch { return []; }
 }
+// WHAT THE JOB FILES SAY, WITHOUT READING THEM ALL AGAIN (2026-12-31: the voice of an AI call broke - every second the worker read and
+// parsed every job file ever made, twice, and every delivery report did it once more, and the whole app waited). A file is read again only
+// when it changed; while nothing in the folder changed, not even the list is read. Every write is a rename into the folder (writeJob), so
+// the folder's own time moves with it - trusted only once it is 2 s old, so two writes in the same instant are never missed.
+let INDEX = { dir: null, stamp: null, files: new Map() };
+function jobIndex() {
+  const dir = jobDir();
+  const now = Date.now();
+  const stamp = fs.statSync(dir).mtimeMs;
+  if (INDEX.dir === dir && INDEX.stamp === stamp) return INDEX.files;
+  const old = INDEX.dir === dir ? INDEX.files : new Map();
+  const files = new Map();
+  fs.readdirSync(dir).filter((n) => /^bj_.*\.json$/.test(n)).forEach((n) => {
+    let st;
+    try { st = fs.statSync(path.join(dir, n)); } catch { return; }
+    const key = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    const had = old.get(n);
+    if (had && had.key === key) { files.set(n, had); return; }
+    const job = readJob(n.slice(0, -5));
+    if (!job) return;
+    files.set(n, { key, mtimeMs: st.mtimeMs, status: job.status, waitsForNumber: !!(job.numberPaused && job.waNumberId), refs: new Set((job.recipients || []).map((r) => r.providerRef).filter(Boolean)) });
+  });
+  INDEX = { dir, files, stamp: now - stamp > 2000 ? stamp : null };
+  return files;
+}
+// the jobs (read fresh from their files) whose index line passes the test
+function jobsWhere(want) {
+  try { return [...jobIndex()].filter(([, x]) => want(x)).map(([n]) => readJob(n.slice(0, -5))).filter(Boolean); } catch { return []; }
+}
 function markerOf(id) { const f = fileOf(id); return f ? f.replace(/\.json$/, '.cancel') : null; }
 function cancelRequested(id) { const m = markerOf(id); return !!(m && fs.existsSync(m)); }
 // PAUSE (Omni-Channel app campaigns): a marker file too; the worker stops after the row it is on, the job waits as 'paused' until it is resumed
@@ -103,13 +132,11 @@ function recordDelivery(providerRef, info) {
   if (!providerRef) return 0;
   let n = 0;
   const horizon = Date.now() - 45 * 86400000;
-  let names = [];
-  try { names = fs.readdirSync(jobDir()).filter((x) => /^bj_.*.json$/.test(x)); } catch { names = []; }
-  names.forEach((name) => {
+  let files = new Map();
+  try { files = jobIndex(); } catch { files = new Map(); }
+  files.forEach((x, name) => {
+    if (x.mtimeMs < horizon || !x.refs.has(providerRef)) return;
     const id = name.slice(0, -5);
-    try { if (fs.statSync(path.join(jobDir(), name)).mtimeMs < horizon) return; } catch { return; }
-    const job = readJob(id);
-    if (!job || !job.recipients.some((r) => r.providerRef === providerRef)) return;
     const d = readDelivery(id);
     const cur = d[providerRef];
     if (info.status !== 'FAILED' && cur && (DELIVERY_RANK[cur.status] || 0) >= (DELIVERY_RANK[info.status] || 0)) { n += 1; return; }
@@ -348,7 +375,7 @@ async function buildPlan(user, input) {
   const commSettings = await require('../channels/settings').load(); // eslint-disable-line global-require
   const sandbox = require('./sandbox').isSandbox(); // eslint-disable-line global-require
   const lim = await limits.load();
-  const jobs = listJobs();
+  const jobs = jobsWhere((x) => x.mtimeMs >= Date.now() - 26 * 3600000); // only today's sends count, and those files were written today
   const room = {};
   channels.forEach((c) => { room[c] = Math.max(0, lim[c].perDay - limits.usedToday(c, jobs)); });
 
@@ -740,12 +767,12 @@ async function runOnce() {
   running = true;
   try {
     // A send that WAITED because its WhatsApp number was switched off / taken away continues by itself when the number is usable again
-    for (const pj of listJobs().filter((j) => j.status === 'paused' && j.numberPaused && j.waNumberId)) {
+    for (const pj of jobsWhere((x) => x.status === 'paused' && x.waitsForNumber)) {
       // eslint-disable-next-line no-await-in-loop
       const ck = await require('./waNumbers').recheck(pj.waNumberId, pj.sender && pj.sender.senderUserId, { automatic: !!pj.auto }).catch(() => ({ ok: false })); // eslint-disable-line global-require
       if (ck.ok && !pauseRequested(pj.id)) { pj.status = 'queued'; pj.numberPaused = false; delete pj.pauseReason; writeJob(pj); }
     }
-    const jobs = listJobs().filter((j) => j.status === 'queued' || j.status === 'running')
+    const jobs = jobsWhere((x) => x.status === 'queued' || x.status === 'running')
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     for (const job of jobs) {
       if (job.status === 'queued') { job.status = 'running'; job.startedAt = new Date().toISOString(); writeJob(job); }

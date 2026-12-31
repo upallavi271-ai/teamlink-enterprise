@@ -680,6 +680,9 @@ class Dialogue {
     let k = b ? this.fromBrain(b, text) : await this.intentOf(text);
     // a mis-heard "చెప్పండి" / "ఓకే" to "can we talk? / shall I tell you about it?": go on (only where a yes just means "go on")
     if (k.intent === 'unclear' && ['convenient', 'intro', 'audio_check', 'calm'].includes(st.step) && fuzzyGoAhead(text)) k = { intent: 'yes', human: k.human, goAhead: true, fuzzy: true };
+    const coming = st.step === 'avail' && ['yes', 'unclear', 'info_q'].includes(k.intent) && willCome(text);
+    if (coming) k = { intent: 'yes', human: k.human };
+    else if (st.step === 'avail' && k.intent === 'unclear' && WONT_COME.test(text)) k = { intent: 'no', human: k.human };
     turn.understood = k.intent;
     st.lastHeard = text;
     if (k.human) st.human = true;
@@ -779,6 +782,7 @@ class Dialogue {
     // Then the same question again. (Before the name is confirmed only "who is calling?" is answered.)
     // At "how many years / which city / notice period?" an answer often holds question words ("ఎన్ని రోజులు అంటే 30 రోజులు"):
     // there only a real question about ANOTHER thing ("salary entha?") is answered; the step reads the rest.
+    if (coming) return this.on_avail(k, text); // the word "interview" in it is no question
     const OWN = { qQual: 'eligibility', qRole: 'eligibility', qExp: 'experienceNeeded', qLoc: 'location', qNotice: 'joining', qCtc: 'salary', qExpCtc: 'salary', qComfort: 'location' };
     const topics = A.topicOf(text);
     const qStep = /^q/.test(st.step);
@@ -1483,6 +1487,12 @@ class Dialogue {
 // the brain intents whose lead-in is spoken before the next question
 const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already_employed', 'human'];
 // the steps whose question is a plain yes / no
+// "WILL YOU COME?" - "I will come" IS A YES (2026-12-31: "వస్తాను" was not understood, "I will attend the interview" was read as a question).
+// Nothing with a no, a but, a question or another time in it: those go on as before.
+const WILL_COME = /\b(i|we)\s?('ll|will|can|shall)\s+(\w+ly\s+|sure\s+)?(be there|come|join|attend|make it|be (available|ready|present))\b|\b(vast(h)?anu|vast(h)?a|aa?unga|aa?ungi)\b|(వస్తాను|వస్తానండి|వస్తా|వస్తాము|వస్తాం|(అటెండ్|జాయిన్) ?అవుతా(ను|నండి)?|అటెండవుతా(ను)?)(?![\u0C00-\u0C7F])|(आऊ[ंँ]ग[ाी]|(आ|हो) जाऊ[ंँ]ग[ाी]|(अटेंड|जॉइन|ज्वाइन) कर(ू|ूं|ूँ)ग[ाी])/i;
+const COME_BUT = /\?|\b(not|no|never|cannot|but|if|late|later|after|another|other|different|instead|how|when|where|which|what|who)\b|n't|\b(kaani|kani|repu|tarvata|lekin|baad|kal|nahi)\b|రాను|రాలే|కాదు|లేదు|కుదర|కానీ|అయితే|తర్వాత|తరువాత|రేపు|ఎలా|ఎప్పుడు|ఎక్కడ|ఎన్ని|नहीं|लेकिन|बाद|कल|कैसे|कब|कहा/i;
+const WONT_COME = /(^|\s)(రాను|రాలేను|రాలేనండి)(?![\u0C00-\u0C7F])/;
+const willCome = (text) => WILL_COME.test(String(text)) && !COME_BUT.test(String(text)) && !timeLike(text);
 const YES_NO_STEPS = ['identity', 'convenient', 'intro', 'loc_ok', 'interest', 'human_offer', 'qProceed', 'sl_interest', 'qWorking', 'qComfort', 'proceed', 'avail', 'calm', 'audio_check', 'convince', 'keep_other'];
 
 module.exports = { saysOwn, firstLanguage, answersOverUs, Dialogue, timeLike, classify, fuzzyGoAhead, skeleton, detectLanguage, validateOutcome, OUTCOMES, INTENTS, readYears, readNotice, readPlace, norm };

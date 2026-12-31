@@ -368,6 +368,11 @@ function handle(sock, engines, opts = {}) {
   let lastVoice = Date.now(); let quietTimer = null; let noise = { step: null, n: 0 };
   let spoken = null; // the Telugu / Hindi this person has spoken in this call
   let lastFillTurn = 0; // the turn the last "okay" filler was said on
+  let langKeep = false; // the recruiter picked Telugu / Hindi for this call (sipCall.js place)
+  // A NOISE STOPPED THE ASSISTANT: it says the rest. After the second time in a call the rest is said to the end - a noisy place cut
+  // every sentence again and again - and only clear words from the person stop it (2026-12-31: "voice motham stuck aindi").
+  let noiseCuts = 0; let steady = false;
+  const goOn = async (rest) => { noiseCuts += 1; steady = noiseCuts >= 2; await say(rest.join(' ')); };
   // the talk so far, after every turn (a dropped line or a restart keeps it); never blocks or breaks the call
   const keepTurns = () => (row && d ? require('../outcomes').saveTurns(row.id, d.transcript()).catch(() => false) : Promise.resolve(false)); // eslint-disable-line global-require
   // the result is saved exactly once: at the assistant's own goodbye, or when the line drops (even during that goodbye)
@@ -412,6 +417,7 @@ function handle(sock, engines, opts = {}) {
 
   // One answer (or a silence) -> the assistant's reply. A failing engine or database never leaves the line silent.
   async function reply(text, meta) {
+    steady = false;
     const before = d.language;
     const out = await d.hear(text, meta);
     // switched language: this job's lines in the new language are made in the background now, so the next replies are ready
@@ -528,18 +534,19 @@ function handle(sock, engines, opts = {}) {
         if (DEBUG) debug(`${row.id} ignored ${(pcm.length / 16000).toFixed(1)}s of sound: only ${sp.speechMs} ms of speech`);
         // the noise stopped the assistant half way: it says the rest, not nothing (2026-12-26: "voice stuck in the middle")
         const stopped = interrupted; interrupted = null;
-        if (stopped && stopped.rest.length) { over = true; clearTimeout(fillT); clearTimeout(sureT); await say(stopped.rest.join(' ')); }
+        if (stopped && stopped.rest.length) { over = true; clearTimeout(fillT); clearTimeout(sureT); await goOn(stopped.rest); }
         return;
       }
       // THE FIRST ANSWER PICKS THE LANGUAGE of the whole call: heard in all three at once
-      if (!d.scriptName && !d.st.langLocked && !englishOnly() && d.st.step === 'identity' && engines.stt) {
+      if (!d.scriptName && (langKeep || (!d.st.langLocked && !englishOnly())) && d.st.step === 'identity' && engines.stt) {
         const [en, te, hi] = await Promise.all([late(listen('English'), SECOND_MS, { text: '', conf: null }), ...['Telugu', 'Hindi'].map((l) => late(engines.stt(pcm, l).catch(() => ''), SECOND_MS, ''))]);
         const pick = require('../dialogue').firstLanguage(en.text, te, hi); // eslint-disable-line global-require
         if (DEBUG) debug(`${row.id} first answer: en "${en.text}" te "${te}" hi "${hi}" -> ${pick ? pick.lang : 'not sure'}`);
         if (pick) {
           if (overUs) { gen += 1; speaker.stop(); }
           interrupted = null; d.st.langLocked = true;
-          if (pick.lang !== d.language) { d.setLanguage(pick.lang); prepareCall(engines, d, { ownOnly: true }); }
+          // (a language the recruiter picked stays: "yes" to a Telugu call is a yes, not a wish for English)
+          if (pick.lang !== d.language && !langKeep) { d.setLanguage(pick.lang); prepareCall(engines, d, { ownOnly: true }); }
           if (pick.lang !== 'English') spoken = pick.lang;
           vad.learn(pcmIn);
           if (opts.onHeard) opts.onHeard(pick.text, pick.lang);
@@ -640,6 +647,14 @@ function handle(sock, engines, opts = {}) {
       // wait in silence instead of "sorry, I couldn't hear you"; after two in a row for one question it is answered, so the
       // press-1 help is still reached. After the result, "thank you" is a real goodbye.
       if (d && !d.scriptName && d.st.step !== 'res_query' && (!String(text).trim() || NOISE_LINE.test(String(text).trim()))) {
+        // it had stopped the assistant half way: the rest is said, not nothing (the same as for a click or a cough above)
+        const stopped = interrupted && Date.now() - interrupted.at < 15000 ? interrupted : null;
+        if (stopped && stopped.rest.length) {
+          interrupted = null; over = true; clearTimeout(fillT); clearTimeout(sureT);
+          if (DEBUG) debug(`${row.id} "${text}" is a noise over the assistant: going on`);
+          await goOn(stopped.rest);
+          return;
+        }
         noise = noise.step === d.st.step ? { step: noise.step, n: noise.n + 1 } : { step: d.st.step, n: 1 };
         if (noise.n <= 2) { if (DEBUG) debug(`${row.id} "${text}" is a noise: nothing said back`); return; }
       }
@@ -661,10 +676,12 @@ function handle(sock, engines, opts = {}) {
       const overSecs = pcm.length / (A.RATE * 2);
       if (cut && cut.rest.length > 1 && overSecs < 1.3 && (heardAs !== 'clear' || isBackchannel(text) || isEcho(text, cut.rest.join(' ')))) {
         if (DEBUG) debug(`${row.id} "${text}" over the assistant: going on with what it was saying`);
-        await say(cut.rest.join(' '));
+        await goOn(cut.rest);
         return;
       }
-      if (overUs && !require('../dialogue').answersOverUs(text)) { // eslint-disable-line global-require
+      // (while the rest is said to the end - "steady" - a clear sentence is taken; only noises and "okay" are let go)
+      const letGo = d.st.step === 'identity' ? !require('../dialogue').answersOverUs(text) : heardAs !== 'clear' || isBackchannel(text); // eslint-disable-line global-require
+      if (overUs && letGo) {
         if (DEBUG) debug(`${row.id} "${text}" while the question was still being asked: let go`);
         return;
       }
@@ -707,7 +724,7 @@ function handle(sock, engines, opts = {}) {
     },
     // UNTIL THEY HAVE CONFIRMED THEIR NAME THE ASSISTANT IS NOT CUT OFF (test call 2026-12-28: "i heard nothing" - sounds and "Hello"
     // from their side kept stopping the opening lines). What they say meanwhile is still heard and answered.
-    onStart: () => { lastVoice = Date.now(); clipOver = !!(speaker.busy && d && d.st.step === 'identity'); if (speaker.busy && !(d && d.st.step === 'identity')) {
+    onStart: () => { lastVoice = Date.now(); const held = !!(d && (d.st.step === 'identity' || steady)); clipOver = !!(speaker.busy && held); if (speaker.busy && !held) {
       // what was not said yet (the sentence cut and the ones after it): said again if this turns out to be only "ఆ" / "ok"
       if (current) { const played = speaker.sent; const i = current.ends.findIndex((e) => e > played); interrupted = i >= 0 ? { rest: current.parts.slice(i), at: Date.now() } : null; }
       report.cut += 1; gen += 1; speaker.stop(); if (DEBUG && row) debug(`${row.id} interrupted by the caller`); if (opts.onBargeIn) opts.onBargeIn(); } }, // the person talks: the assistant stops at once
@@ -722,7 +739,9 @@ function handle(sock, engines, opts = {}) {
     if (!d) { hangup(); return; }
     // THE LANGUAGE (founder 2026-12-28): picked from their first answer, see heard(). ENGLISH ONLY if asked (founder 2026-12-26: "switched to hindi in middle of the call, only english lang u keep"): a phone call never
     // changes language. AI_VOICE_ENGLISH_ONLY=0 goes back to following the person. A team's own agent script keeps its languages.
-    if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); }
+    langKeep = !d.scriptName && !!(svc.safeJson(row.scriptJson) || {}).langKeep && ['Telugu', 'Hindi'].includes(d.language);
+    if (langKeep) d.st.langLocked = true; // only "please speak English" changes it (dialogue.js)
+    else if (englishOnly() && !d.scriptName) { d.autoLanguage = false; d.setLanguage('English'); }
     if (!d.scriptName) d.keypad = true;
     audio = require('./callAudio').recorder(row, log); // eslint-disable-line global-require
     // the short "okay" of this call's language, ready before the first answer (also when nothing was prepared while ringing)

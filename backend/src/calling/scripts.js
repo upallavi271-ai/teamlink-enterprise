@@ -727,6 +727,16 @@ function experienceWords(exp) {
 const NOISE_LINE = /^(requirements?|positions?|requirements?\s*\/\s*positions?|post(i|)on)\b.*:?\s*$|^from the .*sheet|^post(i|)on\s*[:\-]/i;
 // "LB NAGAR TO MEHADIPANAM ROAD" -> "LB Nagar to Mehadipanam Road" (2-letter words stay capitals: a place code)
 const titleCase = (v) => v.split(/\s+/).map((w) => (/^(TO|AND|OF|ON|NEAR|IN|AT)$/.test(w) ? w.toLowerCase() : (w.length <= 2 && /^[A-Z]+$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()))).join(' ');
+// THE NAME AS A PERSON SAYS IT (2026-12-31: the call said "M dot Sravanthi"): initials are left out ("M.Sravanthi", "Sravanthi M",
+// "K.V. Ramana"), capitals become a word ("MRUDULA B" -> "Mrudula"). A name of initials only stays as it is stored.
+const NAME_TITLE = /^(dr|mr|mrs|ms|prof)\.?$/i;
+function spokenName(v) {
+  const all = clean(v, 80);
+  const kept = all.replace(/\./g, '. ').split(/\s+/).filter((w) => w && (NAME_TITLE.test(w) || !/^([A-Za-z]|[A-Za-z]{1,2}\.)$/.test(w)))
+    .map((w) => (NAME_TITLE.test(w) ? w : w.replace(/[.,]+$/, ''))).map((w) => (/^[A-Z]{3,}$/.test(w) && /[AEIOUY]/.test(w) ? w.charAt(0) + w.slice(1).toLowerCase() : w));
+  return kept.some((w) => w && !NAME_TITLE.test(w)) ? kept.join(' ') : all;
+}
+const spokenFirst = (v) => { const w = spokenName(v).split(/\s+/); return w.find((x) => !NAME_TITLE.test(x)) || w[0] || ''; };
 function descriptionFacts(desc) {
   const out = { location: '', experience: '', needs: '', salary: '' };
   const lines = String(desc || '').replace(/[\u2060\u200b-\u200f\ufeff]/g, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -809,13 +819,13 @@ function buildData({ candidate, app, requirement, link }) {
   const c = candidate || {};
   const r = requirement || {};
   const a = app || {};
-  const first = clean(String(c.name || '').split(/\s+/)[0], 40);
+  const first = clean(spokenFirst(c.name), 40);
   const kind = MODE_KIND(a.interviewMode);
   const fromDesc = descriptionFacts(r.description);
   let linkOk = false;
   if (link != null) linkOk = !!link; // caller already verified it
   const data = {
-    name: clean(c.name, 80),
+    name: spokenName(c.name),
     firstName: first,
     result: resultOf(a),
     jobTitle: spokenTitle(r.title),
@@ -1092,5 +1102,5 @@ function checkTemplates() {
 }
 
 module.exports = {
-  LANGS, PURPOSES, PORTAL_PURPOSES, screenLike, looksGarbled, TRANSACTIONAL, resultOf, RESULT, TZ, FORBIDDEN, hasForbidden, phrases, clean, fill, dateWords, timeWords, buildData, cleanFields, checkFields, blocks, preview, checkTemplates, MODE_KIND,
+  LANGS, PURPOSES, PORTAL_PURPOSES, screenLike, looksGarbled, TRANSACTIONAL, resultOf, RESULT, TZ, FORBIDDEN, hasForbidden, phrases, clean, fill, dateWords, timeWords, spokenName, buildData, cleanFields, checkFields, blocks, preview, checkTemplates, MODE_KIND,
 };

@@ -37,7 +37,7 @@ async function runOne(job) {
   const b = batches.get(job.batch);
   const place = require('./sipCall').place; // eslint-disable-line global-require
   let r;
-  try { r = await place(job.user, { applicationId: job.applicationId, purpose: job.purpose, fields: job.fields }); } catch (e) { r = { ok: false, error: e.message }; }
+  try { r = await place(job.user, { applicationId: job.applicationId, purpose: job.purpose, language: job.language, fields: job.fields }); } catch (e) { r = { ok: false, error: e.message }; }
   if (!r || !r.ok) {
     const reason = (r && (r.error || r.message)) || 'The call could not be placed.';
     const name = await DB.one('SELECT c."name" AS "name" FROM "Application" a JOIN "Candidate" c ON c."id" = a."candidateId" WHERE a."id" = ?', job.applicationId).then((x) => x && x.name).catch(() => null);
@@ -64,7 +64,7 @@ function pump() {
 }
 
 // Confirmed once by the recruiter for every ticked candidate. Returns { ok, batchId, total, parallel } or a refusal.
-async function enqueue(user, { applicationIds, purpose, fields }) {
+async function enqueue(user, { applicationIds, purpose, language, fields }) {
   const ids = [...new Set((applicationIds || []).map((x) => String(x || '').slice(0, 60)).filter(Boolean))];
   if (!ids.length) return svc.fail(400, 'none', 'Tick the candidates to call.');
   const s = await settingsStore.load({ fresh: true });
@@ -77,7 +77,7 @@ async function enqueue(user, { applicationIds, purpose, fields }) {
   batches.set(batchId, { by: user.id, at: new Date().toISOString(), total: ids.length, placed: 0, refused: [], done: false });
   // keep the last 50 batches only
   if (batches.size > 50) batches.delete(batches.keys().next().value);
-  ids.forEach((applicationId) => queue.push({ batch: batchId, user, applicationId, purpose, fields }));
+  ids.forEach((applicationId) => queue.push({ batch: batchId, user, applicationId, purpose, language, fields }));
   await logAudit({ userId: user.id, action: 'AI phone calls queued', entity: 'AiCall', entityId: batchId, toValue: `${ids.length} candidate(s), ${purpose}, ${PARALLEL} at a time, own SIP line` }).catch(() => {});
   pump();
   return { ok: true, batchId, total: ids.length, parallel: PARALLEL };

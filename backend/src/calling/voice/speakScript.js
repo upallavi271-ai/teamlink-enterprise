@@ -153,11 +153,17 @@ const SPANS = [
   [/\b(\d{1,2})\s*days?\s*(?:a|per)\s*week\b/gi, 'వారానికి $1 రోజులు', 'हफ्ते में $1 दिन'],
   [/\bper\s*month\b/gi, 'నెలకి', 'महीने का'],
   [/\b(?:per\s*(?:year|annum)|p\.?\s*a\.?)\b/gi, 'సంవత్సరానికి', 'साल का'],
-  [/\b(\d{1,2})\s*(am|a\.m\.)\b/gi, 'ఉదయం $1', 'सुबह $1'],
-  [/\b(\d{1,2})\s*(pm|p\.m\.)\b/gi, 'సాయంత్రం $1', 'शाम $1'],
   [/(\d+(?:\s*\S{0,12})?)\s+to\s+(\d+(?:\s*(?:lakh|lakhs|thousand|years?|days?|months?))?)/gi, '$1 నుంచి $2 వరకు', '$1 से $2 तक'],
   [/(\d+)\.(\d+)/g, '$1 పాయింట్ $2', '$1 प्वाइंट $2'],
 ];
+// A TIME OF DAY (2026-12-31: "12:00 PM" was said "12:సాయంత్రం 00"): the part of the day first, as people say it, no ":00", and no "India time" after it
+const TIME = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?![a-z])(?:\s*(?:IST\b|ఇండియా టైమ్|इंडिया टाइम))?/gi;
+function sayTime(h, min, half, col) {
+  const n = Number(h); const pm = /^p/i.test(half);
+  const part = !pm ? (n === 12 ? 0 : 1) : n === 12 || n < 4 ? 2 : n < 7 ? 3 : 4; // eslint-disable-line no-nested-ternary
+  const word = [['అర్ధరాత్రి', 'रात'], ['ఉదయం', 'सुबह'], ['మధ్యాహ్నం', 'दोपहर'], ['సాయంత్రం', 'शाम'], ['రాత్రి', 'रात']][part][col];
+  return `${word} ${n}${min && min !== '00' ? ` ${min}` : ''}`;
+}
 const HARD_END = /([కగచజటడతదపబసషఫఖఘఛఝఠఢథధభ])్(?=[\s.,!?;:)]|$)/g; // a dead hard consonant at a word's end (not inside: అసిస్టెంట్‌ని)
 
 // letter names (ఎస్, ఎఫ్), degrees (ఎం టెక్) and "and" keep their own ending - only words get the everyday "u"
@@ -175,6 +181,7 @@ function native(text, lang) {
     return a === '1' ? `లక్షా ${n} వేలు` : `${a} లక్షల ${n} వేలు`;
   });
   t = t.replace(/\bwithin\s+(\d+)\s*days?\b/gi, col === 0 ? '$1 రోజుల్లో' : '$1 दिन में');
+  t = t.replace(TIME, (m, h, min, half) => sayTime(h, min, half, col));
   SPANS.forEach(([re, te, hi]) => { t = t.replace(re, col === 0 ? te : hi); });
   // the Telugu voice cannot say "కన్సల్టెంట్స్" (it comes out "కన్సల్టెంటా / కన్సల్టెంటో", every spelling tried 2026-10-30):
   // in Telugu speech the company is just "టీమ్‌లింక్" (the written line keeps the full name)
@@ -205,7 +212,7 @@ Object.assign(WORDS, {
   graduates: ['గ్రాడ్యుయేట్స్', 'ग्रेजुएट्स'], any: ['ఏదైనా', 'कोई भी'], salary: ['జీతం', 'वेतन'], month: ['నెల', 'महीना'], location: ['లొకేషన్', 'लोकेशन'],
   kukatpally: ['కూకట్‌పల్లి', 'कूकटपल्ली'], hyderabad: ['హైదరాబాద్', 'हैदराबाद'], secunderabad: ['సికింద్రాబాద్', 'सिकंदराबाद'], madhapur: ['మాదాపూర్', 'माधापुर'],
   gachibowli: ['గచ్చిబౌలి', 'गचीबोवली'], ameerpet: ['అమీర్‌పేట్', 'अमीरपेट'], details: ['వివరాలు', 'विवरण'], opening: ['ఖాళీ', 'पद'], position: ['పోస్టు', 'पद'],
-  role: ['రోల్', 'रोल'], job: ['జాబ్', 'जॉब'], jobs: ['జాబ్స్', 'जॉब्स'], opportunity: ['అవకాశం', 'अवसर'], experience: ['అనుభవం', 'अनुभव'], fresher: ['ఫ్రెషర్', 'फ्रेशर'],
+  vertical: ['వర్టికల్', 'वर्टिकल'], role: ['రోల్', 'रोल'], job: ['జాబ్', 'जॉब'], jobs: ['జాబ్స్', 'जॉब्स'], opportunity: ['అవకాశం', 'अवसर'], experience: ['అనుభవం', 'अनुभव'], fresher: ['ఫ్రెషర్', 'फ्रेशर'],
   freshers: ['ఫ్రెషర్స్', 'फ्रेशर्स'], qualification: ['అర్హత', 'योग्यता'], responsibilities: ['బాధ్యతలు', 'ज़िम्मेदारियाँ'], benefits: ['బెనిఫిట్స్', 'लाभ'], incentives: ['ఇన్సెంటివ్స్', 'इंसेंटिव'],
   sharing: ['షేరింగ్', 'शेयर करना'], share: ['షేర్', 'शेयर'], updated: ['అప్‌డేటెడ్', 'अपडेटेड'], whatsapp: ['వాట్సాప్', 'व्हाट्सएप'], contact: ['కాంటాక్ట్', 'संपर्क'],
   team: ['టీమ్', 'टीम'], company: ['కంపెనీ', 'कंपनी'], coordinator: ['కోఆర్డినేటర్', 'कोऑर्डिनेटर'], telecaller: ['టెలీకాలర్', 'टेलीकॉलर'], telecalling: ['టెలీకాలింగ్', 'टेलीकॉलिंग'],

@@ -149,7 +149,10 @@ async function place(user, input, deps = {}) {
   const start = S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English'; // founder 2026-10-29: 'starting english lo matladali'
   // Every call opens in Telugu (2026-10-29: a call that opened in English from an earlier test confused the person); from the
   // first answer on it follows the language they speak.
-  const lang = process.env.AI_VOICE_ENGLISH_ONLY === '1' ? 'English' : (S.LANGS.includes(input.language) ? input.language : start);
+  // THE RECRUITER PICKED TELUGU / HINDI IN THE CALL WINDOW (2026-12-31: "telugu ani pedthe english lo matladindi"): the whole call is in it, unless
+  // the person asks for another language. English picked = as before: the language of their first answer.
+  const langKeep = ['Telugu', 'Hindi'].includes(input.language);
+  const lang = process.env.AI_VOICE_ENGLISH_ONLY === '1' && !langKeep ? 'English' : (S.LANGS.includes(input.language) ? input.language : start);
 
   const id = svc.newId('aic');
   const uuid = crypto.randomUUID();
@@ -158,7 +161,7 @@ async function place(user, input, deps = {}) {
     `INSERT INTO "AiCall" ("id","mode","purpose","status","applicationId","candidateId","requirementId","campaignId","dedupeKey","scheduleVersion","slot","language","scriptJson",
       "initiatedById","initiatedByName","initiatedVia","toMask","confirmedAt","confirmedById","attempts","maxAttempts","nextAttemptAt","stageAtCall","callSid","providerStatus","lastAttemptAt","createdAt","updatedAt")
      VALUES (?,?,?,'calling',?,?,?,NULL,?,NULL,NULL,?,?,?,?,?,?,?,?,1,1,NULL,?,?,'dialing',?,?,?)`,
-    id, c.mode.toLowerCase(), purpose, ctx.app.id, ctx.candidate.id, ctx.requirement.id, `sip:${id}`, lang, JSON.stringify({ fields }),
+    id, c.mode.toLowerCase(), purpose, ctx.app.id, ctx.candidate.id, ctx.requirement.id, `sip:${id}`, lang, JSON.stringify({ fields, ...(langKeep ? { langKeep } : {}) }),
     user.id, user.name || null, gateway.VIA, verdict.mask || null, stamp, user.id, ctx.app.stage, uuid, stamp, stamp, stamp,
   );
   // counts towards the daily limits like every AI call
@@ -244,7 +247,7 @@ async function dialQueued(id, deps = {}) {
   if (busy) { await svc.setRow(id, { nextAttemptAt: new Date(t.getTime() + 5 * 60000).toISOString(), waitReason: 'A call to this candidate is going on right now.' }); return { status: 'queued', note: 'already on a call' }; }
   // KAVYA (2026-11-12): every rule has passed. When Kavya is the engine for this purpose she takes the candidate; otherwise (or on any problem) the old line rings.
   try { if (await require('../kavya/engine').handOver(row, ctx, verdict)) return { status: 'calling', note: 'with Kavya' }; } catch { /* the old line places the call */ } // eslint-disable-line global-require
-  const lang = process.env.AI_VOICE_ENGLISH_ONLY === '1' ? 'English' : S.LANGS.includes(row.language) ? row.language : (S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English');
+  const lang = process.env.AI_VOICE_ENGLISH_ONLY === '1' && !(svc.safeJson(row.scriptJson) || {}).langKeep ? 'English' : S.LANGS.includes(row.language) ? row.language : (S.LANGS.includes(process.env.AI_VOICE_START_LANGUAGE) ? process.env.AI_VOICE_START_LANGUAGE : 'English');
   const uuid = crypto.randomUUID();
   const stamp = t.toISOString();
   const attempt = (Number(row.attempts) || 0) + 1;
@@ -329,7 +332,7 @@ async function schedule(user, input, deps = {}) {
     `INSERT INTO "AiCall" ("id","mode","purpose","status","applicationId","candidateId","requirementId","campaignId","dedupeKey","language","scriptJson",
       "initiatedById","initiatedByName","initiatedVia","toMask","confirmedAt","confirmedById","attempts","maxAttempts","nextAttemptAt","stageAtCall","waitReason","createdAt","updatedAt")
      VALUES (?,?,?,'queued',?,?,?,NULL,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?,?)`,
-    id, c.mode.toLowerCase(), purpose, ctx.app.id, ctx.candidate.id, ctx.requirement.id, `sip:${id}`, lang, JSON.stringify({ fields }),
+    id, c.mode.toLowerCase(), purpose, ctx.app.id, ctx.candidate.id, ctx.requirement.id, `sip:${id}`, lang, JSON.stringify({ fields, ...(['Telugu', 'Hindi'].includes(input.language) ? { langKeep: true } : {}) }),
     user.id, user.name || null, SCHEDULED, verdict.mask || null, stamp, user.id, at.toISOString(), ctx.app.stage, `Scheduled for ${whenWords(at)}.`, stamp, stamp,
   );
   await logAudit({ userId: user.id, action: 'AI phone call scheduled', entity: 'Application', entityId: ctx.app.id, toValue: `${purpose} at ${whenWords(at)}` });
