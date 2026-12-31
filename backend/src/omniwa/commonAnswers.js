@@ -28,7 +28,7 @@ function reply(input, { employer = false } = {}) {
   const t = String(input || '').trim();
   if (!t || t.length > 300) return null;
   if (SAME.test(t)) return { text: 'Thank you! 😊', link: null, handoff: null };
-  if (WISHED.test(t)) return { text: 'Thank you! Wishing you a very Happy New Year too! 🎉', link: null, handoff: null };
+  if (WISHED.test(t)) return { text: require('./newYear').kind() === 'adv' ? 'Thank you! Wishing you the same, a very Happy New Year in advance! 🎉' : 'Thank you! Wishing you a very Happy New Year too! 🎉', link: null, handoff: null }; // eslint-disable-line global-require
   const te = TELUGU.test(t);
   const parts = [];
   let link = null; let handoff = null;
