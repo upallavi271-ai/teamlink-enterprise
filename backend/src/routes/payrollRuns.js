@@ -59,7 +59,7 @@ const S = require('../utils/payrollSync');
 // S3 (2026-10-05): ONE journal per payroll month (utils/payrollPosting.js).
 const P = require('../utils/payrollPosting');
 const { compliance } = require('../utils/payrollReports');
-const { toCsv, toXlsx, toXlsxBook } = require('../utils/tabularExport');
+const { toCsv, toXlsx } = require('../utils/tabularExport');
 const REG = require('../utils/payrollRegister'); // pay-register columns of the export (2026-10-28)
 const { rulesFrom } = require('../utils/salaryRules'); // the PF % and monthly limit, for the Details wording
 const JD = require('../utils/payrollJoinDays'); // joined inside the pay period: days before joining apart from LOP
@@ -335,16 +335,31 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     // Excel: the pay register's two groups get their own sheets too (Group A = the packages, Stipend).
     const pkg = view.filter((v) => v.e.payMode !== 'Stipend');
     const stp = view.filter((v) => v.e.payMode === 'Stipend');
-    if (format === 'xlsx' && ((pkg.length && stp.length) || (withBank && view.length))) {
+    if (format === 'xlsx') {
+      // founder 2026-12-31: the download opens on the month's salary sheet with formulas (utils/payrollSheet.js); the register,
+      // the two groups and the bank file stay as the sheets after it
       const sheets = [{ name: 'Payroll', headers, rows }];
       if (pkg.length && stp.length) sheets.push({ name: 'Group A', headers, rows: table(pkg, 'TOTAL Group A') }, { name: 'Stipend', headers, rows: table(stp, 'TOTAL Stipend') });
       if (withBank) {
         const records = view.map(({ e }) => ({ employee: e.employee, net: n(e.netPay), date: payDate(e), status: e.status }));
         sheets.push({ name: 'Bank file', headers: BANK.SHEET_HEADERS, rows: BANK.sheetRows(debit, records) });
       }
+      const esiOf = new Map((await prisma.salaryStructureVersion.findMany({
+        where: { id: { in: entries.map((e) => e.salaryVersionId).filter(Boolean) } }, select: { id: true, esiApplicable: true },
+      })).map((v) => [v.id, v.esiApplicable]));
+      const P27 = require('../utils/policy2027'); // eslint-disable-line global-require
+      const monthRules = E.forMonth(await E.getPolicy(), month);
+      const book = await require('../utils/payrollSheet').build({ // eslint-disable-line global-require
+        month,
+        items: view.map((v) => ({ e: v.e, monthlyCtc: v.monthlyCtc, esiApplicable: esiOf.get(v.e.salaryVersionId), edited: !!(edited.get(v.e.id) || {}).edited })),
+        policy: monthRules,
+        cycle: await require('../utils/payrollCycle').cycleFor(month), // eslint-disable-line global-require
+        dayBasis: (await P27.appliesMonth(month)) ? P27.DAY_BASIS : (monthRules.salaryDayBasis || null),
+        extraSheets: sheets,
+      });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}.xlsx"`);
-      return res.send(toXlsxBook(sheets));
+      return res.send(book);
     }
     return sendTable(res, format, fileName, headers, rows, 'Payroll');
   });

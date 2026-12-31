@@ -538,6 +538,8 @@ async function calculateMonth({ month, employeeWhere = {}, department = null, em
   const JN = require('./payrollJoiners');
   const { held } = await JN.forMonth(month, { employeeIds: ids });
   const holdDrafts = [];
+  // not on this month at all (utils/payrollOff.js): joins after the pay period, or taken off the month by name
+  const off = await require('./payrollOff').forMonth(month, employees, cycle);
 
   const rows = [];
   const skipped = [];
@@ -557,9 +559,14 @@ async function calculateMonth({ month, employeeWhere = {}, department = null, em
     // upload chey ... evvi correct calculation ne") keeps the register's figures: never recalculated
     if (prior && (prior.importNote || prior.importedBreakup)) { locked.push({ ...base, id: prior.id, status: 'IMPORTED' }); return; }
     if (prior && editedSet.has(prior.id)) { edited.push({ ...base, id: prior.id }); return; }
+    const away = off.get(emp.id);
+    if (away && (away.code === 'EXCLUDED' || (!(Number(incentives.get(emp.id)) > 0) && !adjMap.get(emp.id)))) {
+      if (prior) holdDrafts.push({ prior, emp, action: "Payroll record removed: not on this month's payroll", why: away.reason });
+      skipped.push({ ...base, reason: away.reason, off: true }); return;
+    }
     // held new joiner (money still owed - an incentive or an adjustment - still gets a record)
     if (held.has(emp.id) && !(Number(incentives.get(emp.id)) > 0) && !adjMap.get(emp.id)) {
-      if (prior) holdDrafts.push({ prior, emp });
+      if (prior) holdDrafts.push({ prior, emp, action: 'Payroll record removed: new joiner under the minimum days', why: JN.reasonFor(held.get(emp.id)) });
       skipped.push({ ...base, reason: JN.reasonFor(held.get(emp.id)), held: true }); return;
     }
     // exited and never came in this pay period: no record (money still owed - an incentive or an adjustment - still gets one)
@@ -587,16 +594,16 @@ async function calculateMonth({ month, employeeWhere = {}, department = null, em
     run = await prisma.payrollRun.create({ data: { month, period: monthLabel(month), status: 'Draft', processedBy: actor ? actor.name : null } });
   }
   // a Draft made before the person was held comes off; it is kept whole in the audit trail
-  for (const { prior, emp } of holdDrafts) {
+  for (const { prior, emp, action, why } of holdDrafts) {
     // eslint-disable-next-line no-await-in-loop
     const n = await prisma.employeePayrollRun.deleteMany({ where: { id: prior.id, status: 'DRAFT' } });
     if (!n.count) continue; // eslint-disable-line no-continue
     // eslint-disable-next-line no-await-in-loop
     await logAudit({
       userId: (actor && actor.id) || null, actorName: (actor && actor.name) || 'Payroll (new joiners)',
-      action: 'Payroll record removed: new joiner under the minimum days', entity: 'EmployeePayrollRun', entityId: prior.id,
+      action, entity: 'EmployeePayrollRun', entityId: prior.id,
       field: 'record', fieldLabel: `${emp.employeeCode || ''} ${emp.name} · ${monthLabel(month)}`.trim(),
-      fromValue: JSON.stringify(prior), toValue: 'removed', reason: JN.reasonFor(held.get(emp.id)),
+      fromValue: JSON.stringify(prior), toValue: 'removed', reason: why,
     });
   }
   let created = 0;

@@ -59,7 +59,7 @@ const DEBIT = '999000111222';
     const sa = await get(SA);
     Z.check('B1 Super Admin gets the Excel', sa.status === 200, [sa.status, sa.text.slice(0, 200)]);
     const x = book(sa);
-    Z.check('B2 sheets: Payroll, Group A, Stipend, Bank file', JSON.stringify(x.names) === JSON.stringify(['Payroll', 'Group A', 'Stipend', 'Bank file']), x.names);
+    Z.check('B2 sheets: the salary sheet with formulas first (2026-12-31), then Payroll, Group A, Stipend, Bank file', /^Salary Sheet /.test(x.names[0]) && JSON.stringify(x.names.slice(1)) === JSON.stringify(['Rules', 'Calculator', 'Payroll', 'Group A', 'Stipend', 'Bank file']), x.names);
     const pay = x.sheet('Payroll');
     const head = pay[0];
     Z.check('B3 the six bank columns are the last ones', JSON.stringify(head.slice(-6)) === JSON.stringify(SIX), head.slice(-8));

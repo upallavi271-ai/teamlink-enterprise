@@ -348,4 +348,4 @@ function toPdf(headers, rows, { title = 'Employees', subtitle = '' } = {}) {
   return Buffer.from(pdf, 'latin1');
 }
 
-module.exports = { csvCell, toCsv, toXlsx, toXlsxBook, toXlsxBookSlow, toPdf, zipBuffers };
+module.exports = { csvCell, toCsv, toXlsx, toXlsxBook, toXlsxBookSlow, toPdf, zipBuffers, cellValue };
