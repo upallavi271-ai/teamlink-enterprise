@@ -480,7 +480,7 @@ async function askModel(conv, cfg, input) {
         conv.collected = JSON.stringify({ ...mem, mfg: step.state, intakeOn: false, intakeDone: true }); // the old interview-date questions never start in this chat
         await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
         if (step.interested) await T.run('save_candidate_data', { interested: true }, conv, ctx);
-        return { ctx, calls, reply: step.reply, written: true };
+        return asked('manufacturing', conv, cfg, input, { ctx, calls, reply: step.reply, written: true });
       }
       owed = Mfg.again(mem.mfg);
     }
@@ -489,6 +489,12 @@ async function askModel(conv, cfg, input) {
   if (owed && got && !got.again && got.reply) got.again = owed;
   return got;
 }
+
+// a question to a chat of fixed answers is answered by Claude (omniwa/botClaude.js, founder 2026-12-31)
+const asked = (kind, conv, cfg, input, out) => require('./botClaude').answer(kind, input, out, { // eslint-disable-line global-require
+  model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }),
+  history: () => memory(conv, cfg.memoryCount), promo: async () => (conv.campaignId ? (await T.sentBodies(conv).catch(() => []))[0] : ''),
+});
 
 async function askModelOrdinary(conv, cfg, input) {
   if (await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) return askMarketing(conv, cfg, input);
@@ -502,7 +508,7 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), role: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return require('./mfgRole').reply(conv, input, { jobs: campaignJobs, state: JSON.parse(conv.collected || '{}').role || {}, save }); // eslint-disable-line global-require
+    return asked('role', conv, cfg, input, await require('./mfgRole').reply(conv, input, { jobs: campaignJobs, state: JSON.parse(conv.collected || '{}').role || {}, save })); // eslint-disable-line global-require
   }
   const Bde = require('./bdeChat'); // eslint-disable-line global-require
   if (await Bde.handles(conv).catch(() => false)) {
@@ -511,7 +517,7 @@ async function askModelOrdinary(conv, cfg, input) {
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
     const promoBy = conv.ownerName || ((await S.q('SELECT senderName FROM "OmniWaMessage" WHERE e164 = ? AND direction = \'OUT\' AND aiGenerated = 0 AND campaignId IS NOT NULL ORDER BY at DESC LIMIT 1', conv.e164))[0] || {}).senderName;
-    return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, sender: promoBy, optOut: (text) => optOut(conv, text) });
+    return asked('bde', conv, cfg, input, await Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, sender: promoBy, optOut: (text) => optOut(conv, text) }));
   }
   // a STAFF NURSE on the Medical or Manufacturing numbers: the founder's nursing guide (omniwa/nursingChat.js, 22 Dec 2026)
   const Nurse = require('./nursingChat'); // eslint-disable-line global-require
@@ -520,7 +526,7 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), nurse: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Nurse.reply(conv, input, { state: JSON.parse(conv.collected || '{}').nurse || {}, save, optOut: (text) => optOut(conv, text) });
+    return asked('nursing', conv, cfg, input, await Nurse.reply(conv, input, { state: JSON.parse(conv.collected || '{}').nurse || {}, save, optOut: (text) => optOut(conv, text) }));
   }
   const Doc = require('./doctorChat'); // eslint-disable-line global-require
   if (await Doc.handles(conv).catch(() => false)) {
@@ -529,7 +535,9 @@ async function askModelOrdinary(conv, cfg, input) {
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
     return Doc.reply(conv, input, { state: JSON.parse(conv.collected || '{}').doc || {}, save, sent: (JSON.parse(conv.collected || '{}').doc || {}).step ? [] : await T.sentBodies(conv).catch(() => []), // only the first turn needs what TeamLink sent first (no extra lookups on later replies)
-      optOut: (text) => optOut(conv, text), model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), 1500); })]) });
+      optOut: (text) => optOut(conv, text), model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), 1500); })]),
+      // the reply itself (omniwa/doctorClaude.js, founder 2026-12-31)
+      claude: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), history: () => memory(conv, cfg.memoryCount) });
   }
   const Edu = require('./education'); // eslint-disable-line global-require
   if (await Edu.isEducationNumber(conv.numberId).catch(() => false)) {

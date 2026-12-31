@@ -36,7 +36,7 @@ const BUSY = /\b(busy|in (op|ot|surgery|ward|rounds|opd|clinic)|not free|call (m
 const WRONG = /\bwrong (number|person)\b|not (me|the person|dr\.?\b)|nenu kaadu|galat number/i;
 // someone answering FOR the doctor: "Assistant Professor" and "staff nurse" are jobs, not that (founder 2026-12-29)
 const THIRD = /\b(his|her|the doctor'?s|doctor'?s|sir'?s|madam'?s) (pa|assistant|secretary|staff|clerk)\b|\b(i am|i'?m|this is) (a |the )?(clerk|secretary|pa)\b|\b(pa|assistant|secretary) (to|of) (dr\b|doctor|sir|madam)|\bon behalf of\b|\bi will pass it on\b/i;
-const STOPWORDS = /^\s*(stop|stop it|please stop)\W*$|\b(stop (messag|calling|sending|all)|do not (message|contact|call)|don'?t (message|contact|call) me|never message|remove my number|unsubscribe|opt ?out|enough messages?)\b/i;
+const STOPWORDS = /^\s*(stop|stop it|please stop)\W*$|\b(stop (messag(e|es|ing)|calling|sending|all)|do not (message|contact|call)|don'?t (message|contact|call) me|never message|remove my number|unsubscribe|opt ?out|enough messages?)\b/i;
 const TELUGU = /[ఀ-౿]|\b(meeru|miru|mee |nenu|naaku|naku|cheppandi|chepandi|ekkada|entha|enti|undi|unda|ledu|kavali|jeetham|jeetam|telugu lo|vivaralu|avunu)\b/i;
 const HINDI = /[ऀ-ॿ]|\b(kitni|kitna|kya|aap|mujhe|hai|hain|nahi|haan|batao|bataiye|kahan|milegi|chahiye|hindi mein)\b/i;
 const PLEASE_TELUGU = /\btelugu (lo|me|mein)\b|\bin telugu\b|తెలుగు/i;
@@ -272,7 +272,7 @@ const SHAPE = {
 };
 const answersStep = (step, t) => !OFF_TOPIC.test(t) && (SHAPE[step] ? SHAPE[step](t) : t.split(/\s+/).length <= 12);
 
-async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut, sent = [] } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut, sent = [], claude = null, history = null } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const s = { lang: null, step: null, answers: {}, flags: [], queue: [], confirm: 0, ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])], queue: [...(state.queue || [])] };
@@ -284,6 +284,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const say = (x) => { if (x) out.push(s.lang === 'te' ? x.te : x.en); };
   const tell = (tag) => { ctx.handoff = [tag, ...s.flags.filter((x) => x !== tag), summary(s), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
   const owner = String((conv && conv.ownerName) || '').replace(/\s+/g, ' ').trim().slice(0, 60); // the person whose login ran the campaign (founder 2026-12-21: never "assistant", the name)
+  if (sent && sent.length && !s.promo) s.promo = String(sent[0] || '').slice(0, 1500); // kept: later turns do not read it again
   const availKind = /interview availability|profile (is|has been) (under review|shortlisted|submitted)|share your (interview )?availability/i.test((sent || []).join(' '));
   const promoted = !!(sent && sent.length) || !!(conv && conv.campaignId);
   const role = f.title;
@@ -383,6 +384,33 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     say(ID('Noted, Doctor. We will message you then.', 'Note chesanu Doctor, appudu message chestamu.'));
     tell(`FU - Contact later: ${t.slice(0, 60)}`);
     return finish();
+  }
+
+  // ---- DOCTORS: Claude writes the reply from the founder's sample chats (omniwa/doctorClaude.js, 31 Dec 2026). The fixed chat below answers when it cannot ----
+  const DC = require('./doctorClaude'); // eslint-disable-line global-require
+  if (claude && DC.isDoctorTalk({ promo: s.promo, title: f.title || '', input: t, campaign: !!(conv && conv.campaignId), before: !!s.claude })) {
+    const isFile = /^\s*\[(document|image|photo|file|pdf)[^\]]*\]|\.(pdf|docx?)\b/i.test(t);
+    if (isFile) s.answers.cv = `sent: ${t.slice(0, 60)}`;
+    const past = typeof history === 'function' ? await history().catch(() => []) : history || [];
+    const w = await DC.write(t, { model: claude, history: past, facts: f, promo: s.promo, answers: s.answers });
+    if (w) {
+      for (const [k, v] of Object.entries(w.details)) s.answers[k] = v;
+      s.claude = 1;
+      if (w.status === 'do_not_contact') {
+        s.step = 'closed'; s.flags.push('OPTED_OUT');
+        if (typeof optOut === 'function') await optOut(t).catch(() => {});
+      }
+      if (w.status === 'interested') s.flags = [...new Set([...s.flags.filter((x) => x !== 'NOT_INTERESTED'), 'INTERESTED'])];
+      if (w.status === 'not_interested') s.flags = [...new Set([...s.flags.filter((x) => x !== 'INTERESTED'), 'NOT_INTERESTED'])];
+      // the recruiter is told when something changes, not at every message
+      if (w.tag && (w.status !== s.told || w.status === 'needs_team')) { s.told = w.status; tell(w.tag); } else if (isFile) tell('CV received');
+      if (s.answers.retain && /^no\b/i.test(s.answers.retain)) ctx.notInterested = true;
+      s.lastText = w.reply;
+      await save(s);
+      return { ctx, calls, reply: w.reply, written: true, trusted: [] };
+    }
+    // a talk Claude was holding is not greeted again by the fixed chat
+    if (s.claude) { say(NC); tell(`FU - Doctor wrote: "${t.slice(0, 120)}"`); return finish(); }
   }
 
   // ---- a CV or a photo of one: said to be received only when it arrived ----
