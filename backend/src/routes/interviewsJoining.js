@@ -1749,6 +1749,13 @@ router.post('/interviews/:id/book', mayBookHere, async (req, res) => {
     if (out.status !== 200) return res.status(out.status).json(out.body);
     movedStage = true;
   } else if (LIVE_SLOT.includes(app.interviewStatus)) {
+    // Pressed again after a slow answer: the very same booking is already there, so it is a success, not an error.
+    if (app.interviewAt && new Date(app.interviewAt).getTime() === interviewAt.getTime() && app.interviewMode === mode) {
+      return res.json({
+        ok: true, already: true, applicationId: app.id, interviewAt, round: app.interviewRound || round, kind: 'scheduled',
+        message: `${app.candidate.name}'s interview was already booked for ${require('../utils/interviewNotices').when(interviewAt)}. Nothing was changed.`, // eslint-disable-line global-require
+      });
+    }
     return res.status(409).json({ error: `${app.candidate.name} already has an interview booked. Use Reschedule on that row to change the time.` });
   }
   const nextRound = !movedStage && app.interviewStatus === 'FEEDBACK_SUBMITTED';

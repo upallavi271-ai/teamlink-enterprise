@@ -352,7 +352,23 @@ async function noteCandidateMessage(app, event, row, subject, body, actor) {
 
 // Sends (or re-sends) the invites. opts: { actor, fromSlot, reason, only: [keys], resend: bool }
 // Returns { ok, notConfigured, rows, sent, failed, message }. Never throws.
+// A PERSON WAITING AT A BUTTON IS NEVER KEPT WAITING FOR THE MAIL SERVER (owner 2026-12-31: "this type of errors no one should face").
+// Our mail server takes 16 s or more for one mail, and the web server gives up on an answer after a minute, so a booking that WAS
+// saved showed "TeamLink took too long to answer". With an `actor` (someone is waiting) the screen is answered after a few seconds
+// and the mails carry on by themselves: each result is still written on the interview, the history and the audit log. Without an
+// actor (the retry worker) the caller waits for the real result, as before.
+const SCREEN_WAIT_MS = Number(process.env.INVITE_SCREEN_WAIT_MS) || 5000;
 async function sendInvites(appId, event, opts = {}) {
+  const sending = sendNow(appId, event, opts); // never rejects
+  if (!opts.actor) return sending;
+  let timer;
+  const later = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ ok: true, pending: true, notConfigured: false, rows: [], sent: 0, failed: 0, message: 'The interview emails are being sent now. Who received them shows on the interview.' }), SCREEN_WAIT_MS);
+  });
+  return Promise.race([sending, later]).finally(() => clearTimeout(timer));
+}
+
+async function sendNow(appId, event, opts = {}) {
   const out = { ok: true, notConfigured: false, rows: [], sent: 0, failed: 0, message: '' };
   try {
     if (!WORDS[event]) return { ...out, ok: false, message: 'Unknown event.' };
