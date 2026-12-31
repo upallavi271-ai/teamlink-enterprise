@@ -446,6 +446,9 @@ async function askModel(conv, cfg, input) {
   // their answer to the details read from their resume (omniwa/resumeConfirm.js, founder 2026-12-26)
   const checked = await require('./resumeConfirm').reply(conv, input); // eslint-disable-line global-require
   if (checked) return checked;
+  // the same answer on every chatbot: job portal link, who they are talking to, CEO / personal details (omniwa/commonAnswers.js, founder 2026-12-31)
+  const common = !(await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) && require('./commonAnswers').reply(input, { employer: await require('./bdeChat').isBdeNumber(conv.numberId) }); // eslint-disable-line global-require
+  if (common) return { ctx: { links: common.link ? [common.link] : [], handoff: common.handoff, notInterested: false, facts: [] }, calls: [], reply: common.text, written: true, trusted: common.link ? [common.link] : [] };
   // the promotion decides the chatbot, whatever department the number is (omniwa/promoRoute.js, founder 2026-12-29)
   const as = await require('./promoRoute').route(conv); // eslint-disable-line global-require
   if (as) {
