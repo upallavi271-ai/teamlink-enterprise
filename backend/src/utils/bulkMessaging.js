@@ -363,8 +363,17 @@ async function buildPlan(user, input) {
   const purposeLabel = String(b.purpose || '').trim().slice(0, 120)
     || (channels.map((c) => specs[c].template && specs[c].template.purposeLabel).find(Boolean)) || 'Message';
 
+  // A FILE ON THE OFFICIAL WHATSAPP (Meta's rule): only in the 24 hours after the person wrote to us, unless the QR-linked number is there to
+  // take it. Known before sending, so the screen does not offer the file and the message itself is never lost with it.
+  let fileBlocked = false;
+  if (b.kind === 'individual' && audience === 'candidates' && channels.includes('WhatsApp') && entities.length === 1 && !windows.has(delivery.digitsOf(entities[0].whatsapp))) {
+    const ways = await require('../channels').providers('WhatsApp').catch(() => []); // eslint-disable-line global-require
+    fileBlocked = !ways.some((p) => p.id === 'whatsapp.qr' && p.ready);
+  }
+
   let media = [];
   if (b.kind === 'individual' && audience === 'candidates' && channels.includes('WhatsApp') && entities.length === 1 && Array.isArray(b.attachments) && b.attachments.length) {
+    if (fileBlocked) return err(409, 'WhatsApp takes a file only after they reply to you. Send the message without the file.', { code: 'FILE_WINDOW_CLOSED' });
     const got = await require('../channels/attachments').resolve(user, entities[0].id, b.attachments); // eslint-disable-line global-require
     if (got.error) return err(400, got.error);
     media = got.media;
@@ -476,7 +485,7 @@ async function buildPlan(user, input) {
     plan: {
       audience, channels, purpose: purposeLabel, language, kind: b.kind === 'individual' ? 'individual' : 'bulk', recipients, templates: tplInfo,
       waNumber: waRoute.ok ? { id: waRoute.number.id, label: waRoute.number.label, displayNumber: waRoute.number.displayNumber, picked: waRoute.picked } : null, auto: autoSend,
-      entities: entities.length, outOfScope: ids.length - entities.length, sender, switchOn, masked: rule.mode === 'masked', contactKind: rule.kind, omniNote: b.omniNote ? clipNote(b.omniNote) : null,
+      entities: entities.length, outOfScope: ids.length - entities.length, sender, switchOn, fileBlocked, masked: rule.mode === 'masked', contactKind: rule.kind, omniNote: b.omniNote ? clipNote(b.omniNote) : null,
       limits: Object.fromEntries(channels.map((c) => [c, { perDay: lim[c].perDay, usedToday: lim[c].perDay - room[c] - recipients.filter((r) => r.channel === c && r.status === 'queued').length }])),
     },
   };
@@ -519,7 +528,7 @@ function planView(plan) {
   });
   return {
     audience: plan.audience, channels: plan.channels, purpose: plan.purpose, language: plan.language, templates: plan.templates,
-    people: plan.entities, outOfScope: plan.outOfScope, switchOn: plan.switchOn, masked: !!plan.masked, waNumber: plan.waNumber || null,
+    people: plan.entities, outOfScope: plan.outOfScope, switchOn: plan.switchOn, masked: !!plan.masked, waNumber: plan.waNumber || null, fileBlocked: !!plan.fileBlocked,
     toSend: by('queued').length, skipped: by('skipped').length, blocked: by('blocked').length,
     sendByChannel: Object.fromEntries(plan.channels.map((c) => [c, by('queued').filter((r) => r.channel === c).length])),
     peopleToSend: new Set(by('queued').map((r) => r.entityId)).size,

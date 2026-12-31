@@ -284,7 +284,7 @@ export default function ContactDialog({
       const r = await api.post('/messaging/send', {
         audience, id: personId, channel: ch, purposeKey: purpose || undefined, language, applicationId, requirementId, purpose: purpose === '' ? 'Message' : undefined, waNumberId: ch === 'WhatsApp' ? wa.numberId : undefined,
         perChannel: { [ch]: { templateId: tpl ? tpl.id : undefined, ...(own ? { subject, body: text } : {}) } },
-        attachments: ch === 'WhatsApp' && audience === 'candidates' && !masked ? [attach.resume && { type: 'resume' }, attach.offer && applicationId && { type: 'offer', applicationId }].filter(Boolean) : undefined,
+        attachments: ch === 'WhatsApp' && audience === 'candidates' && !masked && !(pv && pv.fileBlocked) ? [attach.resume && { type: 'resume' }, attach.offer && applicationId && { type: 'offer', applicationId }].filter(Boolean) : undefined,
       });
       setJobId(r.data.jobId); setResult(r.data);
       if (onLogged) onLogged({ channel: ch });
@@ -549,8 +549,9 @@ export default function ContactDialog({
           </div>
           {ch === 'WhatsApp' && audience === 'candidates' && !masked && sendable && (
             <div className="cm-attach">
-              <label><input type="checkbox" checked={attach.resume} onChange={(e) => setAttach({ ...attach, resume: e.target.checked })} /> Send the resume file with this message</label>
-              {applicationId && <label><input type="checkbox" checked={attach.offer} onChange={(e) => setAttach({ ...attach, offer: e.target.checked })} /> Send the offer letter file</label>}
+              <label><input type="checkbox" checked={attach.resume && !pv.fileBlocked} disabled={!!pv.fileBlocked} onChange={(e) => setAttach({ ...attach, resume: e.target.checked })} /> Send the resume file with this message</label>
+              {applicationId && <label><input type="checkbox" checked={attach.offer && !pv.fileBlocked} disabled={!!pv.fileBlocked} onChange={(e) => setAttach({ ...attach, offer: e.target.checked })} /> Send the offer letter file</label>}
+              {pv.fileBlocked && <div className="small-muted">A file can go only after they reply on WhatsApp.</div>}
             </div>
           )}
         </>
