@@ -535,7 +535,14 @@ class Dialogue {
   }
 
   speak(...parts) {
-    if (this.prefix) { parts.unshift(this.prefix); this.prefix = ''; } // e.g. the brain's short lead-in, once, before the next sentence
+    if (this.prefix) { // e.g. the brain's short lead-in, once, before the next sentence
+      let before = this.prefix;
+      // SAID ONCE (founder 2026-12-31): before the script tells the job, the lead-in keeps only its short "Okay." - a real call heard
+      // "It's in Hyderabad, work from office, full time." from the lead-in and then the same again from the script.
+      if (this.lead && parts.some((p) => p && [this.B.head, this.B.brief, this.B.briefFull, this.B.rest].includes(p))) before = before.replace(this.lead, shortAck(this.lead));
+      parts.unshift(before); this.prefix = '';
+    }
+    this.lead = '';
     // a job description's own commas and full stops are not said twice ("segments and, geographies.,")
     const text = this.oneOkay(this.oneSorry(this.guard(parts.filter(Boolean).join(' ')))).replace(/\band,\s+/gi, 'and ').replace(/\.\s*,/g, ',').replace(/\.{2,}/g, '.');
     this.st.transcript.push({ who: 'assistant', text: text.slice(0, 600) });
@@ -731,6 +738,8 @@ class Dialogue {
       return { say: this.speak(this.P.sureRepeat, this.B.briefFull || this.B.brief, this.P.interestQ), done: false };
     }
     if (k.intent === 'repeat' && st.step === 'res_query' && (st.repeats += 1) <= 3) return { say: this.speak(this.P.sureRepeat, this.B.resNews, this.B.resLine, this.B.res.resQ), done: false };
+    // ...and at "is this location okay?" the role and place are said again too: the question alone is not what they missed
+    if (k.intent === 'repeat' && st.step === 'loc_ok' && (st.repeats += 1) <= 3) return { say: this.speak(this.P.sureRepeat, this.B.head, this.P.locOk), done: false };
     if (k.intent === 'repeat' && st.step !== 'audio_check' && (st.repeats += 1) <= 3) return { say: this.again(this.P.sureRepeat), done: false };
     if (st.step === 'res_query') return this.on_res_query(k, text);
     // "Yes, I can't ..." on a yes / no question: ask which, neutrally - never pick one
@@ -739,7 +748,7 @@ class Dialogue {
       return this.close(this.fallback(), 'answer not clear (yes and no)');
     }
     // the brain's lead-in ("Okay, three years, noted.") goes before whatever the step says next
-    if (b && b.leadIn && LEAD_OK.includes(b.intent)) this.prefix = [this.prefix, b.leadIn].filter(Boolean).join(' ');
+    if (b && b.leadIn && LEAD_OK.includes(b.intent)) { this.lead = b.leadIn; this.prefix = [this.prefix, b.leadIn].filter(Boolean).join(' '); }
     // "call me tomorrow at 5": the day and time are already said - noted at once, not asked again
     if (k.intent === 'later' && b && b.callbackAt && st.step !== 'identity') {
       st.callback = true; st.callbackAt = b.callbackAt; st.callbackWhen = b.callbackText || readTime(text);
@@ -786,7 +795,10 @@ class Dialogue {
     const OWN = { qQual: 'eligibility', qRole: 'eligibility', qExp: 'experienceNeeded', qLoc: 'location', qNotice: 'joining', qCtc: 'salary', qExpCtc: 'salary', qComfort: 'location' };
     const topics = A.topicOf(text);
     const qStep = /^q/.test(st.step);
-    const asks = !['resched_time', 'later_when', 'why_not'].includes(st.step) && !(st.step === 'sl_interest' && SALARY_LOW.test(text)) && (qStep
+    // SAID ONCE (founder 2026-12-31, a real call): "లొకేషన్ ఓకే" to "is this location okay?" is the answer. It was read as a question about
+    // the location, so the location and the same question were said again.
+    const agreesPlace = ['loc_ok', 'qComfort'].includes(st.step) && k.intent === 'yes' && !A.looksQuestion(text);
+    const asks = !agreesPlace && !['resched_time', 'later_when', 'why_not'].includes(st.step) && !(st.step === 'sl_interest' && SALARY_LOW.test(text)) && (qStep
       ? topics.some((x) => x !== OWN[st.step]) && A.looksQuestion(text)
       : (k.intent === 'salary_q' || k.intent === 'info_q' || (topics.length > 0 && k.intent !== 'no' && (A.looksQuestion(text) || k.intent === 'unclear' || String(text).trim().split(/\s+/).length <= 3))));
     if (asks) {
@@ -1486,6 +1498,8 @@ class Dialogue {
 
 // the brain intents whose lead-in is spoken before the next question
 const LEAD_OK = ['answer', 'yes', 'no', 'maybe', 'later', 'reschedule', 'already_employed', 'human'];
+// the first sentence of a lead-in when it is only an acknowledgement ("సరే, చెప్తా." / "Okay."), else nothing
+const shortAck = (lead) => { const first = String(lead || '').trim().split(/(?<=[.!।])\s+/)[0] || ''; return first.split(/\s+/).length <= 2 ? first : ''; };
 // the steps whose question is a plain yes / no
 // "WILL YOU COME?" - "I will come" IS A YES (2026-12-31: "వస్తాను" was not understood, "I will attend the interview" was read as a question).
 // Nothing with a no, a but, a question or another time in it: those go on as before.
