@@ -1945,6 +1945,7 @@ async function prepareProfileQuality(ctx) {
     rows.forEach((c) => cands.set(c.id, c));
     flags.forEach((fl) => { if (inPart.has(fl.candidateId)) dup.add(fl.candidateId); if (inPart.has(fl.matchCandidateId)) dup.add(fl.matchCandidateId); });
   }
+  ctx.formerKeys = await require('../utils/formerPeople').formerKeys(); // eslint-disable-line global-require
   ctx.pqPrep = { cands, dup };
 }
 function buildProfileQuality(ctx) {
@@ -1963,6 +1964,16 @@ function buildProfileQuality(ctx) {
     { key: 'share', label: '% of profiles', type: 'pct' },
   ], { sub: 'The details a recruiter needs on each profile - the same rule as the Data quality page.', sort: (a, b) => b.cells.count.n - a.cells.count.n });
   DQ.ITEMS.forEach(([k, l]) => { missingSec.row(k).cells.item = l; });
+  // BY RECRUITER (31 Dec 2026): whose candidates miss what, so each person can fill their own. A candidate worked by two
+  // recruiters counts for both; the total row counts them once.
+  const GAPS = [['noPhone', 'No phone', 'phone'], ['noEmail', 'No email', 'email'], ['noSalary', 'No current salary', 'currentSalary'], ['noResume', 'No resume', 'resume']];
+  const gapLabel = Object.fromEntries(DQ.ITEMS.map(([k, l]) => [k, l]));
+  const byRec = section('recruiters', 'By recruiter', [
+    { key: 'recruiter', label: 'Recruiter' },
+    { key: 'candidates', label: 'Candidates', drill: 'cand' },
+    { key: 'incomplete', label: 'Below 80% complete', drill: 'cand' },
+    ...GAPS.map(([key, label]) => ({ key, label, drill: 'cand' })),
+  ], { sort: (a, b) => (a.key === '\u2014') - (b.key === '\u2014') || b.cells.incomplete.n - a.cells.incomplete.n });
   let sum = 0;
   let scored = 0;
   const seen = new Set();
@@ -1980,6 +1991,15 @@ function buildProfileQuality(ctx) {
         if (DQ.validity(c).length) wrong.add(cid);
       }
       if (dup.has(cid)) dups.add(cid);
+    }
+    const mine = cid && cands.get(cid);
+    if (mine) {
+      const cells = byRec.row(x.recruiter.key).cells;
+      cells.recruiter = ctx.formerKeys && ctx.formerKeys.has(x.recruiter.key) ? `${x.recruiter.label} \u00b7 Former` : x.recruiter.label;
+      const { score, missing } = DQ.completeness(mine);
+      cells.candidates.add(cid);
+      if (score < 80) cells.incomplete.add(cid);
+      GAPS.forEach(([key, , item]) => { if (missing.includes(gapLabel[item])) cells[key].add(cid); });
     }
     if (x.a.interviewAt || x.a.interviewStatus) {
       ivs.add(x.id);
@@ -2008,7 +2028,8 @@ function buildProfileQuality(ctx) {
     else if (side === 'Internal') r.cells.internal.add(x.id);
   });
   reasons.rows.forEach((r) => { r.cells.share = pct(r.cells.count.n, rej.length); });
-  return { tiles: t.tiles, sections: [missingSec, reasons] };
+  addTotal(byRec);
+  return { tiles: t.tiles, sections: [missingSec, byRec, reasons] };
 }
 
 // ===========================================================================
