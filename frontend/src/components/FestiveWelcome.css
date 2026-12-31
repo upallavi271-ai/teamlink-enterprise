@@ -1,8 +1,34 @@
 /* The company celebration welcome (components/FestiveWelcome.jsx). Only the greeting card takes clicks; everything else lets them through. */
-.fw-lights { position: fixed; top: 0; left: 0; right: 0; z-index: 4000; display: flex; justify-content: space-between; overflow: hidden; pointer-events: none; border-top: 2px solid #fbc02d; }
-.fw-lights span { flex: 0 0 7px; height: 10px; border-radius: 0 0 6px 6px; animation: fw-blink 1.4s ease-in-out infinite; }
+
+/* strings of lights round the screen edge: top and bottom (more bulbs), one down each side; the bulbs glow and blink one after another */
+.fw-lights { position: fixed; inset: 0; z-index: 4000; pointer-events: none; overflow: hidden; }
+.fw-string { position: absolute; display: flex; justify-content: space-between; }
+.fw-string span { flex: 0 1 10px; min-width: 3px; background: var(--fw-c); box-shadow: 0 0 10px 3px var(--fw-c); animation: fw-blink 1.2s ease-in-out infinite; }
+.fw-top { top: 0; left: 0; right: 0; height: 13px; border-top: 2px solid #fbc02d; }
+.fw-top span { height: 12px; border-radius: 0 0 6px 6px; }
+.fw-bottom { bottom: 0; left: 0; right: 0; height: 13px; align-items: flex-end; border-bottom: 2px solid #fbc02d; }
+.fw-bottom span { height: 12px; border-radius: 6px 6px 0 0; }
+.fw-left { top: 15px; bottom: 15px; left: 0; width: 13px; flex-direction: column; border-left: 2px solid #fbc02d; }
+.fw-right { top: 15px; bottom: 15px; right: 15px; width: 13px; flex-direction: column; align-items: flex-end; border-right: 2px solid #fbc02d; }
+.fw-left span, .fw-right span { flex: 0 1 10px; min-height: 3px; width: 12px; height: auto; }
+.fw-left span { border-radius: 0 6px 6px 0; }
+.fw-right span { border-radius: 6px 0 0 6px; }
 
 .fw-scene { position: fixed; inset: 0; z-index: 4001; overflow: hidden; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+
+/* a soft night sky while the show runs (clicks still pass through it), so the blasts can be seen on a white page; fades in and out over the stay time */
+.fw-sky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(20, 28, 110, .5), rgba(6, 9, 38, .78)); opacity: 0; animation: fw-night linear both; }
+
+/* fireworks: a rocket streaks up, flashes, then 44 sparks fly out and fall twinkling; every blast repeats */
+.fw-blast { position: absolute; width: 0; height: 0; --k: 1; }
+@media (max-width: 700px) { .fw-blast { --k: .55; } }
+.fw-rocket { position: absolute; left: -1.5px; top: 0; width: 3px; height: 40px; border-radius: 2px; background: linear-gradient(to top, rgba(255, 224, 130, 0), #ffe082 55%, #fff); opacity: 0; animation: fw-launch 6.5s linear infinite; animation-delay: var(--fw-d); }
+.fw-flash { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 44px 28px var(--fw-c); opacity: 0; animation: fw-flash 6.5s ease-out infinite; animation-delay: var(--fw-d); }
+.fw-spark { position: absolute; left: 0; top: 0; margin: -3px 0 0 -3px; border-radius: 50%; opacity: 0; box-shadow: 0 0 8px 2px currentColor; animation: fw-burst 6.5s cubic-bezier(.12, .75, .3, 1) infinite; animation-delay: var(--fw-d); }
+
+/* twinkling four-point stars (the glow is on the outer tag, because the star shape cuts off its own shadow) */
+.fw-sparkle { position: absolute; display: block; opacity: 0; filter: drop-shadow(0 0 4px currentColor); animation: fw-glint 2.4s ease-in-out infinite; }
+.fw-sparkle i { display: block; width: 100%; height: 100%; background: currentColor; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
 
 .fw-balloon { position: absolute; top: 100%; border-radius: 50% 50% 48% 48%; background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .85), var(--fw-colour) 34%, var(--fw-colour)); animation: fw-rise linear infinite; }
 .fw-balloon::before { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-bottom-color: var(--fw-colour); }
@@ -10,7 +36,7 @@
 
 .fw-confetti { position: absolute; top: -14px; border-radius: 1px; animation: fw-fall linear infinite; }
 
-.fw-card { position: relative; z-index: 1; pointer-events: auto; width: min(360px, 90vw); max-height: 90vh; overflow: auto; text-align: center; padding: 18px 22px 22px; border-radius: 18px; background: #fff; color: #1f2937; border: 4px solid #1a237e; box-shadow: 0 0 0 4px #fbc02d, 0 18px 50px rgba(0, 0, 0, .35); animation: fw-pop .45s ease-out both; }
+.fw-card { position: relative; z-index: 1; pointer-events: auto; width: min(360px, 90vw); max-height: 90vh; overflow: auto; text-align: center; padding: 18px 22px 22px; border-radius: 18px; background: #fff; color: #1f2937; border: 4px solid #1a237e; box-shadow: 0 0 0 4px #fbc02d, 0 18px 50px rgba(0, 0, 0, .35); animation: fw-pop .45s ease-out both, fw-glow 2.4s ease-in-out .5s infinite; }
 .fw-card h2 { margin: 6px 0 4px; font-size: 26px; line-height: 1.2; color: #1a237e; }
 .fw-card p { margin: 0 0 14px; font-size: 14px; color: #4b5563; }
 .fw-x { position: absolute; top: 4px; right: 10px; border: 0; background: none; font-size: 24px; line-height: 1; color: #6b7280; cursor: pointer; }
@@ -22,14 +48,29 @@
 
 @keyframes fw-rise { from { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(18px, -65vh) rotate(5deg); } to { transform: translate(-6px, -130vh) rotate(-4deg); } }
 @keyframes fw-fall { from { transform: translate(0, 0) rotate(0); } to { transform: translate(40px, 105vh) rotate(720deg); } }
-@keyframes fw-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes fw-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 @keyframes fw-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.6); opacity: .5; } }
 @keyframes fw-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes fw-glow { 0%, 100% { box-shadow: 0 0 0 4px #fbc02d, 0 0 18px 4px rgba(251, 192, 45, .45), 0 18px 50px rgba(0, 0, 0, .35); } 50% { box-shadow: 0 0 0 4px #fbc02d, 0 0 40px 12px rgba(251, 192, 45, .85), 0 18px 50px rgba(0, 0, 0, .35); } }
+@keyframes fw-night { 0% { opacity: 0; } 5% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fw-launch { 0% { opacity: 1; transform: translateY(var(--fw-rise)); } 13% { opacity: 1; transform: translateY(0); } 14%, 100% { opacity: 0; transform: translateY(0); } }
+@keyframes fw-flash { 0%, 13.5% { opacity: 0; transform: scale(.2); } 15% { opacity: .95; transform: scale(1); } 26%, 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes fw-burst {
+  0%, 13.5% { opacity: 0; transform: translate(0, 0) scale(.3); }
+  14.5% { opacity: 1; transform: translate(0, 0) scale(1.6); }
+  34% { opacity: 1; transform: translate(calc(var(--dx) * var(--k) * 1px), calc(var(--dy) * var(--k) * 1px)) scale(1); }
+  40% { opacity: .55; }
+  44% { opacity: 1; }
+  48% { opacity: .45; }
+  54%, 100% { opacity: 0; transform: translate(calc(var(--dx) * var(--k) * 1px), calc((var(--dy) * var(--k) + 52) * 1px)) scale(.3); }
+}
+@keyframes fw-glint { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0); } 45%, 55% { opacity: 1; transform: scale(1) rotate(45deg); } }
 
-/* people who asked their device for less movement: the same picture, still */
+/* people who asked their device for less movement: the same picture, still (no blasts, no night sky) */
 @media (prefers-reduced-motion: reduce) {
-  .fw-lights span, .fw-stars path, .fw-card { animation: none; }
-  .fw-confetti { display: none; }
+  .fw-string span, .fw-stars path, .fw-card { animation: none; }
+  .fw-confetti, .fw-blast, .fw-sky { display: none; }
+  .fw-sparkle { animation: none; opacity: .9; }
   .fw-balloon { animation: none; top: auto; bottom: 60px; }
 }
 @media print { .fw-lights, .fw-scene { display: none; } }
