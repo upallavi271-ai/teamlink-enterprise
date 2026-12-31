@@ -171,7 +171,7 @@ export default function ShortFeedbackForm({
         )}
         {result && <MissingHint items={noShow ? [['why they did not attend', !fullReason]] : [['a rating', !(rating > 0)], ['a comment', !comment.trim()]]} />}
         {error && <div className="error-text" style={{ marginTop: 8 }}>{error}</div>}
-        <TellCandidate call />
+        <TellCandidate call own={row?.hiringType === 'TeamLink Internal Hire'} />
       </div>
     </Modal>
   );

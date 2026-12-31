@@ -24,7 +24,7 @@ const askUnsigned = (detail) => { if (typeof window !== 'undefined') window.disp
 api.interceptors.request.use((config) => {
   const token = viewAsToken() || localStorage.getItem('tl_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  const tell = tellFor(config.method, config.url); // the recruiter's "Send message to candidate" tick
+  const tell = tellFor(config.method, config.url, config.data); // the recruiter's "Send message to candidate" tick
   if (tell) config.headers['x-tell-candidate'] = tell;
   return config;
 });

@@ -9,7 +9,22 @@ export function showTell(box) {
   return () => { const i = shown.indexOf(box); if (i >= 0) shown.splice(i, 1); };
 }
 
-export function tellFor(method, url) {
+// OUR OWN HIRING (owner 2026-12-29): the tick starts ON, and left as it is it tells ONLY a rejection by us or the client, by a
+// message and never an AI phone call ('message'). Selected,
+// Hold, "did not attend" and a candidate who said no (not interested / declined / dropped) get nothing. Ticked by hand = as before.
+const CANDIDATE_SAID_NO = /^\s*(not interested|interview not attended|not attended|did not attend|candidate declined|candidate dropped)\b/i;
+export function rejectedByUs(data) {
+  if (!data || typeof data !== 'object') return false;
+  const outcome = data.stage || data.toStage || data.column || data.decision || data.result || data.recommendation || '';
+  if (String(outcome).toLowerCase() !== 'rejected') return false;
+  const r = data.reject || data; // the calendar sends the reject boxes inside `reject`
+  if (String(r.rejectedBy || '') === 'Candidate') return false;
+  return ![r.reasonCategory, r.reasonDetail].some((t) => CANDIDATE_SAID_NO.test(String(t || '')));
+}
+
+export function tellFor(method, url, data) {
   if (!shown.length || String(method || 'get').toLowerCase() === 'get' || !ASKED.test(String(url || ''))) return null;
-  return shown[shown.length - 1].on ? 'yes' : 'no';
+  const box = shown[shown.length - 1];
+  if (box.on === null) return box.own && rejectedByUs(data) ? 'message' : 'no'; // nobody touched the tick
+  return box.on ? 'yes' : 'no';
 }

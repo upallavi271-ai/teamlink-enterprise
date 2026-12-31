@@ -2172,6 +2172,7 @@ function DetailPanel({
           {decideMsg && <div className="error-text" role="alert">{decideMsg}</div>}
           <InterviewRounds
             applicationId={row.id}
+            own={row.hiringType === 'TeamLink Internal Hire'}
             user={user}
             canDecide={can(user, 'ats', 'interviews', 'Interview Feedback', 'approve') || ['TL', 'STL', 'MANAGER'].includes(user?.atsRole)}
             onDecide={decideSuggested}

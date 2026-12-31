@@ -13,15 +13,18 @@ const store = new AsyncLocalStorage();
 // mounted after the body parsers: the request's own context must survive into its handlers
 function middleware(req, res, next) {
   const v = String((req.headers && req.headers[HEADER]) || '').toLowerCase();
-  if (v === 'yes' || v === 'no') return store.run(v, next);
+  if (v === 'yes' || v === 'no' || v === 'message') return store.run(v, next);
   return next();
 }
 
-const choice = () => store.getStore() || null;
+// 'message' (2026-12-29): a rejection on our own hiring told because the tick starts ON there. It is a 'yes' for the messages,
+// and messageOnly() keeps the AI assistant from phoning: nobody asked for a call.
+const choice = () => { const v = store.getStore() || null; return v === 'message' ? 'yes' : v; };
+const messageOnly = () => store.getStore() === 'message';
 /** Should the candidate be left alone about this application's outcome? */
 function quiet(application) {
   const said = choice();
   return said ? said === 'no' : isOldInterview(application);
 }
 
-module.exports = { HEADER, middleware, choice, quiet, run: (v, fn) => store.run(v, fn) };
+module.exports = { HEADER, middleware, choice, messageOnly, quiet, run: (v, fn) => store.run(v, fn) };

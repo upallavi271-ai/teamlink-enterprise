@@ -260,7 +260,7 @@ function DecisionForm({ row, onClose, onSubmit }) {
           </div>
         </div>
         {decision === 'Rejected' && <RejectFields value={rej} onChange={setRej} />}
-        <TellCandidate call />
+        <TellCandidate call own={internal} />
         {decision === 'Hold' && (
           <div className="ivx-sec">
             <b>Why on hold?</b>

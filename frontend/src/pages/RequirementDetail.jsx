@@ -25,6 +25,7 @@ import Pager, { usePaged } from '../components/Pager.jsx';
 // the permission engine (/auth/me workflow.allowedStages) — seeing the
 // pipeline never implied being allowed to move a candidate through it.
 import AskChangeJobModal from '../components/jobs/AskChangeJobModal.jsx';
+import TellCandidate from '../components/ats/TellCandidate.jsx';
 import { RejectRequestButton, RejectedBanner, mayDecideRequest } from '../components/jobs/RequestDecision.jsx'; // reject a request with a reason, re-submit it (2026-11-17)
 import SubStatusChip from '../components/applications/SubStatusChip.jsx'; // the sub-status next to the stage (Company Setup -> Pipeline & checks)
 import { can, canMoveToStage, canStartJob, workflowStages } from '../permissions';
@@ -1626,6 +1627,7 @@ export default function RequirementDetail() {
             <span>Comments</span>
             <textarea rows="2" value={decision.comment} placeholder="Anything the next recruiter to open this record should know" onChange={(e) => setDecision({ ...decision, comment: e.target.value })} />
           </label>
+          {r.internal && decision.stage === 'REJECTED' && decision.rejectedBy !== 'Candidate' && <TellCandidate own />}
           <div className="cell-muted" style={{ fontSize: 11.5 }}>
             {'Who decided, their role and which side they were on (Internal or Client) are recorded from your '}
             {'signed-in identity — they are not typed in and cannot be back-dated.'}

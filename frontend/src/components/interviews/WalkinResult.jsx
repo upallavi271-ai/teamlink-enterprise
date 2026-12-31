@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { Modal } from '../proto.jsx';
+import TellCandidate from '../ats/TellCandidate.jsx';
 
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -114,6 +115,7 @@ function ResultDialog({ c, onClose, onDone }) {
           <Field label={reason === 'Other' ? 'What happened (required)' : 'More detail (optional)'}><textarea className="input" rows={2} value={detail} maxLength={500} onChange={(e) => setDetail(e.target.value)} /></Field>
         </div>
       )}
+      {result === 'REJECTED' && side !== 'Candidate' && <TellCandidate own />}
       {result && <div style={{ marginTop: 8 }}><Field label="Note (optional)"><input className="input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></Field></div>}
     </Modal>
   );

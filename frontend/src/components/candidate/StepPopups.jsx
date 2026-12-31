@@ -41,6 +41,7 @@ import { ctcAsk, CtcAsk, CtcAskButtons } from '../CtcConfirm.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { mayEditProfile } from './EditCandidateProfile.jsx'; // adding a salary is an edit: Recruiter / Super Admin (2026-10-29)
 import { SalaryFitBox, AddSalaryDialog } from '../SalaryFit.jsx'; // Salary fit + "Add salary" before the person goes to the client
+import TellCandidate from '../ats/TellCandidate.jsx';
 import './StepPopups.css';
 
 const SOURCED = ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED'];
@@ -347,6 +348,7 @@ function RejectDialog({
       )}
     >
       <RejectFields value={v} onChange={setV} clientNo={!app.internal} clientName={typeof app.clientName === 'string' ? app.clientName : ''} />
+      {app.internal && <TellCandidate own />}
       {error && <div className="error-text" style={{ marginTop: 6 }}>{error}</div>}
     </Modal>
   );

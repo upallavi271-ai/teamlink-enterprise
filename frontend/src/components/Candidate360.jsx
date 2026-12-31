@@ -795,7 +795,7 @@ export function CandidateActions({
   return (
     <section className={`c360-actions${compact ? ' is-compact' : ''}`}>
       <div className="cdw-label">Actions</div>
-      {app && !inPortal && <TellCandidate />}
+      {app && !inPortal && <TellCandidate key={app.id} own={isInternalApp(app)} />}
       <div className="cdw-actions">
         {walkinNow && (
           <WalkinResult

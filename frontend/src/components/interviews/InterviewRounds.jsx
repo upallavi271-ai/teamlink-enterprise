@@ -29,7 +29,7 @@ function Rate({ label, value, onChange }) {
   );
 }
 
-function FeedbackForm({ applicationId, round, type, existing, current, onSaved, onCancel }) {
+function FeedbackForm({ applicationId, round, type, existing, current, onSaved, onCancel, own = false }) {
   const d = (existing && existing.details) || {};
   const [f, setF] = useState(() => ({
     overall: (existing && existing.overall) || '', recommendation: (existing && existing.recommendation) || 'Selected',
@@ -103,7 +103,7 @@ function FeedbackForm({ applicationId, round, type, existing, current, onSaved, 
         </div>
       )}
       <textarea rows={3} style={{ width: '100%' }} placeholder="Overall feedback" aria-label="Overall feedback" value={f.overall} onChange={(e) => set({ overall: e.target.value })} />
-      <TellCandidate call={!!current} />
+      <TellCandidate call={!!current} own={!!current && own} />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
         <select value={f.recommendation} aria-label="Recommendation" onChange={(e) => set({ recommendation: e.target.value })}><option>Selected</option><option>Hold</option><option>Rejected</option></select>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save feedback'}</button>
@@ -184,7 +184,7 @@ function RateInterviewers({ applicationId, round, people, ratings, onDone }) {
 }
 
 // onDecide(decision, suggestionText): the stage owner's one-click accept; the caller runs the existing decision (a rejection opens its own dialog).
-export default function InterviewRounds({ applicationId, user, canDecide, onDecide, onChanged }) {
+export default function InterviewRounds({ applicationId, user, canDecide, onDecide, onChanged, own = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [edit, setEdit] = useState(null); // { round, type }
@@ -205,7 +205,7 @@ export default function InterviewRounds({ applicationId, user, canDecide, onDeci
         <div className="notice" style={{ margin: '6px 0' }}>
           <b>Suggested decision: {data.suggested.decision}</b>{data.suggested.average != null && <> · average {data.suggested.average}/5</>}
           <div className="small-muted">{data.suggested.why}</div>
-          {canDecide && !edit && ['Selected', 'Hold', 'Rejected'].includes(data.suggested.decision) && <TellCandidate />}
+          {canDecide && !edit && ['Selected', 'Hold', 'Rejected'].includes(data.suggested.decision) && <TellCandidate own={own} />}
           {canDecide && ['Selected', 'Hold', 'Rejected'].includes(data.suggested.decision) && (
             <button type="button" className="btn btn-sm btn-primary" style={{ marginTop: 4 }} onClick={() => onDecide(data.suggested.decision, `Accepted the suggestion: ${data.suggested.why}`)}>
               {data.suggested.decision === 'Rejected' ? 'Reject… (asks the reason)' : `Accept: ${data.suggested.decision}`}
@@ -243,7 +243,7 @@ export default function InterviewRounds({ applicationId, user, canDecide, onDeci
               </div>
             ) : <div className="small-muted" style={{ margin: '6px 0' }}>No feedback for this round yet.</div>}
             {data.canFeedback && (edit && edit.round === r.round
-              ? <FeedbackForm applicationId={applicationId} round={r.round} current={r.current && !['CANCELLED', 'NO_SHOW'].includes(r.status)} type={edit.type} existing={r.feedback && r.feedback.roundType === edit.type ? r.feedback : null} onSaved={apply} onCancel={() => setEdit(null)} />
+              ? <FeedbackForm own={own} applicationId={applicationId} round={r.round} current={r.current && !['CANCELLED', 'NO_SHOW'].includes(r.status)} type={edit.type} existing={r.feedback && r.feedback.roundType === edit.type ? r.feedback : null} onSaved={apply} onCancel={() => setEdit(null)} />
               : <button type="button" className="btn btn-sm" onClick={() => setEdit({ round: r.round, type: type || 'Other' })}>{r.feedback ? 'Edit feedback' : `Give ${type ? type.toLowerCase() : ''} feedback`}</button>)}
             <Files applicationId={applicationId} round={r.round} items={r.attachments} canAdd={data.canFeedback} onChanged={(rounds) => (rounds ? setData((d) => ({ ...d, rounds })) : load())} mayRemove={(a) => a.byName === user?.name || isLead} me={user} />
             {data.canRate && <RateInterviewers applicationId={applicationId} round={r.round} people={peopleOf} ratings={r.interviewerRatings} onDone={load} />}

@@ -133,6 +133,7 @@ async function onInterviewAnnounced(applicationId, event, opts = {}) {
 // is the confirmation: ticked = the AI calls (in calling hours); unticked = no call; no tick on that screen = only a reminder.
 async function onInterviewFeedback({ applicationId, user }) {
   try {
+    if (require('../utils/tellChoice').messageOnly()) return null; // eslint-disable-line global-require
     const s = await settingsStore.load();
     if (!s.hasRow) return null;
     const ctx = await svc.loadContext(applicationId);
