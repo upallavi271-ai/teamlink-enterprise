@@ -58,5 +58,10 @@ check('15 a period still running (ends 15 Dec, today 24 Nov) is not shown', P.pe
 check('16 a long finished period is shown; no end date at all is not', P.periodEnded('2026-10-15', '2026-11-24') === true && P.periodEnded(null, '2026-11-24') === false && P.periodEnded('', '2026-11-24') === false);
 check('17 a full timestamp end date is read by its date part', P.periodEnded('2026-11-15T00:00:00.000Z', '2026-11-24T08:00:00.000Z') === true);
 
+// an abandoned draft is not shown once a LATER month of the same person was issued (founder 2026-12-30)
+check('18 nothing issued yet: every calculated month is shown', P.notBehindIssued('2026-10', '') === true && P.notBehindIssued('2026-10', null) === true);
+check('19 an older month than the newest issued one is hidden (Oct draft, Nov issued)', P.notBehindIssued('2026-10', '2026-11') === false && P.notBehindIssued('2026-09', '2026-11') === false);
+check('20 a newer month than the newest issued one is shown (Dec calculated, Nov issued); the same month is the issued one\'s business', P.notBehindIssued('2026-12', '2026-11') === true && P.notBehindIssued('2027-01', '2026-11') === true && P.notBehindIssued('2026-11', '2026-11') === false);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

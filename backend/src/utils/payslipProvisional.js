@@ -12,6 +12,9 @@
 // pay that is not real). Only the person's own: the payroll desk's all-people Payslips register still lists issued payslips, the desk works from Process Payroll.
 // When the record is approved the issued payslip takes over (same month), and a month that already has an issued payslip (approved,
 // then re-opened) keeps showing that one.
+// A calculated month that was never approved while a LATER month of the same person was (an abandoned draft, e.g. Oct 2026 left as Draft
+// from 31 Oct while Nov was issued) is not shown any more (founder 2026-12-30): its figures stopped moving long ago. It is still in
+// Process Payroll for the payroll desk, whose Payslip button reads it by id (byId below), and it comes back by itself if it is approved.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 
@@ -33,6 +36,10 @@ async function endedMonths(months, today = todayIst()) {
   }
   return out;
 }
+
+// A calculated month is only shown while no LATER month of that person has an issued payslip. `latestIssued` is the newest issued month
+// ('YYYY-MM', or '' when nothing was issued yet). Pure.
+const notBehindIssued = (month, latestIssued) => !latestIssued || String(month) > String(latestIssued);
 
 const idFor = (entryId) => `${PREFIX}${entryId}`;
 const isProvisionalId = (id) => typeof id === 'string' && id.startsWith(PREFIX) && id.length > PREFIX.length;
@@ -65,8 +72,10 @@ async function ownFor(employeeId, { month = null } = {}) {
   if (!entries.length) return [];
   const issued = await prisma.payslip.findMany({ where: { employeeId, month: { in: entries.map((e) => e.month) } }, select: { month: true } });
   const have = new Set(issued.map((p) => p.month));
+  const newest = await prisma.payslip.findFirst({ where: { employeeId }, orderBy: { month: 'desc' }, select: { month: true } });
+  const latestIssued = newest ? newest.month : '';
   const over = await endedMonths(entries.map((e) => e.month));
-  return entries.filter((e) => !have.has(e.month) && over.has(e.month)).map((e) => slipLike(e, E.slipFieldsOf(e)));
+  return entries.filter((e) => !have.has(e.month) && over.has(e.month) && notBehindIssued(e.month, latestIssued)).map((e) => slipLike(e, E.slipFieldsOf(e)));
 }
 
 // One provisional payslip by its id ("draft-<record id>"), with the labelled rows of an edited record. Returns:
@@ -89,4 +98,4 @@ async function byId(id) {
   return { slip: slipLike(entry, E.slipFieldsOf(entry), state ? PEdit.payslipLinesOf(entry, state) : null) };
 }
 
-module.exports = { PROVISIONAL_STATUSES, idFor, isProvisionalId, entryIdOf, slipLike, newestFirst, periodEnded, ownFor, byId };
+module.exports = { PROVISIONAL_STATUSES, notBehindIssued, idFor, isProvisionalId, entryIdOf, slipLike, newestFirst, periodEnded, ownFor, byId };
