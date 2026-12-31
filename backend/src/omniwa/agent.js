@@ -978,12 +978,17 @@ async function runTurnInner(row, defaults, now = Date.now()) {
     return { skipped: 'repeat' };
   }
   reply = once.text;
+  // New Year wish on the first reply of these days, once a person (omniwa/newYear.js, founder 2026-12-31)
+  const wished = (await S.q('SELECT json_extract(NULLIF(collected, \'\'), \'$.ny\') ny FROM "OmniWaConv" WHERE id = ?', conv.id).catch(() => [{ ny: 1 }]))[0];
+  const wish = wished && !wished.ny ? require('./newYear').wish({ input, phone: conv.e164, employer: bdeNumber, ctx, now }) : ''; // eslint-disable-line global-require
+  if (wish) reply = `${wish}\n\n${reply}`;
   const sent = await sendText(conv, reply);
   if (!sent.ok) {
     await handoff(conv, `The AI reply could not be sent: ${sent.error}`, now);
     await stamp('send_failed', { calls, output: reply, error: sent.error, ms, model: cfg.model });
     return { handoff: 'send_failed' };
   }
+  if (wish) await S.run('UPDATE "OmniWaConv" SET collected = json_set(COALESCE(NULLIF(collected, \'\'), \'{}\'), \'$.ny\', 2027) WHERE id = ?', conv.id).catch(() => {});
   // only the model's own replies count against the limit: a list or a question from TeamLink costs nothing
   await S.run('UPDATE "OmniWaConv" SET aiTurns = aiTurns + ?, aiStartedAt = COALESCE(aiStartedAt, ?), lastAiAt = ?, updatedAt = ? WHERE id = ?', got.written ? 0 : 1, now, now, now, conv.id);
   if (ctx.notInterested) await S.run('UPDATE "OmniWaConv" SET state = \'not_interested\', updatedAt = ? WHERE id = ?', now, conv.id);
