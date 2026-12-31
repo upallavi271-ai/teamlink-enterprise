@@ -6,7 +6,7 @@ const { requireAuth, requirePerm } = require('../middleware/auth');
 const {
   ROUND, invoiceTotal, invoiceOutstanding, deriveInvoiceStatus, txnState,
 } = require('../utils/accounts');
-const { requirementIsLive, stageLabel, stepShown } = require('../utils/atsVocab');
+const { requirementIsLive, stageLabel, stepShown, interviewStatusNow } = require('../utils/atsVocab');
 const { applicationWhere, scopeLabel } = require('../utils/scope');
 const CSRC = require('../utils/candidateSource'); // the clean source list (one word per place, never free text)
 
@@ -263,7 +263,7 @@ router.get('/interviews', requirePerm(null, 'reports', 'ATS Reports', 'view'), a
       });
     }
     const b = buckets.get(key);
-    const s = a.interviewStatus;
+    const s = interviewStatusNow(a.interviewStatus, a.stage);
     if (['SCHEDULED', 'CONFIRMED', 'STARTED'].includes(s)) b.scheduled += 1;
     if (['COMPLETED', 'FEEDBACK_SUBMITTED'].includes(s)) b.completed += 1;
     if (s === 'CANCELLED') b.cancelled += 1;

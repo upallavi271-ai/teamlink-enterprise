@@ -247,8 +247,12 @@ export const INTERVIEW_STATUS_LABELS = {
   RESCHEDULED: 'Rescheduled',
 };
 
-export function interviewStatusLabel(code) {
-  return INTERVIEW_STATUS_LABELS[code] ? tr(INTERVIEW_STATUS_LABELS[code]) : (code || '—');
+// A DECIDED PERSON OWES NO FEEDBACK (2026-12-31: a rejected candidate still read "Waiting for feedback"). The saved status is left as it is,
+// so "Open again" brings the waiting back; only what is shown and counted changes: the interview reads as Completed.
+const DECIDED_AFTER_INTERVIEW = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
+export function interviewStatusLabel(code, stage) {
+  const now = code === 'PENDING_FEEDBACK' && DECIDED_AFTER_INTERVIEW.includes(stage) ? 'COMPLETED' : code;
+  return INTERVIEW_STATUS_LABELS[now] ? tr(INTERVIEW_STATUS_LABELS[now]) : (now || '—');
 }
 
 // Only one forward move is allowed from each status — no skipping.

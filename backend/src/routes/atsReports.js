@@ -50,7 +50,7 @@ const {
 const {
   stageLabel, STAGE_OWNER_ACTION, REQUIREMENT_LIVE_STATUSES, requirementStatusLabel, requirementStatusUser,
   normalizeRecommendation, isPortalSource, applicationIsOverdue, applicationDueDate,
-  INTERVIEW_STATUS_CODES, interviewStatusLabel, AI_INTERVIEW_STATUSES,
+  INTERVIEW_STATUS_CODES, interviewStatusLabel, interviewStatusNow, DECIDED_AFTER_INTERVIEW, AI_INTERVIEW_STATUSES,
 } = require('../utils/atsVocab');
 const { STAGE_GROUPS, stageIndex } = require('../utils/pipelineView');
 const dateRange = require('../utils/dateRange');
@@ -348,7 +348,14 @@ function applicationsWhere(user, f, dateField) {
   if (rc.length) and.push({ requirement: { is: { AND: rc } } });
   if (f.stageCodes) and.push({ stage: { in: f.stageCodes } });
   if (f.candStatus) and.push(f.candStatus);
-  if (f.interviewStatusL && f.interviewStatusL.length) and.push({ interviewStatus: { in: f.interviewStatusL } });
+  if (f.interviewStatusL && f.interviewStatusL.length) {
+    // the same rule as the list: a decided person is not "Waiting for feedback", they are "Completed"
+    const want = f.interviewStatusL;
+    const any = [{ interviewStatus: { in: want.filter((c) => c !== 'PENDING_FEEDBACK') } }];
+    if (want.includes('PENDING_FEEDBACK')) any.push({ interviewStatus: 'PENDING_FEEDBACK', stage: { notIn: DECIDED_AFTER_INTERVIEW } });
+    if (want.includes('COMPLETED')) any.push({ interviewStatus: 'PENDING_FEEDBACK', stage: { in: DECIDED_AFTER_INTERVIEW } });
+    and.push({ OR: any });
+  }
   if (f.aiStatusL && f.aiStatusL.length) and.push({ aiInterviewStatus: { in: f.aiStatusL } });
   if (f.period && dateField) and.push({ [dateField]: dateRange.dateTimeIn(f.period) });
   // A person / seat is an ATTRIBUTION (see loadContext), so the where only
@@ -1495,7 +1502,7 @@ const IV_COLS = [
 // The existing report's rules, unchanged: status for where it is, current
 // stage for what came of it.
 function interviewFacts(x) {
-  const s = x.a.interviewStatus;
+  const s = interviewStatusNow(x.a.interviewStatus, x.stage);
   const f = { total: true };
   if (['SCHEDULED', 'CONFIRMED', 'STARTED'].includes(s)) f.scheduled = true;
   if (['CONFIRMED', 'STARTED'].includes(s)) f.confirmed = true;
@@ -1551,7 +1558,7 @@ function buildInterviews(ctx) {
     { key: 'count', label: 'Interviews', drill: 'app' },
   ]);
   INTERVIEW_STATUS_CODES.forEach((s) => { st.row(s).cells.status = interviewStatusLabel(s); });
-  list.forEach((x) => { if (st.rows.has(x.a.interviewStatus)) st.row(x.a.interviewStatus).cells.count.add(x.id); });
+  list.forEach((x) => { const s = interviewStatusNow(x.a.interviewStatus, x.stage); if (st.rows.has(s)) st.row(s).cells.count.add(x.id); });
   addTotal(st);
   return { tiles: t.tiles, sections: [sec, st] };
 }
@@ -3075,7 +3082,7 @@ async function drillRows(ids, cell, ctx, reportId, showJoin = false) {
           requirement: `${x.req.reqCode ? `${x.req.reqCode} · ` : ''}${x.req.title}`, client: x.req.clientName,
           stage: x.pipe.label, detail: stageLabel(x.stage), days: x.daysInStage, recruiter: x.recruiter.label,
           seat: x.seat || '—', source: x.source, added: dmyDay(istDayOf(x.a.createdAt)) || NOT_REC, interviewAt: dmyDay(istDayOf(x.a.interviewAt)) || NOT_REC,
-          ivStatus: x.a.interviewStatus ? interviewStatusLabel(x.a.interviewStatus) : '—',
+          ivStatus: x.a.interviewStatus ? interviewStatusLabel(x.a.interviewStatus, x.a.stage) : '—',
           joiningDate: joiningCell(x).text, offer: x.a.offerStatus || '—',
           outcome: x.joinOutcome ? JOIN_OUTCOMES[x.joinOutcome] : '—',
           aiStatus: x.a.aiInterviewStatus || '—', aiScore: x.a.aiInterviewScore,

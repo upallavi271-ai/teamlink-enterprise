@@ -159,7 +159,7 @@ function shapeRowFull(app) {
     interviewer: app.interviewer,
     round: app.interviewRound || 1,
     status: app.interviewStatus,
-    statusLabel: interviewStatusLabel(app.interviewStatus),
+    statusLabel: interviewStatusLabel(app.interviewStatus, app.stage),
     score: app.interviewScore,
     result: decisionOf(app),
     internalFeedback: shapeFeedback(feedbackOf(app, 'Internal')),

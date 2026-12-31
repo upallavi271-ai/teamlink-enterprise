@@ -1047,7 +1047,7 @@ export default function CandidateDetail() {
                 <div className="kv"><span className="k">Interviewer</span><span>{a.interviewer || '—'}</span></div>
                 <div className="kv">
                   <span className="k">Status</span>
-                  <span>{a.interviewStatusLabel || interviewStatusLabel(a.interviewStatus)}</span>
+                  <span>{a.interviewStatusLabel || interviewStatusLabel(a.interviewStatus, a.stage)}</span>
                 </div>
                 <div className="kv"><span className="k">Result</span><span>{a.interviewResult || '—'}</span></div>
               </div>

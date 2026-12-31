@@ -474,7 +474,7 @@ export function ClientFeedbackSection({ app, feedbacks, internal, bare }) {
   const mine = (feedbacks || []).filter((f) => f.applicationId === app.id);
   const client = mine.find((f) => f.kind === 'Client');
   const inner = mine.find((f) => f.kind === 'Internal');
-  const ivLabel = app.interviewStatus ? (app.interviewStatusLabel || interviewStatusLabel(app.interviewStatus)) : null;
+  const ivLabel = app.interviewStatus ? (app.interviewStatusLabel || interviewStatusLabel(app.interviewStatus, app.stage)) : null;
   const head = client
     ? `Client Interview · ${client.recommendation || 'Feedback recorded'}`
     : ivLabel ? `Client Interview · ${ivLabel}` : 'Client Interview · Not scheduled';
@@ -1413,7 +1413,7 @@ export function CurrentApplication({
           </div>
         )}
         {app.interviewStatus && (
-          <div className="cdw-kv"><span>Interview</span><b>{`${app.interviewStatusLabel || interviewStatusLabel(app.interviewStatus)}${app.interviewAt ? ` · ${dt(app.interviewAt)}` : ''}`}</b></div>
+          <div className="cdw-kv"><span>Interview</span><b>{`${app.interviewStatusLabel || interviewStatusLabel(app.interviewStatus, app.stage)}${app.interviewAt ? ` · ${dt(app.interviewAt)}` : ''}`}</b></div>
         )}
         {['JOINED', 'HIRED'].includes(app.stage) && <JoiningCtcRow appId={app.id} onChanged={onChanged} />}
         {((app.replacementFor || []).length > 0 || (app.left && app.replacementWords)) && (

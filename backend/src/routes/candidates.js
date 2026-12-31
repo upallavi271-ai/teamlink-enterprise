@@ -3191,7 +3191,7 @@ router.get('/:id', async (req, res) => {
     dueDate: applicationDueDate(a),
     overdue: applicationIsOverdue(a),
     lifeStatus: applicationLifeStatus(a),
-    interviewStatusLabel: a.interviewStatus ? interviewStatusLabel(a.interviewStatus) : null,
+    interviewStatusLabel: a.interviewStatus ? interviewStatusLabel(a.interviewStatus, a.stage) : null,
     // followup_: EVERY application carries its OWN follow-up. This is the
     // candidate-master-vs-application separation made visible: CAND0001 with
     // three applications has three independent follow-up threads here, and

@@ -30,7 +30,7 @@ const KINDS = {
     words: (r) => `${r.title} ${r.reqCode} ${(r.recruiters || []).join(' ')}`,
   },
   sub: { title: 'People sent', unit: 'person', cols: [NAME, REQ, REC, STEP, ['Interview', interview], ['Joining date', joining]] },
-  int: { title: 'Interviews', unit: 'person', cols: [NAME, REQ, REC, ['Interview date', interview], ['Round', (a) => a.interviewRound || '—'], ['Interview status', (a) => <>{a.interviewStatus ? <StatusChip status={interviewStatusLabel(a.interviewStatus)} /> : '—'}{a.interviewResult ? <span className="clrel-sub">{a.interviewResult}</span> : null}</>], STEP] },
+  int: { title: 'Interviews', unit: 'person', cols: [NAME, REQ, REC, ['Interview date', interview], ['Round', (a) => a.interviewRound || '—'], ['Interview status', (a) => <>{a.interviewStatus ? <StatusChip status={interviewStatusLabel(a.interviewStatus, a.stage)} /> : '—'}{a.interviewResult ? <span className="clrel-sub">{a.interviewResult}</span> : null}</>], STEP] },
   sel: { title: 'Selected', unit: 'person', cols: [NAME, REQ, REC, STEP, ['Joining date', joining]] },
   join: { title: 'Joined', unit: 'person', cols: [NAME, REQ, REC, ['Joined on', joining]] },
   repl: {

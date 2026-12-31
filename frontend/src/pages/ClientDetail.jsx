@@ -349,7 +349,7 @@ export default function ClientDetail() {
   const candPage = usePaged(candLf.rows);
   const ivLf = useListFilters(data.interviews, [
     { key: 'q', type: 'search', placeholder: 'Search interview ID, name or requirement…', get: (a) => `${a.interviewCode || ''} ${a.candidateName || ''} ${a.requirementCode || ''} ${a.requirementTitle || ''}` },
-    { key: 'status', label: 'Status', primary: true, get: (a) => (a.interviewStatus ? interviewStatusLabel(a.interviewStatus) : '') },
+    { key: 'status', label: 'Status', primary: true, get: (a) => (a.interviewStatus ? interviewStatusLabel(a.interviewStatus, a.stage) : '') },
     { key: 'requirement', label: 'Requirement', primary: true, get: reqLabel },
     { key: 'type', label: 'Type', get: (a) => a.interviewType },
     { key: 'when', type: 'daterange', label: 'Interview date', get: (a) => a.interviewAt },
@@ -1042,7 +1042,7 @@ export default function ClientDetail() {
                   <td className="cell-muted">{a.interviewRound || '—'}</td>
                   <td className="cell-muted">{[a.interviewType, interviewModeLabel(a.interviewMode)].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="cell-muted">{a.interviewer || '—'}</td>
-                  <td><StatusChip status={interviewStatusLabel(a.interviewStatus)} /></td>
+                  <td><StatusChip status={interviewStatusLabel(a.interviewStatus, a.stage)} /></td>
                   <td className="cell-muted">{a.interviewResult || '—'}</td>
                 </tr>
               ))}

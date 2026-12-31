@@ -265,7 +265,7 @@ function shapeRecruitmentFull(app) {
     // When the slot ended (for "feedback is late" in red on the calendar).
     completedAt: app.interviewCompletedAt || null,
     status: app.interviewStatus || (app.interviewAt && new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'),
-    statusLabel: interviewStatusLabel(app.interviewStatus || (app.interviewAt && new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED')),
+    statusLabel: interviewStatusLabel(app.interviewStatus || (app.interviewAt && new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'), app.stage),
     score: app.interviewScore,
     result: derivedResult(app),
     createdBy: app.interviewCreatedBy,

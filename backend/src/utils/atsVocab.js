@@ -745,8 +745,15 @@ const FEEDBACK_KINDS = ['Internal', 'Client'];
 // AI interview tab. An expired AI interview never rejects the candidate.
 const AI_INTERVIEW_STATUSES = ['Required', 'Scheduled', 'Started', 'Completed', 'Expired', 'Manual Review Requested'];
 
-function interviewStatusLabel(code) {
-  return INTERVIEW_STATUS_LABELS[code] || code || '—';
+// A DECIDED PERSON OWES NO FEEDBACK (2026-12-31: a rejected candidate still read "Waiting for feedback"). The saved status is left as it is,
+// so "Open again" brings the waiting back; only what is shown and counted changes: the interview reads as Completed.
+const DECIDED_AFTER_INTERVIEW = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
+function interviewStatusNow(code, stage) {
+  return code === 'PENDING_FEEDBACK' && DECIDED_AFTER_INTERVIEW.includes(stage) ? 'COMPLETED' : code;
+}
+function interviewStatusLabel(code, stage) {
+  const now = interviewStatusNow(code, stage);
+  return INTERVIEW_STATUS_LABELS[now] || now || '—';
 }
 
 // ---------------------------------------------------------------------------
@@ -1110,6 +1117,8 @@ module.exports = {
   FEEDBACK_KINDS,
   AI_INTERVIEW_STATUSES,
   interviewStatusLabel,
+  interviewStatusNow,
+  DECIDED_AFTER_INTERVIEW,
   PRIORITIES,
   REQUIREMENT_STATUSES,
   EDUCATION_LEVELS,
