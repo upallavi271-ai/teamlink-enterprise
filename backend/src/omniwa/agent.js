@@ -900,7 +900,21 @@ async function runTurnInner(row, defaults, now = Date.now()) {
     await stamp(outcome, { output: cfg.fallbackMessage, error: s.ok ? null : s.error });
     return { handoff: reason };
   };
-  if (G.isAbusive(input)) return passOn('Abusive message', 'handoff_abuse');
+  // an angry message (founder 2026-12-31): the first one gets an apology and the salary question, never our number; a second one, or one asking us to stop, goes to the team quietly
+  if (G.isAbusive(input)) {
+    const mem = JSON.parse(conv.collected || '{}');
+    if (mem.abused || /\b(stop|don'?t (message|msg|send|contact)|do not (message|msg|send|contact))\b|పంపకండి|చేయకండి/i.test(input)) {
+      await handoff(conv, 'Abusive message', now);
+      await stamp('handoff_abuse', {});
+      return { handoff: 'Abusive message' };
+    }
+    conv.collected = JSON.stringify({ ...mem, abused: now });
+    await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    const said = bdeNumber ? 'Sorry for the inconvenience.' : 'Sorry for the inconvenience. May I know your expected salary?';
+    const s = await sendText(conv, said);
+    await stamp(s.ok ? 'replied' : 'send_failed', { output: said, error: s.ok ? null : s.error });
+    return { replied: s.ok };
+  }
   if (G.wantsCall(input)) {
     // the number to call is the one our own message gave them (the template's contact line), never a guessed one
     const number = await T.contactNumber(conv);

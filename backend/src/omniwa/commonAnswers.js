@@ -11,6 +11,8 @@ const PRIVATE = /\b(ceo|founder|managing director|md|owner|chairman)\b[^\n]{0,40
 const TRIVIA = /\b(who|what|which)\b[^\n]{0,30}\b(chief minister|prime minister|president|governor|capital)\b[^\n]{0,20}\b(of|is)\b|\bwho\s+is\s+(the\s+)?(cm|pm)\b|\b(today'?s? )?(weather|cricket score|match score|gold rate)\b/i;
 // "how did you get my number?" (candidates only: an employer's number did not come from a job site)
 const SOURCE = /\bhow\b[^\n]{0,30}\b(you|u)\b[^\n]{0,15}\b(get|got|have|find|found)\b[^\n]{0,30}\b(whats ?app|watsapp|contact|number|mobile|details|profile|info\w*)|\bwhere\b[^\n]{0,20}\b(get|got)\b[^\n]{0,30}\b(number|contact|details|profile)|\bwho\s+(gave|shared)\b[^\n]{0,20}\b(number|contact|details)|\b(number|contact|details)\b[^\n]{0,20}\b(ela|elaa|ekkada)\b[^\n]{0,25}\b(vach\w*|dorik\w*|tisuk\w*|teesuk\w*)|(నంబర్|నెంబర్|కాంటాక్ట్)[^\n]{0,30}(ఎలా|ఎక్కడ)|(ఎలా|ఎక్కడ)[^\n]{0,30}(నంబర్|నెంబర్|కాంటాక్ట్)/i;
+// the pay is too low for them: sorry, and what do they expect (founder 2026-12-31)
+const LOW_PAY = /\b(salary|package|pay|ctc)\b[^\n?]{0,30}\b(low|less|too small|not enough|poor)\b|\b(low|less|poor)\s+(salary|package|pay)\b|(salary|జీతం|శాలరీ)[^\n?]{0,20}(తక్కువ|takkuva|thakkuva)/i;
 const TELUGU = /[ఀ-౿]|\b(meeru|nuvvu|andi|kavali|ela|elaa|cheppandi|undha)\b/i;
 
 const steps = (link, te) => (te
@@ -30,6 +32,7 @@ function reply(input, { employer = false } = {}) {
   } else if (TRIVIA.test(t) && !parts.length) {
     parts.push(te ? 'Nenu jobs, mee application gurinchi help chestanu andi. Meeru ae role kosam chustunnaru?' : 'I am here to help you with jobs and your application. Which role are you looking for?');
   }
+  if (!employer && LOW_PAY.test(t)) parts.push(te ? 'Sorry andi. Meeru entha salary expect chestunnaro cheppagalara?' : 'Sorry for the inconvenience. May I know your expected salary?');
   if (!employer && SOURCE.test(t)) parts.push(te ? 'Maa team Naukri, Shine lanti job sites lo search chestundi andi. Aa search lo mee profile vachindi, anduke meeku message chesamu. Messages vaddu anukunte cheppandi, aapestamu.' : 'Our team searches job sites such as Naukri and Shine for suitable candidates. Your profile came up in our search, so we messaged you. If you do not want our messages, tell us and we will stop.');
   if (PORTAL.test(t)) { link = require('./educationFlow').REGISTER_LINK; parts.push(steps(link, te)); } // eslint-disable-line global-require
   return parts.length ? { text: parts.join('\n\n'), link, handoff } : null;
