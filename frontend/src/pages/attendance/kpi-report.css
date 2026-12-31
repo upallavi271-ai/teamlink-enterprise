@@ -23,6 +23,8 @@
 .att-kr-main .l{font-size:13px;font-weight:600;margin-top:2px}
 .att-kr-main .h{font-size:11px;color:var(--ink-soft);margin-top:2px;line-height:1.3}
 .att-kr-parts{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 10px}
+.att-kr-times{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:12.5px}
+.att-kr-times .att-kr-parts{padding:0}
 .att-kr-part{font:inherit;font-size:11.5px;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:2px 8px;cursor:pointer;color:var(--ink)}
 .att-kr-part.on{border-color:var(--navy);background:var(--navy-tint)}
 .att-kr-card.tone-green{border-left-color:var(--teal)}

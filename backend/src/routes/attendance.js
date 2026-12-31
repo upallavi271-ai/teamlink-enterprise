@@ -1241,6 +1241,7 @@ const TILE_OF_BUCKET = { present: 'present', absent: 'absent', halfDay: 'halfDay
 const TILE_KEYS = ['present', 'absent', 'halfDay', 'onLeave', 'offDay', 'noData', 'notYet'];
 const TILE_LABEL = { present: 'Present', absent: 'Absent', halfDay: 'Half day', onLeave: 'On leave', offDay: 'Week off / Holiday', noData: 'No device data', notYet: 'Not checked in yet' };
 const dayKpi = require('../utils/attendanceDays');
+const attTimes = require('../utils/attendanceTimes'); // "how many times" choice of the report: ?times=eq:2 / ge:3
 const PSRC = require('../utils/punchSources'); // where each punch came from: Web check-in / Biometric device / Biometric import / Pulse import / Typed by HR
 const WORKED = require('../utils/workedTime'); // Total working time of a day (first check-in to last check-out, breaks not taken off), shown on the Dashboard list
 const PIV = require('../utils/punchIntervals'); // the Punch log's Time interval: every time, HR's manual times included, the in-between punches paired out -> back
@@ -1408,9 +1409,13 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
   const halfState = tile === 'halfDay' ? String(req.query.leave || '') : '';
   const hoursQ = ['full', 'short'].includes(String(req.query.hours || '')) ? String(req.query.hours) : '';
   const earlyQ = String(req.query.early || '') === '1';
-  const list = rows.filter((x) => (tile ? tileRowMatches(x, tile, note, part) : kpiRowMatches(x, kpi, part)) && (!halfState || x.halfLeave === halfState) && (!lateQ || x.lateState === lateQ)
+  const listAll = rows.filter((x) => (tile ? tileRowMatches(x, tile, note, part) : kpiRowMatches(x, kpi, part)) && (!halfState || x.halfLeave === halfState) && (!lateQ || x.lateState === lateQ)
     && (!hoursQ || x.hoursBand === hoursQ) && (!earlyQ || x.leftEarly))
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+  // HOW MANY TIMES (founder 2026-12-31): ?times=eq:2 / ge:3 keeps only the people with that many of the days above - what the screen's "people with it
+  // this many times" choice shows, so the Excel has the same rows as the list.
+  const timesSpec = attTimes.parseTimes(req.query.times);
+  const list = attTimes.filterByTimes(listAll, timesSpec);
   const noDataDates = [...new Set(rows.filter((x) => x.kpi === 'noData').map((x) => x.date))].sort();
 
   const format = String(req.query.format || '').toLowerCase();
@@ -1422,7 +1427,7 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
       TILE_LABEL[x.tile] || x.kpiLabel, x.noteText || '', x.session === 'First half' ? '1st half' : x.session === 'Second half' ? '2nd half' : '', x.halfLeaveText ? `${x.halfLeaveText.replace('Half day leave: ', '')}${x.halfLeaveHalf ? ` (${x.halfLeaveHalf})` : ''}` : '', x.halfLeaveBy || '', x.lateDay ? 'Yes' : '', x.lateDay ? (x.latePermissionText || 'Not explained') : '', x.workedOnOff ? 'Yes' : '', x.reason,
       x.designation, x.workLocation, x.punchCount, x.punchTimesText, x.intervalText]);
     const picked = tile ? (note ? dayKpi.NOTE_LABEL[note] : TILE_LABEL[tile]) : (kpi ? dayKpi.KPI_LABEL[kpi] : '');
-    const tagKey = [picked, earlyQ ? 'Early logout' : '', hoursQ ? (hoursQ === 'full' ? `${fullHours} hours or more` : `less than ${fullHours} hours`) : ''].filter(Boolean).join(' ');
+    const tagKey = [picked, earlyQ ? 'Early logout' : '', hoursQ ? (hoursQ === 'full' ? `${fullHours} hours or more` : `less than ${fullHours} hours`) : '', attTimes.timesWords(timesSpec)].filter(Boolean).join(' ');
     const tag = `${tagKey ? `${tagKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${from === to ? from : `${from}_to_${to}`}`;
     return sendTabular(res, format, `attendance-${tag}`, headers, data, 'Attendance');
   }

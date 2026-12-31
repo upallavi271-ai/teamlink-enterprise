@@ -115,6 +115,16 @@ const t12 = (t) => (t ? clock12(String(t).slice(0, 5)) : '—');
 const nth = (n) => { const sfx = ['th', 'st', 'nd', 'rd']; const v = n % 100; return `${n}${sfx[(v - 20) % 10] || sfx[v] || sfx[0]}`; };
 const LATE_STATE = { approved: ['Approved', 'green'], pending: ['Waiting', 'orange'], rejected: ['Rejected', 'red'], none: ['Not explained', 'red'] };
 const LATE_MINS = [1, 2, 3, 4, 5];
+// HOW MANY TIMES (founder 2026-12-31: "Absent - 1 absent, 2 absents, 3 absents ... same for Half day, Leave, Late coming, Early logout"): under a card of a
+// period of more than one day the people are split by how many of its days each has. '' = 1 or more (everybody listed), 'eq:2' = exactly 2, 'ge:3' = 3 or more.
+// The server's Excel takes the same choice (?times=, backend utils/attendanceTimes.js).
+const TIMES_CHOICES = [['', '1 or more'], ['eq:1', 'Exactly 1'], ['eq:2', 'Exactly 2'], ['eq:3', 'Exactly 3'], ['ge:2', '2 or more'], ['ge:3', '3 or more'], ['ge:5', '5 or more'], ['ge:10', '10 or more']];
+const timesHas = (key, n) => {
+  if (!key) return true;
+  const [op, v] = String(key).split(':');
+  return op === 'eq' ? n === Number(v) : n >= Number(v);
+};
+const timesText = (key) => `${(TIMES_CHOICES.find(([k]) => k === key) || ['', ''])[1]} ${key === 'eq:1' ? 'time' : 'times'}`;
 
 // `preset` = { from, to, q, tile, n }: the Monthly summary opened this period / person / count here (n changes each time).
 // `onOpenSummary` draws the calendar button that opens the Monthly summary.
@@ -136,6 +146,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   const [late, setLate] = useState(null); // the late counts of the period below
   const [early, setEarly] = useState(''); // '' | '1': only the days the person left early
   const [hours, setHours] = useState(''); // '' | 'full' | 'short': the full-day hours done, or not
+  const [times, setTimes] = useState(''); // '' | 'eq:N' | 'ge:N': only the people with that many of the days listed below (founder 2026-12-31)
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -184,6 +195,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     if (emp && data && !(data.facets?.employeeId || []).some((o) => o.value === emp)) setEmp('');
     if (how && data && !(data.facets?.how || []).some((o) => o.value === how)) setHow('');
   }, [data, emp, how]);
+  // a new card, filter, period or person starts again from "1 or more"
+  useEffect(() => { setTimes(''); }, [pick.kpi, pick.part, pick.note, pick.leave, early, hours, from, to, dept, emp, how, src, lateMin]);
 
   const rowsAll = (data && data.rows) || [];
   const match = (x) => {
@@ -198,7 +211,14 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   const s = q.trim().toLowerCase();
   const isEarly = (x) => !early || !!x.leftEarly;
   const isHours = (x) => !hours || x.hoursBand === hours;
-  const list = rowsAll.filter((x) => match(x) && isEarly(x) && isHours(x) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
+  // HOW MANY TIMES: counted on the days the card / filters above list (before the search box), so the number on a choice is the people the list then shows.
+  // Only for a period of more than one day, and not while the Late coming people list is open.
+  const baseList = rowsAll.filter((x) => match(x) && isEarly(x) && isHours(x));
+  const countable = !!data && !data.single && !lateMin && !!((pick.kpi && !(pick.kpi === 'present' && !pick.note)) || early || hours);
+  const perPerson = new Map();
+  baseList.forEach((x) => perPerson.set(x.employeeId, (perPerson.get(x.employeeId) || 0) + 1));
+  const timesOn = countable ? times : '';
+  const list = baseList.filter((x) => timesHas(timesOn, perPerson.get(x.employeeId)) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
   const fullHours = data?.rule?.fullHours || 9;
   // each option is counted with the OTHER of the two filters on, like the other filters here
   const earlyCount = rowsAll.filter((x) => x.leftEarly && isHours(x)).length;
@@ -228,8 +248,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   async function exportExcel() {
     setBusy(true); setSaved('');
     try {
-      const params = { from, to, ...(dept ? { department: dept } : {}), ...(emp ? { employeeId: emp } : {}), ...(how ? { how } : {}), ...(early ? { early } : {}), ...(hours ? { hours } : {}), ...(pick.kpi ? { tile: pick.kpi, ...(pick.note ? { note: pick.note } : {}), ...(pick.leave ? { leave: pick.leave } : {}), part: pick.part } : {}), format: 'xlsx' };
-      const tagName = [pick.kpi ? (pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]) : '', dayFilterName].filter(Boolean).join(' ');
+      const params = { from, to, ...(dept ? { department: dept } : {}), ...(emp ? { employeeId: emp } : {}), ...(how ? { how } : {}), ...(early ? { early } : {}), ...(hours ? { hours } : {}), ...(pick.kpi ? { tile: pick.kpi, ...(pick.note ? { note: pick.note } : {}), ...(pick.leave ? { leave: pick.leave } : {}), part: pick.part } : {}), ...(timesOn ? { times: timesOn } : {}), format: 'xlsx' };
+      const tagName = [pick.kpi ? (pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]) : '', dayFilterName, timesOn ? timesText(timesOn) : ''].filter(Boolean).join(' ');
       const name = `attendance-${tagName ? `${tagName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${from === to ? from : `${from}_to_${to}`}.xlsx`;
       await downloadFrom('/attendance/kpi-report', params, name);
       setSaved(`Saved ${name}`);
@@ -274,6 +294,13 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     ? `${NAME[pick.kpi]}${pick.note ? ` — ${NOTE_NAME[pick.note]}` : ''}${pick.leave ? ` — half day leave: ${LEAVE_NAME[pick.leave]}` : ''}${pick.part ? ` — ${(CARDS.find((k) => k.key === pick.kpi).parts || []).find(([v]) => v === pick.part)?.[1] || ''}` : ''}`
     : 'Everyone (headcount)';
   const r = data && data.rule;
+  const baseName = dayFilterName ? (pick.kpi ? `${listTitle} · ${dayFilterName}` : dayFilterName) : listTitle;
+  const listName = timesOn ? `${baseName} · ${timesText(timesOn)}` : baseName;
+  const listPeople = new Set(list.map((x) => x.employeeId)).size;
+  // a choice nobody has is hidden (the chosen one and "1 or more" always stay)
+  const timesOptions = TIMES_CHOICES
+    .map(([key, label]) => ({ key, label, people: [...perPerson.values()].filter((n) => timesHas(key, n)).length }))
+    .filter((o) => o.key === '' || o.key === timesOn || o.people > 0);
 
   return (
     <div className="att-kr">
@@ -437,6 +464,19 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
             {data.workedOnOff ? <> <b>{data.workedOnOff}</b> worked on a week off / holiday (counted in Present etc., tagged in the list).</> : null}
           </div>
 
+          {countable && perPerson.size > 0 && (
+            <div className="att-kr-times" data-testid="count-filter" role="group" aria-label="People by how many of these days they have">
+              <span className="small-muted"><b>{baseName}</b> — people with it this many times in {rangeLabel(mode, from, to)}:</span>
+              <span className="att-kr-parts">
+                {timesOptions.map((o) => (
+                  <button key={o.key || 'any'} type="button" className={`att-kr-part${timesOn === o.key ? ' on' : ''}`} aria-pressed={timesOn === o.key}
+                    title={`${o.people} ${o.people === 1 ? 'person has' : 'people have'} ${o.label.toLowerCase()} of these days. Click to list them.`} onClick={() => setTimes(o.key)}>
+                    {o.label} <b>{o.people}</b>
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
           {lateMin && (
             <div className="att-kr-list" id="att-kr-late" style={{ scrollMarginTop: 96 }}>
               <div className="att-kr-list-head">
@@ -472,7 +512,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
           )}
           {!lateMin && <div className="att-kr-list" id="att-kr-days">
             <div className="att-kr-list-head">
-              <b>{dayFilterName ? (pick.kpi ? `${listTitle} · ${dayFilterName}` : dayFilterName) : listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'}{dayFilterName && !data.single ? ` · ${new Set(list.map((x) => x.employeeId)).size} people` : ''} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
+              <b>{listName}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'}{(dayFilterName || timesOn) && !data.single ? ` · ${listPeople} ${listPeople === 1 ? 'person' : 'people'}` : ''} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
               {(pick.kpi || dayFilterName) && <button type="button" className="btn btn-sm" onClick={() => { setPick(noPick); clearDayFilters(); }}>Show all days</button>}
               <input type="search" placeholder="Search name, ID, department, designation" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
             </div>
