@@ -521,6 +521,11 @@ function agreementIsSigned(code) {
   return ['SIGNED', 'ACTIVE'].includes(normalizeAgreementStatus(code));
 }
 // The requirement gate. Only ACTIVE lets a client requirement go live.
+// TL CHECK IS ONLY FOR PEOPLE WAITING FOR IT (2026-12-31): one bulk click had moved already Selected people back to BDE Review.
+// The words are what the bulk TL check writes: a screen opened before this fix is held by them too.
+const BEFORE_BDE_STAGES = ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW'];
+const isBulkTlCheck = (body) => !!body && (body.tlCheck === true || /Checked by the team lead together with others/.test(String(body.comment || '')));
+
 function agreementIsActive(code) {
   return normalizeAgreementStatus(code) === 'ACTIVE';
 }
@@ -1015,6 +1020,7 @@ function stageLabelFor(code, { internal = false } = {}) {
 }
 
 module.exports = {
+  BEFORE_BDE_STAGES, isBulkTlCheck,
   // THE ACTUAL WORKFLOW stage groups (see the block above module.exports).
   PRE_ATS_SOURCES,
   HR_SOURCING_SOURCE,

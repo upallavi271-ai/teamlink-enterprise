@@ -328,6 +328,7 @@ async function bulkPreview(user, body) {
       if (kind === 'application-stage') {
         if (refusal) { out.skipped.push({ id: a.id, name, reason: (refusal.body && refusal.body.error) || 'You may not move people to this step' }); continue; }
         if (a.stage === target) { out.skipped.push({ id: a.id, name, reason: `Already at ${V.stageLabel(target)}` }); continue; }
+        if (V.isBulkTlCheck(body) && !V.BEFORE_BDE_STAGES.includes(a.stage)) { out.skipped.push({ id: a.id, name, reason: `Already past TL check (${V.stageLabel(a.stage)})` }); continue; }
         if (['JOINED', 'HIRED'].includes(a.stage) && target !== a.stage) { out.skipped.push({ id: a.id, name, reason: `Already placed (${V.stageLabel(a.stage)})` }); continue; }
         out.willMove.push({ id: a.id, name, from: V.stageLabel(a.stage), to: V.stageLabel(target) });
       } else if (a.ownerRecruiterId === body.recruiterId) out.skipped.push({ id: a.id, name, reason: 'Already with that recruiter' });

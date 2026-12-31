@@ -1439,6 +1439,8 @@ router.post('/bulk', async (req, res, next) => {
 
       if (action === 'stage') {
         if (app.stage === b.stage) { results.push({ ...base, ok: false, skipped: true, error: `Already at ${stageLabel(b.stage)}` }); continue; }
+        const V = require('../utils/atsVocab'); // eslint-disable-line global-require
+        if (V.isBulkTlCheck(b) && !V.BEFORE_BDE_STAGES.includes(app.stage)) { results.push({ ...base, ok: false, skipped: true, error: `Already past TL check (${stageLabel(app.stage)})` }); continue; }
         // eslint-disable-next-line no-await-in-loop
         const out = await applyStageMove(user, app.id, {
           stage: b.stage,

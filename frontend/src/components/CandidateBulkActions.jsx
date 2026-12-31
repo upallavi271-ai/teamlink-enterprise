@@ -94,7 +94,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
     if (kind === 'tlcheck') {
       const line = VERIFY_CHECKS.map(([k, label]) => `${label.split(' ')[0]} ${ticks[k] ? '✓' : '✗'}`).join(' · ');
       const note = String(form.comment || '').trim();
-      return { action: 'stage', stage: 'WITH_BDE', comment: `Verify checklist — ${line}${note ? `. Note: ${note}` : ''}. Checked by the team lead together with others: sent to BDE Review.` };
+      return { action: 'stage', stage: 'WITH_BDE', tlCheck: true, comment: `Verify checklist — ${line}${note ? `. Note: ${note}` : ''}. Checked by the team lead together with others: sent to BDE Review.` };
     }
     // Interview scheduled needs its date and time (founder 2026-11-26: the day-before reminders run off it)
     if (kind === 'stage') return { action: 'stage', stage: form.stage, comment: form.comment, ...(form.stage === 'INTERVIEW_SCHEDULED' && form.interviewAt ? { interviewAt: new Date(form.interviewAt).toISOString() } : {}) };
@@ -237,6 +237,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
     kind: kind === 'assign' ? 'application-assign' : 'application-stage',
     stage: { stage: form.stage, tlcheck: 'WITH_BDE', interview: 'INTERVIEW_SCHEDULED', hold: 'HOLD', reject: 'REJECTED' }[kind],
     recruiterId: form.recruiterId,
+    tlCheck: kind === 'tlcheck',
     applicationIds: items.filter((x) => x.latestApplicationId).map((x) => x.latestApplicationId),
     candidateIds: items.filter((x) => !x.latestApplicationId).map((x) => x.id),
   });
