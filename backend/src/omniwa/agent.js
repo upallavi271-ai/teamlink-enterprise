@@ -982,14 +982,14 @@ async function runTurnInner(row, defaults, now = Date.now()) {
   const wished = (await S.q('SELECT json_extract(NULLIF(collected, \'\'), \'$.ny\') ny FROM "OmniWaConv" WHERE id = ?', conv.id).catch(() => [{ ny: 1 }]))[0];
   const NY = require('./newYear'); // eslint-disable-line global-require
   const wish = wished && String(wished.ny || '') !== String(NY.kind(now)) ? NY.wish({ input, phone: conv.e164, employer: bdeNumber, ctx, now }) : '';
-  if (wish) reply = `${wish}\n\n${reply}`;
+  // as its own message, before the reply (founder: not stuck on top of it); the reply stays the last thing in the chat
+  if (wish && (await sendText(conv, wish)).ok) await S.run('UPDATE "OmniWaConv" SET collected = json_set(COALESCE(NULLIF(collected, \'\'), \'{}\'), \'$.ny\', ?) WHERE id = ?', NY.kind(now), conv.id).catch(() => {});
   const sent = await sendText(conv, reply);
   if (!sent.ok) {
     await handoff(conv, `The AI reply could not be sent: ${sent.error}`, now);
     await stamp('send_failed', { calls, output: reply, error: sent.error, ms, model: cfg.model });
     return { handoff: 'send_failed' };
   }
-  if (wish) await S.run('UPDATE "OmniWaConv" SET collected = json_set(COALESCE(NULLIF(collected, \'\'), \'{}\'), \'$.ny\', ?) WHERE id = ?', NY.kind(now), conv.id).catch(() => {});
   // only the model's own replies count against the limit: a list or a question from TeamLink costs nothing
   await S.run('UPDATE "OmniWaConv" SET aiTurns = aiTurns + ?, aiStartedAt = COALESCE(aiStartedAt, ?), lastAiAt = ?, updatedAt = ? WHERE id = ?', got.written ? 0 : 1, now, now, now, conv.id);
   if (ctx.notInterested) await S.run('UPDATE "OmniWaConv" SET state = \'not_interested\', updatedAt = ? WHERE id = ?', now, conv.id);
