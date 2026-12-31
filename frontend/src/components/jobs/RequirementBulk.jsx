@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../api';
 import Modal from '../Modal.jsx';
 import Combo from '../Combo.jsx';
 import { PRIORITY_CHOICES, priorityLabel } from './reqFormat.jsx';
-import { TlOptions, RecruiterOptions, RecruiterMulti, leastBusyTl } from './assignPeople.jsx';
+import { TlOptions, RecruiterOptions, RecruiterMulti, leastBusyTl, useTeamLock } from './assignPeople.jsx';
 import TlChecklist from './TlChecklist.jsx'; // several team leads as checkboxes (2026-10-14)
 import './jobops.css';
 import { BulkPreview } from '../ats/AtsWork.jsx'; // "Who will move" before the action (Extra 763)
@@ -61,8 +61,18 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
   const rr = useResponseRecipients(rrJob, { options: true });
   const [rcpt, setRcpt] = useState(null); // null = follow the picked recruiters
   const [rcptWhy, setRcptWhy] = useState('');
+  // THE OTHER TEAM'S RECRUITERS ON THIS JOB (own-team rule, owner 2026-12-31): shown locked; this login's own people already on it start ticked, so unticking removes them
+  const teamLock = useTeamLock(rrJob);
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !teamLock.ready) return;
+    prefilled.current = true;
+    if (teamLock.lockedIds.length && teamLock.ownOnJob.length) setUserIds(teamLock.ownOnJob);
+  }, [teamLock]);
   const rrOn = !!(rrJob && rr.data && rr.data.canChange);
-  const rrIds = rcpt === null ? (rr.data && rr.data.set ? rr.data.ids : userIds) : rcpt;
+  // the other team's recruiters on the job always stay ticked (own-team rule, owner 2026-12-31)
+  const rrLocked = (rr.data && rr.data.lockedIds) || [];
+  const rrIds = [...new Set([...rrLocked, ...(rcpt === null ? (rr.data && rr.data.set ? rr.data.ids : userIds) : rcpt)])];
   const rrChanged = rrOn && !(rr.data.ids.length === rrIds.length && rr.data.ids.every((x) => rrIds.includes(x)));
   const rrNeedWhy = rrChanged && rr.data.set;
 
@@ -124,7 +134,7 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
         targetName = res.data.targetName || targetName;
       }
       // a recruiter of another team lead on the job is added BESIDE the one already on it: who receives the responses is not rewritten to the new person
-      const addedBeside = all.some((x) => x.ok && x.addedBeside);
+      const addedBeside = all.some((x) => x.ok && (x.addedBeside || x.ownTeamSet));
       if (rrOn && rrChanged && !(addedBeside && rcpt === null) && all.some((x) => x.ok)) {
         try {
           await api.put(`/requirements/${rrJob}/response-recipients`, { userIds: rrIds, reason: rcptWhy.trim() || 'Set with Assign recruiter' });
@@ -175,6 +185,7 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
         <div className="jobops">
           <div className="jobops-done" role="status">{undone || headline}</div>
           {!undone && assign && okRows.some((x) => x.addedBeside) && <div className="small-muted">Added beside the recruiter already on the job. Nobody was taken off and no candidate moved.</div>}
+          {!undone && assign && okRows.some((x) => x.ownTeamSet) && <div className="small-muted">Only your team's recruiters were changed. The other team's stayed, and no candidate moved.</div>}
           {!undone && assign && okRows.length > 0 && <div className="small-muted">You can undo this for 24 hours.</div>}
           {bad.length > 0 && (
             <details className="jobops-left" open={bad.length <= 5}>
@@ -251,6 +262,7 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
                   value={{ recruiterId: userIds[0] || '', recruiterIds: userIds.slice(1) }}
                   onChange={(r) => setUserIds([r.recruiterId, ...r.recruiterIds].filter(Boolean))}
                 />
+                {teamLock.locked.length > 0 && <div className="small-muted">{`Other team on this job (only their team lead changes them): ${teamLock.locked.map((p) => p.name).join(', ')}`}</div>}
               </div>
             )}
             {!several && (
@@ -294,7 +306,7 @@ export default function RequirementBulk({ kind, items, onClose, onDone }) {
                 <div className="small-muted" style={{ marginBottom: 6 }}>
                   The people who apply by themselves (Job Portal, careers page, job boards, WhatsApp / AI apply links) go to these recruiters, one by one in turn. The recruiters above work and source the job.
                 </div>
-                <RecipientsChecklist groups={rr.data.options || null} value={rrIds} onChange={(v) => setRcpt(v)} assignedIds={userIds} />
+                <RecipientsChecklist groups={rr.data.options || null} value={rrIds} onChange={(v) => setRcpt(v)} assignedIds={userIds} lockedIds={rr.data.lockedIds || []} />
                 {rrIds.length === 0 && <div className="error-text">Tick at least one recruiter who receives the responses.</div>}
                 {rrNeedWhy && (
                   <label className="field" style={{ marginTop: 6 }}>

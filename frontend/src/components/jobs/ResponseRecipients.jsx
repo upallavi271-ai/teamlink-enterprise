@@ -27,17 +27,19 @@ export function useResponseRecipients(jobId, { options = false } = {}) {
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 export const namesLine = (people) => (people || []).map((p) => `${p.name}${p.left ? ' (left)' : ''}`).join(', ');
 
-export function RecipientsChecklist({ groups, value, onChange, assignedIds = [], disabled = false, quickPick = true, label = 'Responses to' }) {
+export function RecipientsChecklist({ groups, value, onChange, assignedIds = [], disabled = false, quickPick = true, label = 'Responses to', lockedIds = [] }) {
   const all = useMemo(() => (groups || []).flatMap((g) => g.people), [groups]);
   const assignedHere = all.filter((p) => assignedIds.includes(p.id)).map((p) => p.id);
-  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  // the other team lead's recruiters (own-team rule, owner 2026-12-31): ticked and locked, whatever is ticked or cleared around them
+  const keepLocked = (v) => [...new Set([...lockedIds, ...v.filter((id) => !lockedIds.includes(id))])];
+  const toggle = (id) => { if (!lockedIds.includes(id)) onChange(keepLocked(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])); };
   return (
     <div className="field rr-list">
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-        {quickPick && <button type="button" className="btn btn-sm" disabled={disabled || !assignedHere.length} onClick={() => onChange([...new Set(assignedHere)])} title={assignedHere.length ? 'Tick exactly the recruiters assigned to this job' : 'No recruiter is assigned to this job yet'}>
+        {quickPick && <button type="button" className="btn btn-sm" disabled={disabled || !assignedHere.length} onClick={() => onChange(keepLocked([...new Set(assignedHere)]))} title={assignedHere.length ? 'Tick exactly the recruiters assigned to this job' : 'No recruiter is assigned to this job yet'}>
           All assigned recruiters
         </button>}
-        {quickPick && value.length > 0 && <button type="button" className="btn btn-sm btn-ghost" disabled={disabled} onClick={() => onChange([])}>Clear</button>}
+        {quickPick && value.length > 0 && <button type="button" className="btn btn-sm btn-ghost" disabled={disabled} onClick={() => onChange(keepLocked([]))}>Clear</button>}
         <span className="small-muted">{`${value.length} ticked`}</span>
       </div>
       <div style={{ maxHeight: 240, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 8, padding: 8 }}>
@@ -48,10 +50,11 @@ export function RecipientsChecklist({ groups, value, onChange, assignedIds = [],
             {(groups.length > 1 || g.key !== 'mine') && <div className="small-muted" style={{ fontWeight: 600, margin: '2px 0' }}>{g.label}</div>}
             {g.people.map((p) => (
               <label key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400, padding: '3px 0' }}>
-                <input type="checkbox" checked={value.includes(p.id)} disabled={disabled} onChange={() => toggle(p.id)} style={{ width: 'auto' }} aria-label={`${label} ${p.name}`} />
+                <input type="checkbox" checked={value.includes(p.id)} disabled={disabled || lockedIds.includes(p.id)} onChange={() => toggle(p.id)} style={{ width: 'auto' }} aria-label={`${label} ${p.name}`} />
                 <span>{p.name}</span>
                 {p.seat && <span className="small-muted">{p.seat}</span>}
                 {p.assigned && <span className="chip" style={{ fontSize: 11 }}>assigned</span>}
+                {lockedIds.includes(p.id) && <span className="chip" style={{ fontSize: 11 }}>other team</span>}
               </label>
             ))}
           </div>
@@ -129,14 +132,14 @@ export function PostRecipientsStep({ job, canAssign = false, onDone, nextLabel =
         <div style={{ marginBottom: 14 }}>
           <h4 style={{ margin: '0 0 2px' }}>Assigned recruiters</h4>
           <div className="small-muted" style={{ marginBottom: 6 }}>They work this job and source for it, as before.</div>
-          <RecipientsChecklist groups={data.options || []} value={assigned || []} onChange={setAssigned} assignedIds={data.assignedIds || []} quickPick={false} label="Assign" />
+          <RecipientsChecklist groups={data.options || []} value={assigned || []} onChange={setAssigned} assignedIds={data.assignedIds || []} quickPick={false} label="Assign" lockedIds={data.lockedIds || []} />
         </div>
       )}
       <h4 style={{ margin: '0 0 2px' }}>Who receives the responses</h4>
       <div className="small-muted" style={{ marginBottom: 6 }}>
         The people who apply by themselves (on the Job Portal, our careers page, Naukri, Indeed, LinkedIn and the other job boards, or a WhatsApp / AI apply link) go to these recruiters, one by one in turn. Needed before posting.
       </div>
-      <RecipientsChecklist groups={groups} value={ticks} onChange={(v) => { setTicks(v); setErr(''); }} assignedIds={canAssign && assigned ? assigned : (data.assignedIds || [])} />
+      <RecipientsChecklist groups={groups} value={ticks} lockedIds={data.lockedIds || []} onChange={(v) => { setTicks(v); setErr(''); }} assignedIds={canAssign && assigned ? assigned : (data.assignedIds || [])} />
       {changedList && (
         <label className="field" style={{ marginTop: 8 }}>
           <span>Why the change</span>

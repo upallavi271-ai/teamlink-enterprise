@@ -21,7 +21,7 @@ const badgesOf = (p) => [
   ...(p.leastBusy ? [{ text: 'Least busy', tone: 'best' }] : []),
 ];
 
-export default function RecruiterChecklist({ bench, keep = [], value, onChange, disabled = false }) {
+export default function RecruiterChecklist({ bench, keep = [], value, onChange, disabled = false, lockedIds = [] }) {
   const [q, setQ] = useState('');
   const list = [value.recruiterId, ...(value.recruiterIds || [])].filter(Boolean);
   const groups = useMemo(() => {
@@ -35,11 +35,17 @@ export default function RecruiterChecklist({ bench, keep = [], value, onChange, 
     .map((g) => ({ ...g, rows: g.people.filter((p) => matchesText(`${p.name} ${g.label}`, q)) }))
     .filter((g) => g.rows.length);
   const shownIds = shownGroups.flatMap((g) => g.rows.map((p) => p.id));
-  const set = (next) => onChange({ recruiterId: next[0] || '', recruiterIds: next.slice(1) });
-  const toggle = (id) => { if (!disabled) set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]); };
+  // the other team's recruiters already on the job (own-team rule) stay first and cannot be ticked off or added here
+  const locked = useMemo(() => new Set(lockedIds), [lockedIds]);
+  const set = (next) => {
+    const all = [...list.filter((x) => locked.has(x)), ...next.filter((x) => !locked.has(x))];
+    onChange({ recruiterId: all[0] || '', recruiterIds: all.slice(1) });
+  };
+  const toggle = (id) => { if (!disabled && !locked.has(id)) set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]); };
   const addMany = (ids) => set([...list, ...ids.filter((i) => !list.includes(i))]);
   const toggleTeam = (g) => {
-    const ids = g.rows.map((p) => p.id);
+    const ids = g.rows.map((p) => p.id).filter((i) => !locked.has(i));
+    if (!ids.length) return;
     if (ids.every((i) => list.includes(i))) set(list.filter((x) => !ids.includes(x)));
     else addMany(ids);
   };
@@ -72,6 +78,7 @@ export default function RecruiterChecklist({ bench, keep = [], value, onChange, 
       groupAria={(l) => `Select all in ${l}`}
       emptyText={q.trim() ? noMatchText(q) : 'No recruiters in this team yet.'}
       mainLabel='Recruiters, least busy first'
+      lockedIds={lockedIds}
     />
   );
 }

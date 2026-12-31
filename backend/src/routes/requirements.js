@@ -1860,6 +1860,38 @@ async function teamOfTl(tlId) {
 const inTeam = (team, person) => !!team && (team.ids.includes(person.id)
   || (!team.ids.length && personDepartments(person).some((d) => team.departments.includes(d))));
 
+// THE OWN-TEAM RULE (owner 2026-12-31; REQ-0961: Bhavana's Assign recruiter left Koushik's responses on her recruiter Priyanka. "Her own team's recruiters she
+// assigns and removes; the Medical team's recruiters only Keerthana"). Where a job names SEVERAL team leads (the shared Medical clients: Keerthana main, Bhavana also
+// assigned), a team lead - the role TL - sets only the recruiters of their OWN team on it. The recruiters of another named team lead who are already on it stay
+// as they are (and stay main), and a recruiter of that team is not added by this one: only that team lead does. Admin / Super Admin / Manager / STL and the BDE
+// team lead are not held to it. null = the rule does not apply (also: a TL with no named team, or a job with no other team lead whose team is named).
+// -> { isLocked(id), lockedBy: Map(recruiterId -> tlId) }
+async function ownTeamLock(user, r) {
+  const s = scopeOf(user);
+  if (!r || s.global || s.atsRole !== 'TL' || isBdeTlUser(user)) return null;
+  const mine = await teamOfTl(user.id);
+  if (!mine || !mine.ids.length) return null;
+  const own = new Set([...mine.ids, ...((await leftPartnerTeams(user.id)).ids)]);
+  const others = [...new Set([r.tlId, ...RT.tlsOf(r)].filter((id) => id && id !== user.id))];
+  const lockedBy = new Map();
+  for (const tid of others) { // eslint-disable-line no-restricted-syntax
+    // eslint-disable-next-line no-await-in-loop
+    const team = await teamOfTl(tid);
+    (team ? team.ids : []).forEach((id) => { if (!own.has(id) && !lockedBy.has(id)) lockedBy.set(id, tid); });
+  }
+  return lockedBy.size ? { isLocked: (id) => lockedBy.has(id), lockedBy } : null;
+}
+// The recruiter list after the rule: the locked ones already on the job stay (first; their main recruiter stays main), then this team lead's own picks.
+// wanted = [main, ...others] as asked. refused = another team lead's recruiters who are not already on the job. -> { all, main, co, refused }
+function ownTeamMerge(lock, onBefore, mainBefore, wanted) {
+  const keep = onBefore.filter((id) => lock.isLocked(id));
+  const refused = wanted.filter((id) => lock.isLocked(id) && !keep.includes(id));
+  const mine = wanted.filter((id) => !lock.isLocked(id));
+  const all = [...new Set([...keep, ...mine])];
+  const main = mainBefore && keep.includes(mainBefore) ? mainBefore : (mine[0] || all[0] || null);
+  return { all, main, co: all.filter((id) => id !== main), refused };
+}
+
 // THE OTHER MEDICAL DESK'S RECRUITERS ON A SHARED MEDICAL CLIENT (owner 2026-12-30: an Admin gave REQ-0962 of Nova, a Medical job, to Neha of the
 // Manufacturing desk and was told "not in its team lead's team", so the job stayed with no recruiter and nobody could add candidates). On the shared
 // clients (utils/nonItClients.js) both Medical desks work every job, so a recruiter of either desk fits it, whoever gives it: an Admin / Manager as
@@ -2259,9 +2291,30 @@ router.post('/bulk', async (req, res, next) => {
         });
         continue;
       }
+      // THE OWN-TEAM RULE (owner 2026-12-31, ownTeamLock above): on a job that names several team leads this team lead sets only their OWN team's recruiters - the
+      // other team lead's recruiters already on it stay (and stay main), nobody's candidates move (the crossDesk path below), and the other team's recruiters are not added.
+      let ownSet = null;
+      if (action === 'assign-recruiter' && r.tlId) {
+        // eslint-disable-next-line no-await-in-loop
+        const lock = await ownTeamLock(user, r);
+        if (lock) {
+          const onNow = [r.recruiterId, ...csv(r.recruiterIds)].filter(Boolean);
+          const merged = ownTeamMerge(lock, onNow, r.recruiterId, (targets || [target]).map((t) => t.id));
+          if (merged.refused.length) {
+            const names = (targets || [target]).filter((t) => merged.refused.includes(t.id)).map((t) => t.name).join(', ');
+            results.push({ ...base, ok: false, error: `${names} ${merged.refused.length === 1 ? 'is' : 'are'} in another team lead's team. Only that team lead adds them to this job.` });
+            continue;
+          }
+          if (onNow.some((id) => lock.isLocked(id))) {
+            if (merged.main === (r.recruiterId || null) && merged.co.join(',') === csv(r.recruiterIds).join(',')) { results.push({ ...base, ok: false, skipped: true, error: `Already with ${(targets || [target]).map((t) => t.name).join(', ')}` }); continue; }
+            ownSet = merged;
+            crossDesk = true;
+          }
+        }
+      }
       const data = { [field]: target.id };
       if (teamIds && action !== 'assign-tl') data.recruiterIds = teamIds.slice(1).join(',') || null;
-      if (crossDesk) {
+      if (ownSet) { data.recruiterId = ownSet.main; data.recruiterIds = ownSet.co.join(',') || null; } else if (crossDesk) {
         // beside the recruiters already on it: the main one stays (a job with none takes this desk's first pick as its main recruiter)
         const picks = teamIds || [target.id];
         const on = [r.recruiterId, ...csv(r.recruiterIds)].filter(Boolean);
@@ -2323,7 +2376,7 @@ router.post('/bulk', async (req, res, next) => {
       // eslint-disable-next-line no-await-in-loop
       await pushToPortal(updated, { user, trigger: 'status', prevStatus: r.status });
       results.push({
-        ...base, ok: true, to: (tlTargets || targets) ? (tlTargets || targets).map((t) => t.name).join(', ') : target.name, ...(beside && r.recruiterId ? { addedBeside: true } : {}),
+        ...base, ok: true, to: (tlTargets || targets) ? (tlTargets || targets).map((t) => t.name).join(', ') : target.name, ...(beside && r.recruiterId ? { addedBeside: true } : {}), ...(ownSet ? { ownTeamSet: true } : {}),
       });
     }
     const undoId = undoRows.length
@@ -4184,6 +4237,26 @@ router.post('/:id/assign', requirePerm('ats', 'requirements', 'Requirement Detai
 
   if (before.internal && ((data.tlId && data.tlId !== before.tlId) || (wantTlExtras && wantTlExtras.length))) return res.status(400).json({ error: INTERNAL_NO_TL });
 
+  // THE OWN-TEAM RULE (owner 2026-12-31, ownTeamLock): a team lead named on a job with another team lead changes only their OWN team's recruiters here. The other
+  // team lead's recruiters already on it stay (their main recruiter stays main), nobody's candidates move, and the other team's recruiters are not added.
+  let ownTeamKept = false;
+  if (data.recruiterId !== undefined || data.recruiterIds !== undefined) {
+    const lock = await ownTeamLock(req.user, before);
+    if (lock) {
+      const onNow = [before.recruiterId, ...csv(before.recruiterIds)].filter(Boolean);
+      const wantMain = data.recruiterId !== undefined ? data.recruiterId : before.recruiterId;
+      const wantCo = data.recruiterIds !== undefined ? csv(data.recruiterIds) : csv(before.recruiterIds);
+      const merged = ownTeamMerge(lock, onNow, before.recruiterId, [wantMain, ...wantCo].filter(Boolean));
+      if (merged.refused.length) {
+        const who = await prisma.user.findMany({ where: { id: { in: merged.refused } }, select: { name: true } });
+        return res.status(400).json({ error: `${who.map((p) => p.name).join(', ')} ${who.length === 1 ? 'is' : 'are'} in another team lead's team. Only that team lead adds them to this job.` });
+      }
+      data.recruiterId = merged.main;
+      data.recruiterIds = merged.co.join(',') || null;
+      ownTeamKept = onNow.some((id) => lock.isLocked(id));
+    }
+  }
+
   // Assigning a recruiter to a live requirement advances the workflow.
   const willHaveRecruiter = (data.recruiterId !== undefined ? data.recruiterId : before.recruiterId)
     || csv(data.recruiterIds !== undefined ? data.recruiterIds : before.recruiterIds).length;
@@ -4210,7 +4283,8 @@ router.post('/:id/assign', requirePerm('ats', 'requirements', 'Requirement Detai
   // goes to the requirement's main recruiter now (utils/applicationOwner.js). Candidates of recruiters still on the job stay theirs.
   {
     // a handover, recorded per candidate; a Joined / Hired candidate stays with who placed them (utils/handover.js, 2026-11-10)
-    await require('../utils/handover').toDefaultOwner(requirement, { id: req.user.id, name: req.user.name }).catch(() => null); // eslint-disable-line global-require
+    // (a job that also has another team lead's recruiters: nobody's candidates move - owner 2026-12-31)
+    if (!ownTeamKept) await require('../utils/handover').toDefaultOwner(requirement, { id: req.user.id, name: req.user.name }).catch(() => null); // eslint-disable-line global-require
   }
   if (wantTlExtras !== undefined) await RT.setExtras(requirement.id, requirement.tlId, wantTlExtras);
   await logAudit({
@@ -4257,6 +4331,26 @@ async function assignOwnTeam(req, res, before) {
   await notifyAssignment(requirement, user.id);
   return res.json({ ...requirement, tlIds: RT.tlsOf(requirement) });
 }
+
+// WHO ON THIS JOB IS THE OTHER TEAM'S for this login (the own-team rule, ownTeamLock): the dialogs show them locked and tick the login's own people already on it.
+// -> { lockedIds, locked: [{ id, name, teamLead }], ownOnJob: [ids] }; empty for everyone the rule does not hold.
+router.get('/:id/team-lock', async (req, res, next) => {
+  try {
+    const r = req.requirement;
+    const lock = await ownTeamLock(req.user, r);
+    const on = [r.recruiterId, ...csv(r.recruiterIds)].filter(Boolean);
+    const lockedIds = lock ? on.filter(lock.isLocked) : [];
+    if (!lockedIds.length) return res.json({ lockedIds: [], locked: [], ownOnJob: [] });
+    const tlIds = [...new Set(lockedIds.map((id) => lock.lockedBy.get(id)))];
+    const people = await prisma.user.findMany({ where: { id: { in: [...lockedIds, ...tlIds] } }, select: { id: true, name: true } });
+    const nameOf = (id) => (people.find((p) => p.id === id) || {}).name || '';
+    return res.json({
+      lockedIds,
+      locked: lockedIds.map((id) => ({ id, name: nameOf(id), teamLead: nameOf(lock.lockedBy.get(id)) })),
+      ownOnJob: on.filter((id) => !lock.isLocked(id)),
+    });
+  } catch (e) { return next(e); }
+});
 
 // VIEW != APPROVE. Holding the approve action is not enough to open, hold or
 // close a requirement you can merely SEE — the same record-level rule the
@@ -4625,7 +4719,7 @@ router.post('/:id/generate-jd', require('../utils/postingGuard').requirePosting(
 // 2026-10-03 §5 / §16 / §22) — routes/jobLifecycleRoutes.js.
 require('./jobLifecycleRoutes')(router, { requirementPermissions, holdOnlyRole, pushToPortal, unsignedStop });
 // Who receives the responses of a job (founder 2026-11-20) - routes/responseRecipientsRoutes.js, utils/responseRecipients.js.
-require('./responseRecipientsRoutes')(router, { requirementPermissions, recruiterBench }); // eslint-disable-line global-require
+require('./responseRecipientsRoutes')(router, { requirementPermissions, recruiterBench, ownTeamLock }); // eslint-disable-line global-require
 
 module.exports = router;
 // ATS data I/O (utils/atsFacets.js): the filter options and their counts are

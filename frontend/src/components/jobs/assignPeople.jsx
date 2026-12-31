@@ -114,9 +114,25 @@ export function recruiterMultiOptions(bench, keep = []) {
   });
   return [...extra, ...groups.flatMap((g) => g.people.map((p) => opt(p, groups.length > 1 ? g.label : '')))];
 }
-export function RecruiterMulti({ bench, keep = [], value, onChange, disabled = false }) {
+export function RecruiterMulti({ bench, keep = [], value, onChange, disabled = false, lockedIds = [] }) {
   // 2026-10-14: checkboxes grouped by team (no dropdown) - components/jobs/RecruiterChecklist.jsx
-  return <RecruiterChecklist bench={bench} keep={keep} value={value} onChange={onChange} disabled={disabled} />;
+  return <RecruiterChecklist bench={bench} keep={keep} value={value} onChange={onChange} disabled={disabled} lockedIds={lockedIds} />;
+}
+
+// WHO ON A JOB IS THE OTHER TEAM'S for this login (own-team rule, owner 2026-12-31): GET /requirements/:id/team-lock.
+// { lockedIds, locked: [{ id, name, teamLead }], ownOnJob, ready } - all empty for a login the rule does not hold.
+const NO_LOCK = { lockedIds: [], locked: [], ownOnJob: [], ready: false };
+export function useTeamLock(jobId, enabled = true) {
+  const [lock, setLock] = useState(NO_LOCK);
+  useEffect(() => {
+    if (!jobId || !enabled) return undefined;
+    let live = true;
+    api.get(`/requirements/${jobId}/team-lock`)
+      .then((r) => { if (live) setLock({ lockedIds: r.data.lockedIds || [], locked: r.data.locked || [], ownOnJob: r.data.ownOnJob || [], ready: true }); })
+      .catch(() => { if (live) setLock({ ...NO_LOCK, ready: true }); });
+    return () => { live = false; };
+  }, [jobId, enabled]);
+  return lock;
 }
 
 // Every department's TLs. null while loading; [] if the server said no.
@@ -164,6 +180,7 @@ export function TeamPickers({ job, value, onChange, fallback = [] }) {
     ...((job.coRecruiters || []).map((c) => ({ id: c.id, name: c.name }))),
   ].filter(Boolean);
   const tlList = value.tlIds || (value.tlId ? [value.tlId] : []);
+  const teamLock = useTeamLock(job.id);
   return (
     <>
       {!job.internal && (
@@ -181,7 +198,7 @@ export function TeamPickers({ job, value, onChange, fallback = [] }) {
       )}
       <div className="field">
         <span>Recruiters</span>
-        <RecruiterMulti bench={bench} keep={keep} value={{ recruiterId: value.recruiterId, recruiterIds: value.recruiterIds || [] }} onChange={(r) => onChange({ ...value, ...r })} />
+        <RecruiterMulti bench={bench} keep={keep} value={{ recruiterId: value.recruiterId, recruiterIds: value.recruiterIds || [] }} onChange={(r) => onChange({ ...value, ...r })} lockedIds={teamLock.lockedIds} />
       </div>
     </>
   );

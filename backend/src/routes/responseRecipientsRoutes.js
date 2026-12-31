@@ -22,7 +22,7 @@ const LEFT = ['Exited', 'Relieved', 'Terminated'];
 const isClient = (u) => [u.role, u.atsRole].includes('CLIENT') || [u.role, u.atsRole].includes('CANDIDATE');
 const NOT_YOURS = 'Only the job\'s team lead or an Admin chooses who receives the responses.';
 
-module.exports = function mount(router, { requirementPermissions, recruiterBench }) {
+module.exports = function mount(router, { requirementPermissions, recruiterBench, ownTeamLock }) {
   async function mayChange(user, r) {
     if (isClient(user)) return { ok: false, error: NOT_YOURS };
     const s = atsScopeOf(user);
@@ -87,6 +87,10 @@ module.exports = function mount(router, { requirementPermissions, recruiterBench
       required: !(since && new Date(r.createdAt) < since),
       history: await RR.history(r.id, 30),
     };
+    // THE OWN-TEAM RULE (owner 2026-12-31, routes/requirements.js ownTeamLock): on a job with another team lead's recruiters a team lead cannot add or take off
+    // those people here - the dialog shows them ticked and locked. The list not set yet = the assigned recruiters receive the responses.
+    const lock = may.ok && !may.admin ? await ownTeamLock(user, r) : null;
+    out.lockedIds = lock ? (ids.length ? ids : assignedIds).filter(lock.isLocked) : [];
     if (options && may.ok) out.options = (await optionsFor(user, r, may.admin)).groups;
     return out;
   }
@@ -104,10 +108,22 @@ module.exports = function mount(router, { requirementPermissions, recruiterBench
       const r = req.requirement;
       const may = await mayChange(req.user, r);
       if (!may.ok) return res.status(403).json({ error: may.error });
-      const ids = RR.clean(req.body && req.body.userIds);
+      let ids = RR.clean(req.body && req.body.userIds);
       if (!ids.length) return res.status(400).json({ error: 'Tick at least one recruiter who receives the responses.', code: RR.CODE });
       const row = await RR.get(r.id);
       const before = row ? row.ids : [];
+      // THE OWN-TEAM RULE (owner 2026-12-31, ownTeamLock): the other team lead's recruiters already receiving the responses (or, with no list yet, assigned to the
+      // job) stay on the list; this team lead adds and takes off only their own team, and cannot add the other team's people.
+      const lock = may.admin ? null : await ownTeamLock(req.user, r);
+      const kept = lock ? (before.length ? before : [r.recruiterId, ...csv(r.recruiterIds)].filter(Boolean)).filter(lock.isLocked) : [];
+      if (lock) {
+        const refused = ids.filter((id) => lock.isLocked(id) && !kept.includes(id));
+        if (refused.length) {
+          const who = await prisma.user.findMany({ where: { id: { in: refused } }, select: { name: true } });
+          return res.status(403).json({ error: `${who.map((p) => p.name).join(', ')} ${who.length === 1 ? 'is' : 'are'} in another team lead's team. Only that team lead adds them.`, code: 'NOT_YOUR_TEAM' });
+        }
+        ids = [...new Set([...kept, ...ids.filter((id) => !lock.isLocked(id))])];
+      }
       const same = before.length === ids.length && before.every((id) => ids.includes(id));
       if (same) return res.json({ ...(await state(req.user, r)), ok: 'Nothing changed.' });
       const reason = String((req.body && req.body.reason) || '').trim();
@@ -128,7 +144,7 @@ module.exports = function mount(router, { requirementPermissions, recruiterBench
       if (!may.admin) {
         const { allowed } = await optionsFor(req.user, r, false);
         const other = (req.user.atsEduTeam && req.user.atsEduTeam.otherUserIds) || [];
-        const outside = ids.filter((id) => !allowed.has(id));
+        const outside = ids.filter((id) => !allowed.has(id) && !kept.includes(id));
         if (outside.length) {
           const words = outside.map((id) => found.get(id).name).join(', ');
           const edu = outside.some((id) => other.includes(id));

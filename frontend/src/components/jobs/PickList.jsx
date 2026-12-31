@@ -13,12 +13,13 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default function PickList({
   noun, nounPlural, picked, groups, allCount, query, onQuery, onToggle, onToggleGroup, onSelectShown, onClear, onMakeMain,
-  disabled = false, loading = false, note = '', searchPlaceholder, groupAria, emptyText, mainLabel,
+  disabled = false, loading = false, note = '', searchPlaceholder, groupAria, emptyText, mainLabel, lockedIds = [],
 }) {
   const uid = useId();
   const [open, setOpen] = useState({});
   const searching = !!query.trim();
   const pickedSet = useMemo(() => new Set(picked.map((p) => p.id)), [picked]);
+  const locked = useMemo(() => new Set(lockedIds), [lockedIds]); // the other team's people (own-team rule): shown, never changed here
   const many = allCount > 12 || allCount + groups.length > 9; // would not fit in ~320 px: start closed
   const isOpen = (g) => {
     if (open[g.key] !== undefined) return open[g.key];
@@ -36,10 +37,11 @@ export default function PickList({
           <span key={p.id} className={`tlc-chip${i === 0 ? ' is-main' : ''}`}>
             <span className="tlc-chip-n">{p.name}</span>
             {i === 0 && <em className="tlc-main">Main</em>}
-            {i > 0 && !disabled && (
+            {i > 0 && !disabled && !locked.size && (
               <button type="button" className="tlc-mk" onClick={() => onMakeMain(p.id)} aria-label={`Make ${p.name} the main ${noun}`} title="Make main">☆</button>
             )}
-            {!disabled && <button type="button" className="tlc-x" aria-label={`Remove ${p.name}`} onClick={() => onToggle(p.id)}>×</button>}
+            {locked.has(p.id) && <em className="tlc-own">Other team</em>}
+            {!disabled && !locked.has(p.id) && <button type="button" className="tlc-x" aria-label={`Remove ${p.name}`} onClick={() => onToggle(p.id)}>×</button>}
           </span>
         ))}
         {picked.length > 0 && <small className="tlc-count">{`${picked.length} picked`}</small>}
@@ -86,7 +88,7 @@ export default function PickList({
                         const on = pickedSet.has(r.id);
                         return (
                           <label key={r.id} className={`tlc-row${on ? ' on' : ''}`} title={r.sub || undefined}>
-                            <input type="checkbox" checked={on} onChange={() => onToggle(r.id)} />
+                            <input type="checkbox" checked={on} disabled={locked.has(r.id)} onChange={() => onToggle(r.id)} />
                             <span className="tlc-nm">{r.name}</span>
                             {r.sub && <span className="tlc-sub">{r.sub}</span>}
                             <span className="tlc-badges">
