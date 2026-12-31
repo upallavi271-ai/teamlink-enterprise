@@ -71,7 +71,10 @@ function planRow(input, rec, rules) {
   const O = set('O', stip ? E : AM, rec.O);
   v.N = stip ? 0 : O - K - L - M;
   const AO = Math.max(0, G - H);
-  const P = set('P', G > 0 ? R((O * Math.min(H, G)) / G) : 0, rec.P);
+  // PF on the earned Basic (NISH): the company's PF comes out of the earned "gross + company PF" (utils/payrollCalc.js pcSheetLop)
+  let lop = G > 0 ? R((O * Math.min(H, G)) / G) : 0;
+  if (rules.onEarned && !stip && G > 0) lop = Math.max(0, O - Math.max(0, R(((O + AF) * AO) / G - Math.min(((K * AO) / G) * rules.pfCo, rules.pfMax))));
+  const P = set('P', lop, rec.P);
   const Q = set('Q', O - P, rec.Q);
   let pf = 0;
   if (!stip) {
@@ -173,7 +176,10 @@ async function build({ month, items, policy, cycle, dayBasis = null, extraSheets
     model.set(col, { formula: cell.formula || null, style: copy(cell.style) });
     totalStyle.set(col, copy(ws.getCell(`${col}55`).style));
   });
-  if (rules.onEarned) { // PF on the earned Basic (NISH): the same two columns, its own arithmetic
+  if (rules.onEarned) { // PF on the earned Basic (NISH): its own arithmetic in three columns, and no TeamLink calculator
+    model.get('P').formula = 'IF($E5="","",IF(G5<=0,0,IF($D5="Stipend",ROUND(O5*MIN(H5,G5)/G5,0),MAX(0,O5-MAX(0,ROUND((O5+AF5)*AO5/G5-MIN(K5*AO5/G5*PF_co_pct,PF_max),0))))))';
+    rulesWs.getCell('A23').value = 'PF is worked out on the Basic of the present days, up to the maximum; the company PF comes out of the earned gross.';
+    wb.removeWorksheet(calc.id);
     const f = (pct) => `IF($E5="","",IF(OR($D5="Stipend",G5<=0),0,ROUND(MIN(K5*AO5/G5*${pct},PF_max),0)))`;
     model.get('R').formula = `IF($E5="","",MIN(${f('PF_emp_pct').slice('IF($E5="","",'.length, -1)},MAX(0,Q5)))`;
     model.get('Y').formula = f('PF_co_pct');
@@ -217,7 +223,7 @@ async function build({ month, items, policy, cycle, dayBasis = null, extraSheets
     ws.getCell(`${col}${total}`).value = { formula: `SUM(${col}${FIRST}:${col}${last})` };
   }
 
-  ws.orderNo = 0; rulesWs.orderNo = 1; calc.orderNo = 2;
+  ws.orderNo = 0; rulesWs.orderNo = 1; if (!rules.onEarned) calc.orderNo = 2;
   extraSheets.forEach((s, i) => { addPlainSheet(wb, s); wb.getWorksheet(s.name.slice(0, 31)).orderNo = 3 + i; });
   wb.views = [{ x: 0, y: 0, width: 28800, height: 15000, firstSheet: 0, activeTab: 0, visibility: 'visible' }];
   wb.calcProperties.fullCalcOnLoad = true;
