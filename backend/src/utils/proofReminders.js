@@ -242,6 +242,7 @@ function buildMessages(records, { test = false, extras: rawExtras = [], info = f
   const open = info ? '' : `\n\nOpen: ${link()}`;
   const mark = test ? '[TEST] ' : '';
   return {
+    pending: !test && sorted.length ? { count: sorted.length, total } : null, // for the short WhatsApp template (reminderTemplates.js)
     whatsapp: `${mark}${info ? INFO_WA_HEAD : WA_HEAD}\n\n${body}${open}`,
     emailSubject: `${info ? INFO_MAIL_SUBJECT : MAIL_SUBJECT}${test ? ' (test)' : ''}`,
     emailText: `${mark}${info ? INFO_MAIL_HEAD : MAIL_HEAD}\n\n${body}${open}\n\n${MAIL_TAIL}`,
@@ -254,9 +255,12 @@ function buildMessages(records, { test = false, extras: rawExtras = [], info = f
 // THE TRANSPORTS - the app's own channels layer / mailer (tests pass fakes)
 // ---------------------------------------------------------------------------
 const defaultTransports = {
-  async whatsapp({ to, text, name, userId }) {
+  async whatsapp({ to, text, name, userId, pending }) {
     const MS = require('./messaging'); // eslint-disable-line global-require
-    return MS.send('WhatsApp', { to, kind: 'bulk', text, vars: [text], meta: { purpose: 'proof-reminder', audience: 'staff', personId: userId || null, personName: name || null } });
+    const RT = require('./reminderTemplates'); // eslint-disable-line global-require
+    const general = { to, kind: 'bulk', text, vars: [text], meta: { purpose: 'proof-reminder', audience: 'staff', personId: userId || null, personName: name || null } };
+    // its own UTILITY template once Meta approves it; until then the full message, as before
+    return (await RT.send(MS, general, RT.forProof(pending, name))).result;
   },
   async email({ to, subject, text }) {
     // The 'Notification emails' master switch (Administration, HRMS notifications) is respected: OFF means no email, said plainly.
@@ -356,7 +360,7 @@ async function deliver(row, person, records, { transports, test = false, retryAl
       if (!require('./messagingCore').validEmail(person.email)) return await done('failed', `The email on file for ${person.user.name} is not a valid email address`); // eslint-disable-line global-require
     }
     const r = channel === 'WhatsApp'
-      ? await transports.whatsapp({ to: person.phone, text: msgs.whatsapp, name: person.user.name, userId: person.user.id })
+      ? await transports.whatsapp({ to: person.phone, text: msgs.whatsapp, name: person.user.name, userId: person.user.id, pending: msgs.pending })
       : await transports.email({ to: person.email, subject: msgs.emailSubject, text: msgs.emailText, name: person.user.name, userId: person.user.id });
     const v = verdict(channel, r);
     if (v.ok) return await done('sent', null);

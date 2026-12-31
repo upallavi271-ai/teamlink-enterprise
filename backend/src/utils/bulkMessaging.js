@@ -635,7 +635,13 @@ async function sendOne(job, r) {
     audience: job.audience, personId: r.entityId, personName: r.name, senderUserId: job.sender && job.sender.senderUserId, senderName: job.sender && job.sender.senderName,
     jobId: job.id, purpose: job.purpose, template: job.templates && job.templates[r.channel] ? job.templates[r.channel].name : job.purpose, attempt: r.attempts || 1, masked: !!job.masked,
   };
-  return messaging.send(r.channel, opts);
+  // THE 15-MINUTE INTERVIEW REMINDER has its own UTILITY template, used once Meta approves it (utils/reminderTemplates.js).
+  const RT = require('./reminderTemplates'); // eslint-disable-line global-require
+  const own = await RT.forInterview(job, r).catch(() => null);
+  if (!own) return messaging.send(r.channel, opts);
+  const out = await RT.send(messaging, opts, own);
+  if (out.used && out.result && out.result.ok) r.text = own.text; // the history reads the words that really went
+  return out.result;
 }
 
 async function logHistory(job) {

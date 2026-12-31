@@ -11,11 +11,11 @@ const S = require('./store');
 const A = require('./access');
 const { logAudit } = require('../utils/audit');
 
-const VARS = ['name', 'job_title', 'company', 'apply_link', 'unsubscribe'];
-const VAR_WORDS = { name: 'Their name', job_title: 'Job title', company: 'Company', apply_link: 'Apply link', unsubscribe: 'Opt-out line' };
+const VARS = ['name', 'job_title', 'company', 'apply_link', 'join_link', 'count', 'amount', 'unsubscribe'];
+const VAR_WORDS = { name: 'Their name', job_title: 'Job title', company: 'Company', apply_link: 'Apply link', join_link: 'Interview joining link', count: 'How many', amount: 'Total amount', unsubscribe: 'Opt-out line' };
 const WA_STATUS = ['draft', 'pending', 'approved', 'rejected'];
 const CHANNELS = ['email', 'whatsapp', 'sms'];
-const SAMPLE = { name: 'Anita', job_title: 'ICU Staff Nurse', company: 'City Care Hospital', apply_link: 'https://example.org/jobs/apply?cid=SAMPLE', unsubscribe: '' };
+const SAMPLE = { name: 'Anita', job_title: 'ICU Staff Nurse', company: 'City Care Hospital', apply_link: 'https://example.org/jobs/apply?cid=SAMPLE', join_link: 'https://meet.google.com/abc-defg-hij', count: '4', amount: '12,500', unsubscribe: '' };
 
 // v3 (2026-10-17, Templates page): a category (WhatsApp's own three) and the rich WhatsApp / email layout (header, footer, buttons ...) kept in ONE side column `extra`.
 // Category when nobody picked one: promotional -> Marketing, otherwise Utility.
@@ -97,7 +97,7 @@ function readiness(t) {
 function render(t, ctx = {}) {
   const channel = t.channel;
   const unsub = channel === 'email' ? (ctx.unsubscribe || '') : 'Reply STOP to opt out';
-  const values = { name: ctx.name || '', job_title: ctx.job_title || '', company: ctx.company || '', apply_link: ctx.apply_link || '', unsubscribe: unsub };
+  const values = { name: ctx.name || '', job_title: ctx.job_title || '', company: ctx.company || '', apply_link: ctx.apply_link || '', join_link: ctx.join_link || '', count: ctx.count || '', amount: ctx.amount || '', unsubscribe: unsub };
   const fill = (s) => String(s || '').replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (m, v) => (VARS.includes(v) ? values[v] : m));
   return { subject: fill(t.subject), body: fill(t.body), unknown: unknownVars(t.body, t.subject) };
 }

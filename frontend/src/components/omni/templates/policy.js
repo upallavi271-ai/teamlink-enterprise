@@ -2,9 +2,9 @@
 // WHATSAPP TEMPLATE POLICY CHECK, browser copy of backend/src/outreach/tplPolicy.js (keep the two files the same; the server runs it again when a template is saved or sent).
 // Pure function: check(t) -> { issues: [{ severity, code, rule, message, fix, field }], errors, warnings, missing, counts, verdict }.
 // ---------------------------------------------------------------------------
-const VARS = ['name', 'job_title', 'company', 'apply_link', 'unsubscribe'];
-const VAR_WORDS = { name: 'Their name', job_title: 'Job title', company: 'Company', apply_link: 'Apply link', unsubscribe: 'Opt-out line' };
-const SAMPLE = { name: 'Anita', job_title: 'ICU Staff Nurse', company: 'City Care Hospital', apply_link: 'https://example.org/jobs/apply?cid=SAMPLE', unsubscribe: 'Reply STOP to opt out' };
+const VARS = ['name', 'job_title', 'company', 'apply_link', 'join_link', 'count', 'amount', 'unsubscribe'];
+const VAR_WORDS = { name: 'Their name', job_title: 'Job title', company: 'Company', apply_link: 'Apply link', join_link: 'Interview joining link', count: 'How many', amount: 'Total amount', unsubscribe: 'Opt-out line' };
+const SAMPLE = { name: 'Anita', job_title: 'ICU Staff Nurse', company: 'City Care Hospital', apply_link: 'https://example.org/jobs/apply?cid=SAMPLE', join_link: 'https://meet.google.com/abc-defg-hij', count: '4', amount: '12,500', unsubscribe: 'Reply STOP to opt out' };
 const CATEGORIES = ['Marketing', 'Utility', 'Authentication'];
 const CODE_WORDS = {
   INVALID_FORMAT: 'The template structure or the variables do not meet WhatsApp requirements.',
