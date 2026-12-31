@@ -8,6 +8,19 @@ const ENDED = {
   'signed out': 'Signed out', 'signed out from another device': 'Signed out from another device', admin: 'Signed out by an administrator',
   idle: 'Signed out (no activity)', expired: 'Expired',
 };
+// where the sign-in happened: a map link when the person shared the location, else why not (the link is only opened by a click)
+const where = (r) => {
+  if (r.lat != null && r.lng != null) {
+    return (
+      <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noopener noreferrer" data-testid="session-map">
+        Open in map{r.accuracyM != null ? ` (within ${r.accuracyM >= 1000 ? `${(r.accuracyM / 1000).toFixed(1)} km` : `${r.accuracyM} m`})` : ''}
+      </a>
+    );
+  }
+  if (r.locStatus === 'denied') return 'Location not shared';
+  if (r.locStatus === 'unavailable') return 'Location not available';
+  return '—';
+};
 const when = (s) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
 export function SessionsList({ userId = null, compact = false }) {
@@ -33,7 +46,7 @@ export function SessionsList({ userId = null, compact = false }) {
         <div key={r.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '6px 0', borderBottom: '1px solid var(--border, #eee)' }}>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
             <b>{r.device}</b>{r.current && <span className="small-muted"> · this device</span>}
-            <div className="small-muted">Signed in {when(r.createdAt)} · last active {when(r.lastSeenAt)}{r.ip ? ` · IP ${r.ip}` : ''}</div>
+            <div className="small-muted">Signed in {when(r.createdAt)} · last active {when(r.lastSeenAt)}{r.ip ? ` · IP ${r.ip}` : ''} · {where(r)}</div>
           </div>
           {!r.current && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => endOne(r.id)}>Sign out</button>}
         </div>
@@ -49,8 +62,8 @@ export function SessionsList({ userId = null, compact = false }) {
           <div style={{ fontWeight: 600, margin: '12px 0 4px' }}>Earlier sign-ins (30 days)</div>
           <div className="table-wrap">
             <table className="table" style={{ fontSize: 12.5 }}>
-              <thead><tr><th>Device</th><th>Signed in</th><th>Last active</th><th>How it ended</th><th>IP</th></tr></thead>
-              <tbody>{past.map((r) => <tr key={r.id}><td>{r.device}</td><td>{when(r.createdAt)}</td><td>{when(r.lastSeenAt)}</td><td>{ENDED[r.ended] || r.ended || '—'}</td><td>{r.ip || '—'}</td></tr>)}</tbody>
+              <thead><tr><th>Device</th><th>Signed in</th><th>Last active</th><th>How it ended</th><th>IP</th><th>Location</th></tr></thead>
+              <tbody>{past.map((r) => <tr key={r.id}><td>{r.device}</td><td>{when(r.createdAt)}</td><td>{when(r.lastSeenAt)}</td><td>{ENDED[r.ended] || r.ended || '—'}</td><td>{r.ip || '—'}</td><td>{where(r)}</td></tr>)}</tbody>
             </table>
           </div>
         </>
@@ -66,6 +79,7 @@ export default function SessionsCard({ style }) {
   return (
     <div className="card section" style={style}>
       <h3 style={{ marginTop: 0 }}>Signed-in devices</h3>
+      <div className="small-muted" style={{ marginBottom: 6 }}>Each sign-in records the IP address and, if your browser lets TeamLink, the place you signed in from. A Super Admin or Admin can see this.</div>
       <SessionsList />
       {idle && idle.canManage && (
         <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border, #e5e7eb)' }}>

@@ -11,6 +11,11 @@
 //     person out after that many minutes with no mouse / keyboard; the server also refuses a session not seen for that long.
 //   A token signed before this existed carries no `sid` and keeps working until it expires (8 hours) - nobody is thrown out.
 //
+// WHERE THE SIGN-IN HAPPENED (founder 2026-12-31, "like a GPS tracker"): right after a staff sign-in the browser asks the person's permission
+// for the device location; if allowed, the latitude / longitude / accuracy are saved on that sign-in's row (setLocation), if refused or
+// not available that is saved too ("Location not shared"). It is asked once per sign-in, only within the first 30 minutes, never for
+// client logins, never in View as. Super Admin / Admin see it beside the IP (Users -> Devices); each person sees their own.
+//
 // Raw table, created on first use (no Prisma migration). The middleware check is cached for 20 s per session and
 // last-seen is written at most once a minute, so it costs nothing on a normal request.
 // ---------------------------------------------------------------------------
@@ -28,6 +33,12 @@ function ensure() {
         "id" TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "createdAt" TEXT NOT NULL, "lastSeenAt" TEXT NOT NULL,
         "ip" TEXT, "userAgent" TEXT, "endedAt" TEXT, "endedReason" TEXT, "endedBy" TEXT)`);
       await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "UserSession_user" ON "UserSession" ("userId", "createdAt")');
+      // the sign-in location columns, added to a table that already exists (2026-12-31)
+      const have = new Set((await prisma.$queryRawUnsafe('PRAGMA table_info("UserSession")')).map((c) => c.name));
+      for (const [col, type] of [['lat', 'REAL'], ['lng', 'REAL'], ['accuracyM', 'REAL'], ['locStatus', 'TEXT'], ['locAt', 'TEXT']]) {
+        // eslint-disable-next-line no-await-in-loop
+        if (!have.has(col)) await prisma.$executeRawUnsafe(`ALTER TABLE "UserSession" ADD COLUMN "${col}" ${type}`).catch(() => {});
+      }
     })().catch((e) => { READY = null; throw e; });
   }
   return READY;
@@ -49,6 +60,29 @@ async function open({ userId, ip, userAgent }) {
     id, String(userId), now, now, ip ? String(ip).slice(0, 64) : null, userAgent ? String(userAgent).slice(0, 300) : null);
   return id;
 }
+// ---- the sign-in's location ----------------------------------------------------------------------------------------------------
+const LOC_WINDOW_MS = 30 * 60000; // asked / accepted only this long after the sign-in
+const LOC_STATUSES = ['shared', 'denied', 'unavailable'];
+const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+// Does this sign-in still need its location asked? (a row of this person, no answer yet, signed in a moment ago)
+async function wantsLocation(sid, userId) {
+  if (!sid) return false;
+  const row = await get(sid);
+  return !!(row && row.userId === String(userId) && !row.endedAt && !row.locStatus && Date.now() - new Date(row.createdAt).getTime() <= LOC_WINDOW_MS);
+}
+// Saves the answer once. Returns true when it was saved. A shared location needs a real latitude and longitude.
+async function setLocation(sid, userId, { status, lat, lng, accuracy } = {}) {
+  if (!LOC_STATUSES.includes(status)) return false;
+  if (!(await wantsLocation(sid, userId))) return false;
+  const la = num(lat, -90, 90); const lo = num(lng, -180, 180);
+  if (status === 'shared' && (la === null || lo === null)) return false;
+  const acc = num(accuracy, 0, 1000000);
+  await prisma.$executeRawUnsafe('UPDATE "UserSession" SET "lat" = ?, "lng" = ?, "accuracyM" = ?, "locStatus" = ?, "locAt" = ? WHERE "id" = ? AND "locStatus" IS NULL',
+    status === 'shared' ? la : null, status === 'shared' ? lo : null, status === 'shared' ? acc : null, status, new Date().toISOString(), String(sid));
+  cache.delete(String(sid));
+  return true;
+}
+
 async function get(sid) {
   await ensure();
   const rows = await prisma.$queryRawUnsafe('SELECT * FROM "UserSession" WHERE "id" = ?', String(sid));
@@ -139,6 +173,7 @@ async function listOf(userId, currentSid = null) {
     const expired = !r.endedAt && now - new Date(r.createdAt).getTime() > life;
     return {
       id: r.id, device: deviceOf(r.userAgent), ip: r.ip, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt,
+      lat: r.lat == null ? null : r.lat, lng: r.lng == null ? null : r.lng, accuracyM: r.accuracyM == null ? null : Math.round(r.accuracyM), locStatus: r.locStatus || null,
       open: !r.endedAt && !expired, current: r.id === currentSid, endedAt: r.endedAt || (expired ? null : null),
       ended: r.endedAt ? r.endedReason : (expired ? 'expired' : null),
     };
@@ -146,5 +181,5 @@ async function listOf(userId, currentSid = null) {
 }
 
 module.exports = {
-  ensure, open, get, end, endAllOf, checkClaims, listOf, deviceOf, idleMinutes, setIdleMinutes, signInHours,
+  ensure, open, get, wantsLocation, setLocation, end, endAllOf, checkClaims, listOf, deviceOf, idleMinutes, setIdleMinutes, signInHours,
 };

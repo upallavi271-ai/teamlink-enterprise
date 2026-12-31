@@ -91,6 +91,26 @@ export function AuthProvider({ children }) {
     return () => { clearInterval(t); evs.forEach((e) => window.removeEventListener(e, onAct)); window.removeEventListener('message', onGs); };
   }, [idleMin]);
 
+  // WHERE THE SIGN-IN HAPPENED (founder 2026-12-31, backend utils/sessions.js): just after a staff sign-in the server says whether this
+  // sign-in still has no location; if so the browser asks the person's permission and the answer (the place, "refused" or "not available")
+  // is saved on that sign-in. Asked once per sign-in. A refusal never blocks anything. Never for a client login or in View as (the server says no).
+  const userId = user && user.id;
+  useEffect(() => {
+    if (!userId || viewAsToken()) return undefined;
+    let cancelled = false;
+    const send = (body) => api.post('/auth/session-location', body).catch(() => {});
+    api.get('/auth/session-location').then((r) => {
+      if (cancelled || !r.data || !r.data.ask) return;
+      if (!navigator.geolocation) { send({ status: 'unavailable' }); return; }
+      navigator.geolocation.getCurrentPosition(
+        (p) => send({ status: 'shared', lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        (e) => send({ status: e && e.code === 1 ? 'denied' : 'unavailable' }),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+      );
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [userId]);
+
   // The login response carries the whole resolved identity — employee record,
   // product access, ATS role, data scope, landing page — plus the permission
   // matrix the server enforces. Nothing here is chosen by the user.

@@ -20,7 +20,7 @@ const isSuper = (u) => rolesOf(u).includes('SUPER_ADMIN');
 const isAdmin = (u) => isSuper(u) || rolesOf(u).includes('ADMIN') || !!scopeOf(u).adminGlobal;
 
 const router = express.Router();
-router.use(['/logout', '/sessions', '/security'], requireAuth);
+router.use(['/logout', '/sessions', '/security', '/session-location'], requireAuth);
 const sidOf = (req) => req.sessionId || null;
 
 router.post('/logout', async (req, res, next) => {
@@ -30,6 +30,21 @@ router.post('/logout', async (req, res, next) => {
       await logAudit({ userId: req.user.id, action: 'Signed out', entity: 'User', entityId: req.user.id });
     }
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// WHERE THIS SIGN-IN HAPPENED (utils/sessions.js): the browser asks only when this sign-in has no answer yet; staff only (never a client login), never in View as.
+router.get('/session-location', async (req, res, next) => {
+  try {
+    const staff = !rolesOf(req.user).includes('CLIENT');
+    res.json({ ask: !!(staff && !req.viewAs && (await S.wantsLocation(sidOf(req), req.user.id))) });
+  } catch (e) { next(e); }
+});
+router.post('/session-location', async (req, res, next) => {
+  try {
+    if (req.viewAs || rolesOf(req.user).includes('CLIENT')) return res.json({ saved: false });
+    const b = req.body || {};
+    res.json({ saved: await S.setLocation(sidOf(req), req.user.id, { status: String(b.status || ''), lat: b.lat, lng: b.lng, accuracy: b.accuracy }) });
   } catch (e) { next(e); }
 });
 
