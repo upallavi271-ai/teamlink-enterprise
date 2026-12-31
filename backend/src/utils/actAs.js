@@ -123,7 +123,7 @@ const BLOCKED = [
 function blockedFor(method, path) {
   for (const b of BLOCKED) {
     if (b.method && b.method !== method) continue;
-    if (!b.re.test(path)) continue;
+    if (!b.re.test(String(path).toLowerCase())) continue; // routes ignore capital letters, so this list must too
     return b.allow ? null : b;
   }
   return null;
@@ -147,7 +147,7 @@ const OUTBOUND = [
   /^\/ats\/joining\/[^/]+\/call\/?$/,
   /^\/ats\/ai-interviews\/[^/]+\/resend\/?$/,
 ];
-const isOutbound = (path) => OUTBOUND.some((re) => re.test(path));
+const isOutbound = (path) => OUTBOUND.some((re) => re.test(String(path).toLowerCase()));
 
 // ---- same-human approvals ---------------------------------------------------
 const APPROVAL_PATH = /\/(approve|reject|decision|decisions|bulk-decision|decide|activate|status|toggle-status|verify|release|send-back|confirm|paid|process|review|reopen|post)(\/|$)/;

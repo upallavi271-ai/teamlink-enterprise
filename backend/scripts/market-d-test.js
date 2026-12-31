@@ -540,8 +540,10 @@ const section = (id, title) => { if (want(id)) console.log(`\n== ${id} ${title}`
     const st = await call('GET', `/sso/${oidc.id}/start?json=1`, null, null);
     const au = new URL(st.body.url);
     stubState.nonce = au.searchParams.get('nonce'); stubState.email = SA.email;
+    check('OIDC: a Super Admin is never signed in this way', (await call('POST', '/sso/oidc/finish', { code: 'abc', state: au.searchParams.get('state') }, null)).status === 403);
+    stubState.email = TL.email;
     const fin = await call('POST', '/sso/oidc/finish', { code: 'abc', state: au.searchParams.get('state') }, null);
-    check('OIDC: the id_token from the IdP signs the Admin in (a normal session)', fin.status === 200 && fin.body.token && fin.body.user, fin.body);
+    check('OIDC: the id_token from the IdP signs the Team Lead in (a normal session)', fin.status === 200 && fin.body.token && fin.body.user, fin.body);
     stubState.nonce = 'other';
     check('OIDC: a token for another sign-in (nonce) is refused', (await call('POST', '/sso/oidc/finish', { code: 'abc', state: au.searchParams.get('state') }, null)).status === 401);
     stubState.nonce = au.searchParams.get('nonce'); stubState.email = `nobody.${RUN}@nowhere-test.in`;

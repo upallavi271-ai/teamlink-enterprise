@@ -53,7 +53,8 @@ const MODULES = [
   ['/io', 'Data import/export'], ['/data-import', 'Data import'], ['/messaging', 'Messages'], ['/outreach', 'Outreach'], ['/comm', 'Messages'],
   ['/masters', 'Master lists'], ['/sourcing', 'Sourcing'], ['/portal', 'Portal'], ['/id-card-orders', 'ID cards'], ['/sim-connections', 'SIM connections'],
 ];
-function moduleOf(p) {
+function moduleOf(path) {
+  const p = String(path).toLowerCase();
   for (const [prefix, label] of MODULES) if (p === prefix || p.startsWith(`${prefix}/`) || (prefix.endsWith('-') && p.startsWith(prefix))) return label;
   const seg = String(p).split('/').filter(Boolean)[0];
   return seg ? seg.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'TeamLink';
@@ -105,7 +106,7 @@ const ROUTE_REGISTRY = [
   { method: 'POST', re: /^\/employees\/export(\/global)?(\.xlsx)?\/?$/, kind: 'export', module: 'Employees', what: 'Employee export' },
   { method: 'POST', re: /^\/employees\/management\/tl-wise\.xlsx\/?$/, kind: 'export', module: 'Employees', what: 'TL-wise employee export' },
 ];
-function registryHit(method, path) { return ROUTE_REGISTRY.find((r) => r.method === method && r.re.test(path)) || null; }
+function registryHit(method, path) { return ROUTE_REGISTRY.find((r) => r.method === method && new RegExp(r.re.source, 'i').test(path)) || null; }
 
 // ---- pretty bits ------------------------------------------------------------
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

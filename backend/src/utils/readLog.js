@@ -69,11 +69,14 @@ async function writeAlways(req, entity, entityId, what) {
     new Date().toISOString(), u.id, u.name || null, entity, entityId, what, ip, req.viewAs ? req.viewAs.byName : null);
 }
 
+// a route is matched without regard to capital letters, so what was opened is logged however its address was typed
+const ANY_CASE = RULES.map(([re, ...rest]) => [new RegExp(re.source, 'i'), ...rest]);
+
 function middleware() {
   return (req, res, next) => {
-    if (req.method !== 'GET' || !String(req.originalUrl || '').startsWith('/api/')) return next();
+    if (req.method !== 'GET' || !/^\/api\//i.test(String(req.originalUrl || ''))) return next();
     const p = String(req.originalUrl || '').split('?')[0];
-    const rule = RULES.find(([re]) => re.test(p));
+    const rule = ANY_CASE.find(([re]) => re.test(p));
     if (!rule) return next();
     const id = rule[0].exec(p)[1];
     res.on('finish', () => {

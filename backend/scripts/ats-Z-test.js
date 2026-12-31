@@ -360,6 +360,8 @@ const section = (id, title) => { if (want(id)) console.log(`\n== ${id} ${title}`
     const st = await call('GET', `/sso/${oidc.id}/start?json=1`, null, null);
     const au = new URL(st.body.url);
     idp.nonce = au.searchParams.get('nonce'); idp.email = SA.email;
+    check('a Super Admin is never signed in this way', (await call('POST', '/sso/oidc/finish', { code: 'abc', state: au.searchParams.get('state') }, null)).status === 403);
+    idp.email = REC.email;
     const fin = await call('POST', '/sso/oidc/finish', { code: 'abc', state: au.searchParams.get('state') }, null);
     check('a stub IdP sign-in finishes with a normal TeamLink session', fin.status === 200 && fin.body.token && fin.body.user, fin.body);
     idp.email = `nobody.${RUN}@nowhere-test.in`;

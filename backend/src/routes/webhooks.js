@@ -248,7 +248,7 @@ function msg91Status(it) {
 
 function twilioSignatureOk(req, token) {
   const base = process.env.APP_BASE_URL ? String(process.env.APP_BASE_URL).replace(/\/+$/, '') : `${req.protocol}://${req.get('host')}`;
-  const url = `${base}${req.originalUrl}`;
+  const url = `${base}${req.requestedUrl || req.originalUrl}`;
   const params = req.body && typeof req.body === 'object' ? req.body : {};
   const data = Object.keys(params).sort().reduce((acc, k) => acc + k + params[k], url);
   const want = crypto.createHmac('sha1', token).update(data).digest('base64');

@@ -11,6 +11,9 @@
 //         (utils/atsPlus/samlXml.js: exclusive c14n + XML-DSig), be inside its time window, for this SP (Audience), with InResponseTo
 //         our request; one Assertion only.
 //   /api/sso/providers   GET /api/sso/:id/start   POST /api/sso/oidc/finish {code, state}   POST /api/sso/saml/acs   POST /api/sso/finish {ticket}
+// WHO MAY CHOOSE THE PROVIDER (31 Dec 2026): a provider can vouch for ANY e-mail, the Super Admin's included. So only the real Super
+// Admin saves providers (not an Admin, not an Internal HR delegate), a provider counts only once the Super Admin has saved it, and an
+// account with Super Admin or Admin access (a delegate too) is never signed in this way.
 // Client secrets are stored encrypted (utils/secrets.js). Real IdPs = the founder's accounts; tested with a local stub IdP.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
@@ -21,6 +24,7 @@ const prisma = require('../../db');
 const { logAudit } = require('../audit');
 const S = require('./store');
 const X = require('./samlXml');
+const { isRealSuper } = require('../hrSuper');
 
 const KEY = 'sso';
 const sha = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
@@ -28,6 +32,12 @@ function enc(v) { try { const SEC = require('../secrets'); return SEC.secretsCon
 function dec(v) { try { return require('../secrets').decryptSecret(v); } catch { return null; } } // eslint-disable-line global-require
 async function providers() { return (await S.settings.get(KEY, { providers: [] })).providers || []; }
 const pub = (p) => ({ id: p.id, name: p.name, type: p.type });
+const live = (p) => !!p.enabled && !!p.savedBySuper;
+const TOP = ['SUPER_ADMIN', 'ADMIN'];
+function superOnly(req, res, next) {
+  if (!isRealSuper(req.user) || req.viewAs) return res.status(403).json({ error: 'Only the Super Admin can change single sign-on.' });
+  return next();
+}
 const origin = (req) => String(process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 const stateSecret = () => `${process.env.JWT_SECRET || 'teamlink'}:sso-state`;
 
@@ -56,6 +66,11 @@ function ticketFor(userId, providerId) {
   return t;
 }
 async function finish(req, res, user, p) {
+  const who = await require('../identity').resolveIdentity(user.id, user); // eslint-disable-line global-require
+  if (who.hrSuper || ['role', 'hrmsRole', 'atsRole', 'accountsRole'].some((f) => TOP.includes(user[f]) || TOP.includes(who[f]))) {
+    await logAudit({ userId: user.id, action: `Single sign-on refused (${p.name})`, entity: 'User', entityId: user.id, reason: 'This account has Super Admin or Admin access' });
+    return res.status(403).json({ error: 'This account has Super Admin or Admin access, so it signs in with its password (and two-step code), not with single sign-on.' });
+  }
   await logAudit({ userId: user.id, action: `Signed in with single sign-on (${p.name})`, entity: 'User', entityId: user.id });
   return require('../../routes/auth').finishSignIn(req, res, user, { mfaPassed: true }); // eslint-disable-line global-require
 }
@@ -99,13 +114,13 @@ const router = express.Router();
 router.get('/sso/settings', S.adminOnly, S.wrap(async (req, res) => {
   res.json({ providers: (await providers()).map((p) => ({ ...p, clientSecretEnc: undefined, hasSecret: !!p.clientSecretEnc })), redirectUri: `${origin(req)}/sso/callback`, acs: `${origin(req)}/api/sso/saml/acs`, spEntityId: `${origin(req)}/api/sso/saml/metadata` });
 }));
-router.put('/sso/settings', S.adminOnly, S.wrap(async (req, res) => {
+router.put('/sso/settings', superOnly, S.wrap(async (req, res) => {
   const cur = await providers();
   const list = []; const raw = Array.isArray((req.body || {}).providers) ? req.body.providers : [];
   for (const b of raw.slice(0, 6)) {
     const type = b.type === 'saml' ? 'saml' : 'oidc';
     const old = cur.find((x) => x.id === b.id) || {};
-    const p = { id: old.id || S.newId('sso'), type, name: String(b.name || (type === 'saml' ? 'SAML' : 'OIDC')).slice(0, 40), enabled: !!b.enabled, allowedDomains: (Array.isArray(b.allowedDomains) ? b.allowedDomains : String(b.allowedDomains || '').split(',')).map((d) => String(d).trim().toLowerCase()).filter(Boolean).slice(0, 10) };
+    const p = { id: old.id || S.newId('sso'), type, name: String(b.name || (type === 'saml' ? 'SAML' : 'OIDC')).slice(0, 40), enabled: !!b.enabled, savedBySuper: true, allowedDomains: (Array.isArray(b.allowedDomains) ? b.allowedDomains : String(b.allowedDomains || '').split(',')).map((d) => String(d).trim().toLowerCase()).filter(Boolean).slice(0, 10) };
     if (type === 'oidc') {
       p.issuer = String(b.issuer || '').trim().replace(/\/$/, ''); p.clientId = String(b.clientId || '').trim();
       if (!/^https?:\/\//.test(p.issuer) || !p.clientId) return res.status(400).json({ error: `${p.name}: the issuer address and the client id are needed.` });
@@ -127,13 +142,13 @@ router.put('/sso/settings', S.adminOnly, S.wrap(async (req, res) => {
 const publicRouter = express.Router();
 const { rateLimit } = require('../publicRateLimit');
 publicRouter.use(rateLimit({ bucket: 'sso', max: 60, windowMs: 10 * 60000 }));
-publicRouter.get('/providers', S.wrap(async (req, res) => res.json({ providers: (await providers()).filter((p) => p.enabled).map(pub) })));
+publicRouter.get('/providers', S.wrap(async (req, res) => res.json({ providers: (await providers()).filter(live).map(pub) })));
 publicRouter.get('/saml/metadata', S.wrap(async (req, res) => {
   const acs = `${origin(req)}/api/sso/saml/acs`;
   res.type('application/xml').send(`<?xml version="1.0"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="${origin(req)}/api/sso/saml/metadata"><md:SPSSODescriptor AuthnRequestsSigned="false" WantAssertionsSigned="true" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat><md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="${acs}" index="0"/></md:SPSSODescriptor></md:EntityDescriptor>`);
 }));
 publicRouter.get('/:id/start', S.wrap(async (req, res) => {
-  const p = (await providers()).find((x) => x.id === req.params.id && x.enabled);
+  const p = (await providers()).find((x) => x.id === req.params.id && live(x));
   if (!p) return res.status(404).json({ error: 'That sign-in is not switched on.' });
   const nonce = crypto.randomBytes(12).toString('hex');
   const reqId = `_${crypto.randomBytes(16).toString('hex')}`;
@@ -151,7 +166,7 @@ publicRouter.get('/:id/start', S.wrap(async (req, res) => {
 publicRouter.post('/oidc/finish', S.wrap(async (req, res) => {
   const b = req.body || {};
   let st; try { st = jwt.verify(String(b.state || ''), stateSecret()); } catch { return res.status(400).json({ error: 'The sign-in took too long or was not started here. Try again.' }); }
-  const p = (await providers()).find((x) => x.id === st.pid && x.enabled && x.type === 'oidc');
+  const p = (await providers()).find((x) => x.id === st.pid && live(x) && x.type === 'oidc');
   if (!p) return res.status(404).json({ error: 'That sign-in is not switched on.' });
   const d = await discovery(p.issuer);
   const tr = await fetch(d.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: String(b.code || ''), redirect_uri: `${origin(req)}/sso/callback`, client_id: p.clientId, ...(p.clientSecretEnc ? { client_secret: dec(p.clientSecretEnc) || '' } : {}) }), signal: AbortSignal.timeout(10000) });
@@ -174,7 +189,7 @@ publicRouter.post('/saml/acs', express.urlencoded({ extended: false, limit: '1mb
   const b = req.body || {};
   const back = (msg) => res.redirect(302, `/login?sso_error=${encodeURIComponent(msg.slice(0, 200))}`);
   let st; try { st = jwt.verify(String(b.RelayState || ''), stateSecret()); } catch { return back('The sign-in took too long or was not started here. Try again.'); }
-  const p = (await providers()).find((x) => x.id === st.pid && x.enabled && x.type === 'saml');
+  const p = (await providers()).find((x) => x.id === st.pid && live(x) && x.type === 'saml');
   if (!p) return back('That sign-in is not switched on.');
   const r = readSaml(b.SAMLResponse, p, st.reqId);
   if (r.error) { await logAudit({ action: `Single sign-on refused (${p.name})`, entity: 'User', reason: r.error }); return back(r.error); }

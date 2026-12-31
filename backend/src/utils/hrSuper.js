@@ -154,7 +154,13 @@ const GUARDS = [
     id: 'security-settings',
     label: 'Security settings (password rules, sign-in lock, sessions, password alerts)',
     why: 'These protect every login, including the Super Admin\'s. A delegate must not be able to loosen them.',
-    test: (m, p) => NOT_GET(m) && /^\/admin\/(password-alert-setting|security)(\/|$)/.test(p),
+    test: (m, p) => NOT_GET(m) && (/^\/admin\/(password-alert-setting|security)(\/|$)/.test(p) || /^\/auth\/(security|mfa\/policy)(\/|$)/.test(p)),
+  },
+  {
+    id: 'single-sign-on',
+    label: 'Single sign-on providers',
+    why: 'Whoever chooses the sign-on provider chooses who can be signed in.',
+    test: (m, p) => NOT_GET(m) && /^\/ats-plus\/sso\/settings\/?$/.test(p),
   },
   {
     id: 'integration-secrets',
@@ -193,31 +199,36 @@ const GUARDS = [
 const TOP = ['SUPER_ADMIN', 'ADMIN'];
 async function checkTargets(user, method, p) {
   if (!NOT_GET(method)) return null;
-  const mUser = p.match(/^\/admin\/users\/([^/]+)(\/|$)/);
-  const mEmp = p.match(/^\/employees\/(?:management\/)?([^/]+)(\/|$)/);
+  // the login a path names: the Users screen, and another login's devices / two-step sign-in (routes/sessions.js, routes/mfa.js)
+  const mUser = p.match(/^\/admin\/users\/([^/]+)(\/|$)/i) || p.match(/^\/auth\/(?:sessions\/user|mfa\/reset)\/([^/]+)(\/|$)/i);
+  const mEmp = p.match(/^\/employees\/(?:management\/)?([^/]+)(\/|$)/i);
+  // the router decodes %-escapes in an id before it uses it, so the guard looks up the same decoded id
+  const idIn = (m) => { try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
   let target = null;
-  if (mUser && mUser[1] !== 'employees-without-login' && mUser[1] !== 'starting-password') {
-    target = await prisma.user.findUnique({ where: { id: mUser[1] }, select: { id: true, role: true, hrmsRole: true, atsRole: true, accountsRole: true, name: true } }).catch(() => null);
-  } else if (mEmp && !['export', 'bulk-import', 'management', 'me', 'import', 'tl-wise', 'tl-wise.xlsx', 'export.xlsx', 'global'].includes(mEmp[1])) {
-    const e = await prisma.employee.findUnique({ where: { id: mEmp[1] }, select: { user: { select: { id: true, role: true, hrmsRole: true, atsRole: true, accountsRole: true, name: true } } } }).catch(() => null);
+  if (mUser && !['employees-without-login', 'starting-password'].includes(idIn(mUser).toLowerCase())) {
+    target = await prisma.user.findUnique({ where: { id: idIn(mUser) }, select: { id: true, role: true, hrmsRole: true, atsRole: true, accountsRole: true, name: true } }).catch(() => null);
+  } else if (mEmp && !['export', 'bulk-import', 'management', 'me', 'import', 'tl-wise', 'tl-wise.xlsx', 'export.xlsx', 'global'].includes(idIn(mEmp).toLowerCase())) {
+    const e = await prisma.employee.findUnique({ where: { id: idIn(mEmp) }, select: { user: { select: { id: true, role: true, hrmsRole: true, atsRole: true, accountsRole: true, name: true } } } }).catch(() => null);
     target = e && e.user ? e.user : null;
   }
   if (!target) return null;
   if (target.id === user.id) {
     // Their own access profile: nothing that touches their own login's roles, status, password or sign-in.
-    if (/\/(roles|toggle-status|toggle-login|reset-password|reset-link|password|set-password|send-password-reset|create-login)(\/|$)/.test(p)
-      || (mUser && method === 'PUT' && !/\/(reset|toggle)/.test(p))) {
+    if (/\/(roles|toggle-status|toggle-login|reset-password|reset-link|password|set-password|send-password-reset|create-login)(\/|$)/i.test(p)
+      || (mUser && method === 'PUT' && !/\/(reset|toggle)/i.test(p))) {
       return 'You cannot change your own access or login. Ask a Super Admin.';
     }
     return null;
   }
   if (ROLE_FIELDS.some((f) => TOP.includes(target[f]))) {
-    return 'Only a Super Admin can change a Super Admin or Admin account (edit, switch off, delete, password, roles).';
+    return 'Only a Super Admin can change a Super Admin or Admin account (edit, switch off, delete, password, roles, two-step sign-in, devices).';
   }
   return null;
 }
 
-const pathOf = (req) => String((req && (req.originalUrl || req.url)) || '').split('?')[0].replace(/^\/api(?=\/|$)/, '');
+// No query and no /api. A route is matched without regard to capital letters, so the guards test this in lower case (checkRequest);
+// an id read from it keeps its own case.
+const pathOf = (req) => String((req && (req.originalUrl || req.url)) || '').split('?')[0].replace(/^\/api(?=\/|$)/i, '');
 
 // Called by middleware/auth.js requireAuth for an HR-super login only.
 // Returns null (go on) or { status, error, guard }.
@@ -225,7 +236,7 @@ async function checkRequest(req, user) {
   const method = String(req.method || 'GET').toUpperCase();
   const p = pathOf(req);
   for (const g of GUARDS) {
-    if (g.test(method, p)) return { status: 403, error: `${g.label}: only the Super Admin can do this. ${g.why}`, guard: g.id };
+    if (g.test(method, p.toLowerCase())) return { status: 403, error: `${g.label}: only the Super Admin can do this. ${g.why}`, guard: g.id };
   }
   const why = await checkTargets(user, method, p);
   if (why) return { status: 403, error: why, guard: 'super-admin-account' };

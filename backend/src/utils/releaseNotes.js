@@ -225,9 +225,16 @@ function headers(req, res, next) {
   next();
 }
 
-// /api/v1/x -> /api/x (the same API under a version prefix an outside system can pin to)
+// /api/v1/x -> /api/x (the same API under a version prefix an outside system can pin to). BOTH req.url and req.originalUrl are rewritten:
+// every access check reads originalUrl, so a version prefix must never reach them (it skipped the Internal HR blocks, 31 Dec 2026).
+// The address exactly as asked is kept in req.requestedUrl, for checks of a signature made over it.
+const V1 = /^\/api\/v1(?=\/|\?|$)/i;
 function versionPrefix(req, res, next) {
-  if (req.url === '/api/v1' || req.url.startsWith('/api/v1/') || req.url.startsWith('/api/v1?')) req.url = `/api${req.url.slice('/api/v1'.length)}`;
+  if (V1.test(req.url)) {
+    req.requestedUrl = req.originalUrl || req.url;
+    req.url = req.url.replace(V1, '/api');
+    req.originalUrl = req.url;
+  }
   next();
 }
 
