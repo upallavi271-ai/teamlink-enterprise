@@ -29,8 +29,9 @@ function fields(text) {
 const isWords = (v) => !!v && !/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} \d{2} \d{4}/.test(v) && !/^(nil|na|n\/a|-+)$/i.test(v);
 const short = (t) => (t.length > 220 ? `${t.slice(0, 217).trimEnd()}...` : t);
 const out = (day, status, lines) => {
-  const said = [...new Set(lines.filter(isWords).map(short))];
   const st = isWords(status) ? short(status) : '';
+  // a remark that only repeats the status ("Not Attended" / "Not Attended") is said once
+  const said = [...new Set(lines.filter(isWords).map(short))].filter((t) => t.toLowerCase() !== st.toLowerCase());
   return day || st || said.length ? { day: day || null, status: st, lines: said } : null;
 };
 
