@@ -209,11 +209,15 @@ function readBack(r) {
     `Joining: ${r.joining}`, 'Is everything correct?'].join('\n');
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, optOut, sender } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, optOut, sender, claude = null, history = null, promo = null } = {}) {
   const who = personName(sender || (conv && conv.ownerName));
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const s = { step: null, reqs: [], cur: 0, flags: [], follow: null, ...state, reqs: JSON.parse(JSON.stringify(state.reqs || [])), flags: [...(state.flags || [])] };
   const t = String(input || '').trim();
+  // a NEWER CAMPAIGN starts its own talk: its "yes" is never the answer to a question left open by an earlier one (founder 2026-12-31)
+  const camp = (conv && conv.campaignId) || null;
+  if (camp && s.step && s.step !== 'closed' && (s.camp ? s.camp !== camp : !(Date.now() - s.at < 24 * 3600000))) { s.step = null; s.follow = null; s.lastText = null; s.cur = s.reqs.length; s.data = {}; s.claude = 0; }
+  if (camp) s.camp = camp;
   const out = [];
   const say = (x) => { if (x) out.push(x); };
   const tell = (tag) => { ctx.handoff = [`BDE - ${tag}`, summary(s), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
@@ -293,6 +297,24 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, s
   }
   if (/^\s*\[(audio|voice)[^\]]*\]/i.test(t)) { say('Could you please type the key detail, or shall our BDE call you?'); return finish(); }
   if (/^\s*\[(document|image|photo|file|pdf)[^\]]*\]|\.(pdf|docx?|xlsx?)\b/i.test(t)) { say('Thank you, I have received it. Our BDE team will review it.'); tell('FU - a file was sent'); return finish(); }
+
+  // Claude writes the reply from the founder's client script (omniwa/bdeClaude.js, 31 Dec 2026). The fixed flow below answers when it cannot
+  if (claude) {
+    const past = typeof history === 'function' ? await history().catch(() => []) : history || [];
+    const sent = String((typeof promo === 'function' ? await promo().catch(() => '') : promo) || '');
+    const w = await require('./bdeClaude').write(t, { model: claude, history: past, promo: sent, data: s.data || {} }); // eslint-disable-line global-require
+    if (w) {
+      s.data = { ...(s.data || {}), ...w.details }; s.claude = 1; s.step = s.step || 'claude'; s.lastText = w.reply; s.at = Date.now();
+      if (w.status === 'do_not_contact') { s.step = 'closed'; if (typeof optOut === 'function') await optOut(t).catch(() => {}); }
+      if (w.status === 'not_interested') ctx.notInterested = true;
+      // the BDE is told when something changes, not at every message
+      if (w.tag && (w.status !== s.told || w.status === 'escalate')) { s.told = w.status; ctx.handoff = [`BDE - ${w.tag}`, Object.entries(s.data).map(([k, v]) => `${k}: ${v}`).join(' | '), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); }
+      await save(s);
+      return { ctx, calls: [], reply: w.reply, written: true, trusted: [] };
+    }
+    // a talk Claude was holding is not restarted by the fixed flow
+    if (s.claude) { say('Thank you. I have noted this for our BDE, who will follow up with you.'); tell(`FU - written: "${t.slice(0, 80)}"`); return finish(); }
+  }
 
   // a job-seeker writing to the business line
   if (s.step === 'cand') {

@@ -517,7 +517,9 @@ async function askModelOrdinary(conv, cfg, input) {
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
     const promoBy = conv.ownerName || ((await S.q('SELECT senderName FROM "OmniWaMessage" WHERE e164 = ? AND direction = \'OUT\' AND aiGenerated = 0 AND campaignId IS NOT NULL ORDER BY at DESC LIMIT 1', conv.e164))[0] || {}).senderName;
-    return asked('bde', conv, cfg, input, await Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, sender: promoBy, optOut: (text) => optOut(conv, text) }));
+    // the reply is Claude's, from the founder's client script (omniwa/bdeClaude.js, 2026-12-31)
+    return Bde.reply(conv, input, { state: JSON.parse(conv.collected || '{}').bde || {}, save, sender: promoBy, optOut: (text) => optOut(conv, text),
+      claude: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), history: () => memory(conv, cfg.memoryCount), promo: async () => (conv.campaignId ? (await T.sentBodies(conv))[0] : '') });
   }
   // a STAFF NURSE on the Medical or Manufacturing numbers: the founder's nursing guide (omniwa/nursingChat.js, 22 Dec 2026)
   const Nurse = require('./nursingChat'); // eslint-disable-line global-require
