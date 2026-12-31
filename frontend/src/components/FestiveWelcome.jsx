@@ -2,10 +2,12 @@
 // colourful balloons"; 2026-12-26: Christmas off, New Year on 31 Dec comes by itself; 2026-12-31: more blasts and sparkles, no balloons and no strings of lights,
 // "today is advance happy new year, tomorrow is happy new year"). Staff only (components/Shell.jsx). Every time the app is opened or the page is refreshed
 // (founder: "any number of times"): confetti, fireworks blasts, twinkling sparkles and a greeting, which closes itself. Moving between screens does not bring
-// it back. Nothing here blocks a click. Which days and which words: utils/festive.js.
+// it back. Nothing here blocks a click. Which days and which words: utils/festive.js. A celebration with look 'envelope' (1 Jan 2027) is the golden envelope
+// -> card -> fireworks instead (EnvelopeGreeting.jsx); the rest of this file is the classic card (31 Dec).
 import { useEffect, useState } from 'react';
 import { BRAND } from '../brand.js';
 import { celebrationOn } from '../utils/festive.js';
+import EnvelopeGreeting from './EnvelopeGreeting.jsx';
 import './FestiveWelcome.css';
 
 const STAY_MS = 15000;
@@ -43,15 +45,17 @@ function YearBadge({ year }) {
 export default function FestiveWelcome({ user }) {
   const today = celebrationOn();
   const [open, setOpen] = useState(!!today);
+  const envelope = !!today && today.look === 'envelope';
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || envelope) return undefined; // the envelope greeting keeps its own time
     const timer = setTimeout(() => setOpen(false), STAY_MS);
     const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', esc);
     return () => { clearTimeout(timer); window.removeEventListener('keydown', esc); };
-  }, [open]);
+  }, [open, envelope]);
 
   if (!today) return null;
+  if (envelope) return open ? <EnvelopeGreeting celebration={today} onClose={() => setOpen(false)} /> : null;
   const first = String(user?.name || '').replace(/\(.*\)/, '').trim().split(/\s+/)[0];
   return (
     <>

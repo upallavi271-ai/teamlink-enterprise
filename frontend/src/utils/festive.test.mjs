@@ -17,6 +17,7 @@ for (const iso of ['2026-12-31T00:00:00+05:30', '2026-12-31T09:15:00+05:30', '20
   const c = celebrationOn(at(iso));
   assert.ok(c && c.id === 'newyear-eve' && c.year === 2027, iso);
   assert.equal(c.greeting, 'Advance Happy New Year', iso);
+  assert.ok(!c.look && !c.message, 'the 31 Dec greeting stays the classic card: ' + iso);
   assert.match(c.wish, /2027 in advance$/, iso);
 }
 // 1 Jan 2027, Indian time, all day: "Happy New Year"
@@ -25,6 +26,29 @@ for (const iso of ['2027-01-01T00:00:00+05:30', '2027-01-01T10:00:00+05:30', '20
   assert.ok(c && c.id === 'newyear' && c.year === 2027, iso);
   assert.equal(c.greeting, 'Happy New Year', iso);
   assert.doesNotMatch(c.wish, /advance/i, iso);
+  assert.equal(c.look, 'envelope', iso);
+}
+// the 1 Jan envelope greeting says exactly what the founder wrote (2026-12-31), word for word
+{
+  const c = celebrationOn(at('2027-01-01T09:00:00+05:30'));
+  assert.equal(c.envelope.line1, 'Happy New Year 2027');
+  assert.equal(c.envelope.line2, '{org}');
+  assert.equal(c.message.title, '🎊 HAPPY NEW YEAR 2027! 🎊');
+  assert.equal(c.message.dear, 'Dear {family},');
+  assert.deepEqual([...c.message.body], [
+    'As we welcome 2027, {org} wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.',
+    'Thank you for your dedication, teamwork and valuable contributions throughout the year.',
+    'May this New Year bring greater success, growth and countless reasons to celebrate!',
+  ]);
+  assert.equal(c.message.tagline, 'Together We Grow, Together We Succeed!');
+  assert.equal(c.message.signoff, 'With Best Wishes,');
+  assert.equal(c.message.signer, '{org} ❤️');
+  assert.equal(c.theme, 'gold');
+  // with the words filled in for TeamLink: "TeamLink Consultancy" and "TeamLink Family"
+  const fill = (t) => t.replace(/\{org\}/g, 'TeamLink Consultancy').replace(/\{family\}/g, 'TeamLink Family');
+  assert.equal(fill(c.message.dear), 'Dear TeamLink Family,');
+  assert.equal(fill(c.message.body[0]), 'As we welcome 2027, TeamLink Consultancy wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.');
+  assert.equal(fill(c.message.signer), 'TeamLink Consultancy ❤️');
 }
 // the Indian day, not the UTC day: 18:30 UTC on the 30th is already 31 Dec in India, 18:30 UTC on the 31st is already 1 Jan
 assert.equal(celebrationOn(Date.parse('2026-12-30T18:29:00Z')), null);
@@ -41,5 +65,6 @@ assert.equal(celebrationOn(at('2027-12-31T10:00:00+05:30')), null); // next year
 for (const c of CELEBRATIONS) {
   assert.match(c.from, /^\d{4}-\d{2}-\d{2}$/); assert.match(c.to, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(c.from <= c.to && c.id && c.year && c.greeting && c.wish);
+  assert.ok(!c.look || (c.look === 'envelope' && c.message && c.message.title && c.message.body.length));
 }
 console.log('festive: all checks passed');
