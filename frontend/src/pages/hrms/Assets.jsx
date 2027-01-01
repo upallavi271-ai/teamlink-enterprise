@@ -45,10 +45,10 @@ const ASSET_SORTS = [
 // SIM Card / Mobile Phone / Phone Charger: the SIM + phone import (2026-10-05).
 // 2026-10-28: Mouse and Laptop Charger added (founder: "add asset lo category lo mouse ane option ledu"); Desktop removed ("desktop category teesey")
 // 2027-01-01: Projectors, TV, Servers and CCTV Cameras added; "Other" removed (the server refuses it too).
-const ASSET_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
+const ASSET_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Printer', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
 // ONE NAME PER CATEGORY (founder 2026-10-28; the server stores the same names, backend/src/utils/assetCategory.js): "Head Set" is
 // "Headset", "Mobile" is "Mobile Phone", and spellings that differ only in case / spaces / hyphens are shown once.
-const CAT_SAME = { headset: 'Headset', headsets: 'Headset', mobile: 'Mobile Phone', mobiles: 'Mobile Phone', mobilephone: 'Mobile Phone', phonemobile: 'Mobile Phone', projector: 'Projectors', projectors: 'Projectors', tv: 'TV', tvs: 'TV', television: 'TV', televisions: 'TV', server: 'Servers', servers: 'Servers', cctv: 'CCTV Cameras', cctvcamera: 'CCTV Cameras', cctvcameras: 'CCTV Cameras' };
+const CAT_SAME = { headset: 'Headset', headsets: 'Headset', mobile: 'Mobile Phone', mobiles: 'Mobile Phone', mobilephone: 'Mobile Phone', phonemobile: 'Mobile Phone', printer: 'Printer', printers: 'Printer', projector: 'Projectors', projectors: 'Projectors', tv: 'TV', tvs: 'TV', television: 'TV', televisions: 'TV', server: 'Servers', servers: 'Servers', cctv: 'CCTV Cameras', cctvcamera: 'CCTV Cameras', cctvcameras: 'CCTV Cameras' };
 const catKey = (c) => String(c || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 function oneCategoryList(list) {
   const seen = new Map();

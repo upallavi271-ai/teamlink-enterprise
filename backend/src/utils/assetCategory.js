@@ -9,8 +9,8 @@
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 // The categories offered before any asset uses them (the Assets screen keeps the same list).
-// 2027-01-01: Projectors, TV, Servers, CCTV Cameras added; "Other" removed.
-const BASE_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
+// 2027-01-01: Printer, Projectors, TV, Servers, CCTV Cameras added; "Other" removed.
+const BASE_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Printer', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
 
 // "Other" is not a category: no screen offers it and no save or import may put an asset in it.
 const isRemovedCategory = (raw) => ['other', 'others'].includes(key(raw));
@@ -24,6 +24,8 @@ const SAME = {
   phonemobile: 'Mobile Phone',
   mobiles: 'Mobile Phone',
   headsets: 'Headset',
+  printer: 'Printer',
+  printers: 'Printer',
   projector: 'Projectors',
   projectors: 'Projectors',
   tv: 'TV',
