@@ -44,11 +44,11 @@ for (const iso of ['2027-01-01T00:00:00+05:30', '2027-01-01T10:00:00+05:30', '20
   assert.equal(c.message.signoff, 'With Best Wishes,');
   assert.equal(c.message.signer, '{org} ❤️');
   assert.equal(c.theme, 'gold');
-  // with the words filled in for TeamLink: "TeamLink Consultancy" and "TeamLink Family"
-  const fill = (t) => t.replace(/\{org\}/g, 'TeamLink Consultancy').replace(/\{family\}/g, 'TeamLink Family');
+  // with the words filled in for TeamLink: "TeamLink Consultants" and "TeamLink Family"
+  const fill = (t) => t.replace(/\{org\}/g, 'TeamLink Consultants').replace(/\{family\}/g, 'TeamLink Family');
   assert.equal(fill(c.message.dear), 'Dear TeamLink Family,');
-  assert.equal(fill(c.message.body[0]), 'As we welcome 2027, TeamLink Consultancy wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.');
-  assert.equal(fill(c.message.signer), 'TeamLink Consultancy ❤️');
+  assert.equal(fill(c.message.body[0]), 'As we welcome 2027, TeamLink Consultants wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.');
+  assert.equal(fill(c.message.signer), 'TeamLink Consultants ❤️');
 }
 // the Indian day, not the UTC day: 18:30 UTC on the 30th is already 31 Dec in India, 18:30 UTC on the 31st is already 1 Jan
 assert.equal(celebrationOn(Date.parse('2026-12-30T18:29:00Z')), null);

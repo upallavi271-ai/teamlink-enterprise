@@ -1,5 +1,5 @@
 // THE ENVELOPE GREETING (founder 2026-12-31, for 1 Jan 2027 and then for every festival: "elaga repu greeting ravali"):
-//   1. a GOLDEN envelope appears, "Happy New Year 2027 - TeamLink Consultancy" on it
+//   1. a GOLDEN envelope appears, "Happy New Year 2027 - TeamLink Consultants" on it
 //   2. it opens slowly: the flap lifts, a greeting card rises out of it and comes to the middle
 //   3. the card opens and shows the message
 //   4. at once: a blast (gold rings, a flash, a burst of sparks, confetti cannons), real fireworks for about ten seconds, twinkling stars all over,
@@ -18,8 +18,8 @@ export const THEMES = Object.freeze({
   gold: { '--g1': '#fff3b0', '--g2': '#f6c744', '--g3': '#d69a1c', '--g4': '#8f5d0a', '--ink': '#5a3a00', '--navy': '#0f1b4d', '--navy2': '#1a237e' },
 });
 
-// the words in a message: {org} is the company ("TeamLink Consultancy"; a separate company's copy says its own name), {family} what we call the staff
-export const ORG = BRAND.separate ? BRAND.name : 'TeamLink Consultancy';
+// the words in a message: {org} is the company ("TeamLink Consultants"; a separate company's copy says its own name), {family} what we call the staff
+export const ORG = BRAND.separate ? BRAND.name : 'TeamLink Consultants';
 export const FAMILY = BRAND.separate ? 'Team' : 'TeamLink Family';
 export const fillWords = (s) => String(s ?? '').replace(/\{org\}/g, ORG).replace(/\{family\}/g, FAMILY);
 
