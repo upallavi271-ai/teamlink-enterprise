@@ -555,11 +555,11 @@ export default function InterviewCalendar() {
     setAnchor(startOfDay(a));
     setCalModeS(days <= 1 ? 'day' : days <= 7 ? 'week' : 'month');
   }, [pr.from, pr.to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const passesBase = (r, skipPhase) => {
+  const passesBase = (r, skipPhase, anyDay) => {
     const q = filters.q.trim().toLowerCase();
     if (!skipPhase && filters.phase && filters.phase !== 'SHORTLISTED' && phaseOf(r) !== filters.phase) return false;
-    if (filters.date && (!r.interviewAt || new Date(r.interviewAt).toISOString().slice(0, 10) !== filters.date)) return false;
-    if (pr.from || pr.to) {
+    if (!anyDay && filters.date && (!r.interviewAt || new Date(r.interviewAt).toISOString().slice(0, 10) !== filters.date)) return false;
+    if (!anyDay && (pr.from || pr.to)) {
       if (!r.interviewAt) return false;
       const d = localDay(r.interviewAt);
       if (pr.from && d < pr.from) return false;
@@ -576,6 +576,29 @@ export default function InterviewCalendar() {
     () => (data.recruitment || []).filter((r) => passesBase(r) && passesFacets(r)),
     [data.recruitment, filters, facetValues, pr.from, pr.to], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // THE CARDS FOLLOW THE DATES PICKED (founder 2027-01-01: 2-30 December picked on 1 January and the cards said 0 - they counted only the
+  // running month, out of the December rows). With From - To (or one day) picked the cards count those days; with nothing picked, this month.
+  const spanFrom = filters.date || pr.from || '';
+  const spanTo = filters.date || pr.to || '';
+  const datesOn = !!(spanFrom || spanTo);
+  // every filter except the dates: a selection / joining / drop / rejection counts on ITS day, also when the interview was before the dates
+  const anyDayRows = useMemo(
+    () => (datesOn ? (data.recruitment || []).filter((r) => passesBase(r, false, true) && passesFacets(r)) : filtered),
+    [datesOn, filtered], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const inMonthOf = (v) => { const t = new Date(v); const n = new Date(); return t >= new Date(n.getFullYear(), n.getMonth(), 1) && t < new Date(n.getFullYear(), n.getMonth() + 1, 1); };
+  const inSpan = (v) => {
+    if (!v) return false;
+    if (!datesOn) return inMonthOf(v);
+    const d = localDay(v);
+    return (!spanFrom || d >= spanFrom) && (!spanTo || d <= spanTo);
+  };
+  const movedInSpan = (r) => (datesOn ? (!!r.movedOn && inSpan(r.movedOn)) || (r.status === 'RESCHEDULED' && inSpan(r.interviewAt)) : movedThisMonth(r));
+  const notDoneInSpan = (r) => (datesOn ? slotOverdue(r) && inSpan(r.interviewAt) : passedNotDone(r));
+  const shortDay = (d, year) => (d ? new Date(`${d}T12:00:00+05:30`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata', ...(year ? { year: 'numeric' } : {}) }) : '…');
+  const spanYears = !!spanFrom && !!spanTo && spanFrom.slice(0, 4) !== spanTo.slice(0, 4);
+  const spanText = !datesOn ? 'this month' : spanFrom === spanTo ? shortDay(spanFrom) : `${shortDay(spanFrom, spanYears)} – ${shortDay(spanTo, spanYears)}`;
+  const when = datesOn ? 'in these dates' : 'this month';
   // The options are counted over the interviews of the view on screen, so
   // "Orbit Software (12)" is the 12 rows picking it shows.
   const facetRows = useMemo(
@@ -680,17 +703,17 @@ export default function InterviewCalendar() {
   // buttons as the list below, in a window; the list below stays as it was. Close, Esc or a press outside brings the page back.
   const [pop, setPop] = useState(null); // { view, label, test(row) }
   const [popQ, setPopQ] = useState('');
-  const openList = (v, d = null) => { setPopQ(''); setPop({ view: v, label: d ? d.label : POP_TITLES[v] || CLIENT_VIEW_LABELS[v] || 'Interviews', test: d ? d.test : null }); };
+  const openList = (v, d = null) => { setPopQ(''); setPop({ view: v, label: d ? d.label : POP_TITLES[v] || CLIENT_VIEW_LABELS[v] || 'Interviews', test: d ? d.test : null, anyDay: !!(d && d.anyDay) }); };
   const popRows = useMemo(() => {
     if (!pop) return [];
     const q = popQ.trim().toLowerCase();
     const asc = ['upcoming', 'today', 'week'].includes(pop.view);
     const at = (r) => (r.interviewAt ? new Date(r.interviewAt).getTime() : 0);
-    return filtered
+    return (pop.anyDay ? anyDayRows : filtered)
       .filter((r) => clientInView(pop.view, r) && (!pop.test || pop.test(r)))
       .filter((r) => !q || [r.candidate.name, r.requirement.title, r.requirement.reqCode, r.requirement.client?.name, r.interviewCode].some((x) => String(x || '').toLowerCase().includes(q)))
       .sort((a, b) => (asc ? at(a) - at(b) : at(b) - at(a)));
-  }, [pop, popQ, filtered]);
+  }, [pop, popQ, filtered, anyDayRows]);
   const popPage = usePaged(popRows);
   const overPop = !!(dialog || openCand || sendFor || scheduling); // a window opened from the list: Esc is that window's
   useEffect(() => {
@@ -958,40 +981,36 @@ export default function InterviewCalendar() {
 
   const kpi = useMemo(() => {
     const now = new Date();
-    const ms = new Date(now.getFullYear(), now.getMonth(), 1);
-    const me = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const ps = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const [wa, wb] = thisWeek();
     const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0, dropM: 0, dropLeft: 0, dropNo: 0, rejM: 0, notDone: 0 };
-    filtered.forEach((r) => {
+    anyDayRows.forEach((r) => {
       const ld = localDay(r.interviewAt);
-      if (clientInView('upcoming', r) && ld && ld >= wa && ld <= wb) out.upWeek += 1;
+      if (clientInView('upcoming', r) && ld && ld >= wa && ld <= wb && (!datesOn || inSpan(r.interviewAt))) out.upWeek += 1;
       if (r.interviewAt && DONE_STATUSES.includes(r.status)) {
         const t = new Date(r.interviewAt);
-        if (t >= ms && t < me) out.doneM += 1;
-        else if (t >= ps && t < new Date(now.getFullYear(), now.getMonth() - 1, now.getDate() + 1)) out.doneP += 1; // the same days of last month
+        if (inSpan(r.interviewAt)) out.doneM += 1;
+        else if (!datesOn && t >= ps && t < new Date(now.getFullYear(), now.getMonth() - 1, now.getDate() + 1)) out.doneP += 1; // the same days of last month
       }
       // SELECTED / JOINED (founder 2026-12-03): the same days the dashboard counts - selected = the day the selection was decided
       // (server: utils/selectedOn.js), joined = the joining date - one row per application, so a person counts once
-      if (r.selectedOn) { const t = new Date(r.selectedOn); if (t >= ms && t < me) out.selM += 1; }
-      if (r.joinedOn && JOINED_ON_STAGES.includes(r.stage)) { const t = new Date(`${r.joinedOn}T12:00:00+05:30`); if (t >= ms && t < me) out.joinM += 1; }
-      if (r.droppedOn) { const t = new Date(`${r.droppedOn}T12:00:00+05:30`); if (t >= ms && t < me) { out.dropM += 1; if (r.dropKind === 'left') out.dropLeft += 1; else out.dropNo += 1; } }
-      // REJECTED (founder 2026-12-07: "rejected card kuda vundali"): at Rejected, the day of the rejection this month
-      if (r.stage === 'REJECTED' && r.rejectedOn) { const t = new Date(r.rejectedOn); if (t >= ms && t < me) out.rejM += 1; }
-      // MOVED / DID NOT ATTEND (THIS MONTH) (founder 2026-12-08: "idhi kuda ee month lo ney anipisthundhi?" - a 20 Nov 2024 no-show showed):
-      // only the interviews whose day is in this month, like the other "(this month)" cards
-      const ivT = r.interviewAt ? new Date(r.interviewAt) : null;
-      const ivThisMonth = !!ivT && ivT >= ms && ivT < me;
-      if (ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
-      if (movedThisMonth(r) && !(ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status))) out.moved += 1; // counted once
-      // TIME PASSED, NOT MARKED DONE (founder 2026-12-12: Completed 68, the dashboard 75): this month's interviews whose time has gone and
+      if (r.selectedOn && inSpan(r.selectedOn)) out.selM += 1;
+      if (r.joinedOn && JOINED_ON_STAGES.includes(r.stage) && inSpan(`${r.joinedOn}T12:00:00+05:30`)) out.joinM += 1;
+      if (r.droppedOn && inSpan(`${r.droppedOn}T12:00:00+05:30`)) { out.dropM += 1; if (r.dropKind === 'left') out.dropLeft += 1; else out.dropNo += 1; }
+      // REJECTED (founder 2026-12-07: "rejected card kuda vundali"): at Rejected, the day of the rejection
+      if (r.stage === 'REJECTED' && r.rejectedOn && inSpan(r.rejectedOn)) out.rejM += 1;
+      // MOVED / DID NOT ATTEND (founder 2026-12-08: "idhi kuda ee month lo ney anipisthundhi?" - a 20 Nov 2024 no-show showed):
+      // only the interviews whose day is in this month (or the dates picked), like the other cards
+      const gone = inSpan(r.interviewAt) && ['CANCELLED', 'NO_SHOW'].includes(r.status);
+      if (gone) out.cxl += 1;
+      if (movedInSpan(r) && !gone) out.moved += 1; // counted once
+      // TIME PASSED, NOT MARKED DONE (founder 2026-12-12: Completed 68, the dashboard 75): interviews whose time has gone and
       // nobody pressed Interview done - the dashboard counts them by their date, so 68 + these = its number
-      if (passedNotDone(r)) out.notDone += 1;
+      if (notDoneInSpan(r)) out.notDone += 1;
     });
     return out;
-  }, [filtered]);
+  }, [anyDayRows, spanFrom, spanTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const inThisWeek = (r) => { const [a, b] = thisWeek(); const ld = localDay(r.interviewAt); return !!ld && ld >= a && ld <= b; };
-  const inMonthOf = (v) => { const t = new Date(v); const n = new Date(); return t >= new Date(n.getFullYear(), n.getMonth(), 1) && t < new Date(n.getFullYear(), n.getMonth() + 1, 1); };
   const inThisMonth = (r) => {
     if (!r.interviewAt) return false;
     const t = new Date(r.interviewAt);
@@ -1206,51 +1225,51 @@ export default function InterviewCalendar() {
           onClick={() => openList('upcoming', { label: 'Upcoming this week', test: inThisWeek })}
         />
         <KpiTile
-          icon="check" tone="teal" label="Completed (this month)" value={kpi.doneM} loading={!loaded}
+          icon="check" tone="teal" label={`Completed (${spanText})`} value={kpi.doneM} loading={!loaded}
           extra={kpi.notDone > 0 ? (
             <>
-              <span role="button" tabIndex={0} className="ak-kpi-link" onClick={(e) => { e.stopPropagation(); openList('all', { label: 'Time passed, not marked done (this month)', test: passedNotDone }); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openList('all', { label: 'Time passed, not marked done (this month)', test: passedNotDone }); } }}>{`+${kpi.notDone.toLocaleString('en-IN')} time passed, not marked done`}</span>
+              <span role="button" tabIndex={0} className="ak-kpi-link" onClick={(e) => { e.stopPropagation(); openList('all', { label: `Time passed, not marked done (${spanText})`, test: notDoneInSpan }); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openList('all', { label: `Time passed, not marked done (${spanText})`, test: notDoneInSpan }); } }}>{`+${kpi.notDone.toLocaleString('en-IN')} time passed, not marked done`}</span>
               {` · ${(kpi.doneM + kpi.notDone).toLocaleString('en-IN')} in all (dashboard)`}
             </>
           ) : null}
-          delta={pctChange(kpi.doneM, kpi.doneP)} deltaLabel="vs the same days last month"
-          sub={kpi.doneP ? undefined : 'Interviews held this month'}
-          title="Interviews this month that are done (completed, feedback pending or feedback in)"
-          onClick={() => openList('all', { label: 'Completed this month', test: (r) => DONE_STATUSES.includes(r.status) && inThisMonth(r) })}
+          delta={datesOn ? undefined : pctChange(kpi.doneM, kpi.doneP)} deltaLabel="vs the same days last month"
+          sub={!datesOn && kpi.doneP ? undefined : `Interviews held ${when}`}
+          title={`Interviews ${when} that are done (completed, feedback pending or feedback in)`}
+          onClick={() => openList('all', { label: `Completed (${spanText})`, test: (r) => DONE_STATUSES.includes(r.status) && inSpan(r.interviewAt) })}
         />
         <KpiTile
-          icon="star" tone="green" label="Selected (this month)" value={kpi.selM} loading={!loaded}
-          sub="Selection decided this month (same as the dashboard)"
-          title="People whose selection was decided this month (the feedback saying Selected, or the move to Selected) - the dashboard counts the same day"
-          onClick={() => openList('all', { label: 'Selected this month', test: (r) => !!r.selectedOn && inMonthOf(r.selectedOn) })}
+          icon="star" tone="green" label={`Selected (${spanText})`} value={kpi.selM} loading={!loaded}
+          sub={`Selection decided ${when} (same as the dashboard)`}
+          title={`People whose selection was decided ${when} (the feedback saying Selected, or the move to Selected) - the dashboard counts the same day`}
+          onClick={() => openList('all', { label: `Selected (${spanText})`, anyDay: true, test: (r) => !!r.selectedOn && inSpan(r.selectedOn) })}
         />
         <KpiTile
-          icon="user" tone="blue" label="Joined (this month)" value={kpi.joinM} loading={!loaded}
-          sub="Joining date this month"
-          title="People at Joined whose joining date is this month"
-          onClick={() => openList('all', { label: 'Joined this month', test: (r) => !!r.joinedOn && JOINED_ON_STAGES.includes(r.stage) && inMonthOf(`${r.joinedOn}T12:00:00+05:30`) })}
+          icon="user" tone="blue" label={`Joined (${spanText})`} value={kpi.joinM} loading={!loaded}
+          sub={`Joining date ${when}`}
+          title={`People at Joined whose joining date is ${when}`}
+          onClick={() => openList('all', { label: `Joined (${spanText})`, anyDay: true, test: (r) => !!r.joinedOn && JOINED_ON_STAGES.includes(r.stage) && inSpan(`${r.joinedOn}T12:00:00+05:30`) })}
         />
         <KpiTile
-          icon="x" tone="red" label="Dropped (this month)" value={kpi.dropM} loading={!loaded}
+          icon="x" tone="red" label={`Dropped (${spanText})`} value={kpi.dropM} loading={!loaded}
           sub={`${kpi.dropLeft.toLocaleString('en-IN')} joined, then left · ${kpi.dropNo.toLocaleString('en-IN')} did not join`}
-          title="People who joined and then left this month (the day they left), and people selected who did not join (the day it was closed) - the dashboard's Drops box counts the same"
-          onClick={() => openList('all', { label: 'Dropped this month', test: (r) => !!r.droppedOn && inMonthOf(`${r.droppedOn}T12:00:00+05:30`) })}
+          title={`People who joined and then left ${when} (the day they left), and people selected who did not join (the day it was closed) - the dashboard's Drops box counts the same`}
+          onClick={() => openList('all', { label: `Dropped (${spanText})`, anyDay: true, test: (r) => !!r.droppedOn && inSpan(`${r.droppedOn}T12:00:00+05:30`) })}
         />
         <KpiTile
-          icon="x" tone="red" label="Rejected (this month)" value={kpi.rejM} loading={!loaded}
-          sub="Rejected after the interview, this month"
-          title="People at Rejected whose rejection was made this month (who rejected and why shows on each row)"
-          onClick={() => openList('all', { label: 'Rejected this month', test: (r) => r.stage === 'REJECTED' && !!r.rejectedOn && inMonthOf(r.rejectedOn) })}
+          icon="x" tone="red" label={`Rejected (${spanText})`} value={kpi.rejM} loading={!loaded}
+          sub={`Rejected after the interview, ${when}`}
+          title={`People at Rejected whose rejection was made ${when} (who rejected and why shows on each row)`}
+          onClick={() => openList('all', { label: `Rejected (${spanText})`, anyDay: true, test: (r) => r.stage === 'REJECTED' && !!r.rejectedOn && inSpan(r.rejectedOn) })}
         />
         <KpiTile
-          icon="x" tone="red" label="Moved / did not attend (this month)" value={kpi.cxl + kpi.moved} loading={!loaded}
+          icon="x" tone="red" label={`Moved / did not attend (${spanText})`} value={kpi.cxl + kpi.moved} loading={!loaded}
           sub={`${kpi.cxl.toLocaleString('en-IN')} cancelled / no-show · ${kpi.moved.toLocaleString('en-IN')} moved`}
           title="Cancelled, did not attend, or moved to a new time — none of them rejects the candidate"
-          onClick={() => openList('all', { label: 'Cancelled / rescheduled this month', test: (r) => (['CANCELLED', 'NO_SHOW'].includes(r.status) && inThisMonth(r)) || movedThisMonth(r) })}
+          onClick={() => openList('all', { label: `Cancelled / rescheduled (${spanText})`, anyDay: true, test: (r) => (['CANCELLED', 'NO_SHOW'].includes(r.status) && inSpan(r.interviewAt)) || movedInSpan(r) })}
         />
         <KpiTile
-          icon="chat" tone="violet" label="Interview done, no feedback (all months)" value={cards.feedback} loading={!loaded}
-          extra={cards.feedback > 0 ? (
+          icon="chat" tone="violet" label={`Interview done, no feedback (${datesOn ? spanText : 'all months'})`} value={cards.feedback} loading={!loaded}
+          extra={!datesOn && cards.feedback > 0 ? (
             <>
               {[['this month', (r) => inThisMonth(r), cards.fbMonth], ['earlier', (r) => !inThisMonth(r), cards.feedback - cards.fbMonth]].filter(([, , v]) => v > 0).map(([w, test, v], j) => (
                 <span key={w}>{j > 0 && ' · '}<span role="button" tabIndex={0} className="ak-kpi-link" onClick={(e) => { e.stopPropagation(); openList('feedback', { label: `Interview done, no feedback: ${w}`, test }); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openList('feedback', { label: `Interview done, no feedback: ${w}`, test }); } }}>{`${v.toLocaleString('en-IN')} ${w}`}</span></span>
