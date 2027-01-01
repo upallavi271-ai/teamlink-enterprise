@@ -68,6 +68,32 @@ router.put('/', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit')
 // ALL THAT IS PENDING FOR A VENDOR / CATEGORY (founder 2026-12-30: "total pending for that vendor, pay one amount, the one proof goes on
 // every bill it covers"). Oldest first. A category means its bills that name no vendor: two vendors are never paid on one QR.
 const same = (a, b) => keyOf('x', a) === keyOf('x', b);
+// what is still to pay on one bill (after TDS)
+const due = (b) => Math.round((Number(b.monthlyAmount || 0) - Number(b.tdsAmount || 0)) * 100) / 100;
+const payable = (b) => b.entryKind !== 'hand' && b.approvalStatus !== 'REJECTED' && due(b) > 0;
+
+// ALL SCANNERS IN ONE PLACE, EACH WITH WHAT IS PENDING (founder 2027-01-01). Every saved QR, and every vendor / category that has unpaid
+// bills and no QR yet (so it can be added there). A bill with a vendor counts for the vendor, else for its category.
+router.get('/pending-all', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
+  const saved = await readAll();
+  const rows = {};
+  for (const [key, e] of Object.entries(saved)) rows[key] = { kind: e.kind, name: e.name, upiId: e.upiId, total: 0, count: 0, billId: '' };
+  const bills = (await prisma.officeExpense.findMany({ where: { paidStatus: 'Unpaid' } })).filter(payable)
+    .sort((a, b) => String(a.expenseDate || '').slice(0, 10).localeCompare(String(b.expenseDate || '').slice(0, 10)) || String(a.expenseCode || '').localeCompare(String(b.expenseCode || '')));
+  for (const b of bills) {
+    const kind = String(b.vendor || '').trim() ? 'vendor' : 'category';
+    const name = String((kind === 'vendor' ? b.vendor : b.category) || '').trim();
+    if (!name) continue;
+    const key = keyOf(kind, name);
+    rows[key] = rows[key] || { kind, name, upiId: '', total: 0, count: 0, billId: '' };
+    const r = rows[key];
+    r.total = Math.round((r.total + due(b)) * 100) / 100;
+    r.count += 1;
+    r.billId = r.billId || b.id; // the oldest one: the pay window starts there
+  }
+  res.json({ list: Object.values(rows).sort((a, b) => (b.total > 0) - (a.total > 0) || a.name.localeCompare(b.name)) });
+});
+
 router.get('/pending', requirePerm('accounts', 'accounts', 'Office & Expenses', 'view'), async (req, res) => {
   const name = String(req.query.name || '').trim();
   const byCategory = req.query.kind === 'category';

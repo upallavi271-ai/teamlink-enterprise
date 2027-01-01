@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../../../api';
 import { Panel, PanelHead } from '../../../components/proto.jsx';
 import QrScanner from './QrScanner.jsx';
+import ScanPayQuick from './ScanPayQuick.jsx';
+import ScannerList from './ScannerList.jsx';
 import { parseUpiQr, appLinks } from '../../../utils/upiQr';
 import { inr, todayIst, errMsg, newKey, METHODS } from './smartPayUi';
 
@@ -17,29 +19,24 @@ export default function ScanPay({ meta, onCreated, onOpen }) {
   const [done, setDone] = useState(null); // { payment, upiLink, duplicate }
   const key = useRef(newKey());
   const providerOn = !!meta?.provider?.enabled;
-  // the saved QRs (founder 2026-12-29): pick a vendor / category and its QR comes, nothing to scan
-  const [savedList, setSavedList] = useState([]);
-  useEffect(() => { if (stage === 'scan') api.get('/saved-qr').then((r) => setSavedList(r.data.list || [])).catch(() => {}); }, [stage]);
-  async function pickSaved(i) {
-    const x = savedList[Number(i)];
-    if (!x) return;
-    try {
-      const r = await api.get('/saved-qr', { params: { kind: x.kind, name: x.name } });
-      const v = x.kind === 'vendor' ? (meta?.vendors || []).find((y) => y.name.trim().toLowerCase() === x.name.toLowerCase()) : null;
-      const c = x.kind === 'category' ? (meta?.categories || []).find((y) => y.toLowerCase() === x.name.toLowerCase()) : null;
-      onText(r.data.saved.raw, { vendorId: v?.id || '', category: c || '' });
-    } catch (e) { setErr(errMsg(e, 'The saved QR could not be opened.')); }
-  }
-
+  // all saved scanners and what is pending on each (founder 2027-01-01): paying one marks those bills, so nothing is booked twice
+  const [rows, setRows] = useState([]);
+  const [paying, setPaying] = useState(null);
+  const [paidNote, setPaidNote] = useState('');
+  const loadRows = () => api.get('/saved-qr/pending-all').then((r) => setRows(r.data.list || [])).catch(() => {});
+  useEffect(() => { if (stage === 'scan') loadRows(); }, [stage]);
   function reset() { setStage('scan'); setErr(''); setQr(null); setRaw(''); setF({}); setDone(null); key.current = newKey(); }
 
-  function onText(text, preset) {
+  function onText(text) {
     setErr('');
     const r = parseUpiQr(text);
     if (!r.ok) { setErr(r.error); return; }
+    // a saved scanner with money pending: pay those bills (with that amount), not a new expense
+    const hit = rows.find((x) => x.total > 0 && x.upiId && x.upiId.toLowerCase() === String(r.upiId).toLowerCase());
+    if (hit) { setPaying(hit); return; }
     setQr(r); setRaw(text);
     setF({
-      amount: r.amount != null ? String(r.amount) : '', note: r.note || '', category: '', method: 'PERSONAL_UPI', paymentDate: todayIst(), vendorId: '', payerName: meta?.me?.name || '', billNumber: '', vendorGstin: '', ...(preset && preset.vendorId !== undefined ? preset : {}), receiverName: r.name || '', more: false, again: false,
+      amount: r.amount != null ? String(r.amount) : '', note: r.note || '', category: '', method: 'PERSONAL_UPI', paymentDate: todayIst(), vendorId: '', payerName: meta?.me?.name || '', billNumber: '', vendorGstin: '', receiverName: r.name || '', more: false, again: false,
     });
     key.current = newKey();
     setStage('confirm');
@@ -76,15 +73,13 @@ export default function ScanPay({ meta, onCreated, onOpen }) {
           <div style={{ padding: '4px 16px 16px' }}>
             <p className="small-muted" style={{ marginTop: 0 }}>Scan the receiver&apos;s UPI QR with the camera, or upload a picture of it. You will check every detail on the next screen before anything is paid.</p>
             {err && <div className="notice red" style={{ marginBottom: 10 }}><span>{err}</span></div>}
-            {savedList.length > 0 && (
-              <label className="field" style={{ maxWidth: 360 }}><span>Pay a saved vendor / category</span>
-                <select value="" onChange={(e) => pickSaved(e.target.value)}>
-                  <option value="">Choose…</option>
-                  {savedList.map((x, i) => <option key={`${x.kind}:${x.name}`} value={i}>{x.name} · {x.upiId}</option>)}
-                </select>
-              </label>
-            )}
             <QrScanner onText={onText} onError={setErr} />
+            {paidNote && <div className="notice green" style={{ marginTop: 10 }}><span>{paidNote}</span></div>}
+            <ScannerList rows={rows} onPay={(x) => { setPaidNote(''); setPaying(x); }} />
+            {paying && (
+              <ScanPayQuick heading={paying.name} amount={paying.total || ''} billId={paying.billId || undefined} vendor={paying.kind === 'vendor' ? paying.name : ''} category={paying.kind === 'category' ? paying.name : ''}
+                onClose={() => { setPaying(null); loadRows(); }} onDone={(msg) => { setPaying(null); setPaidNote(msg); loadRows(); }} />
+            )}
             <p className="small-muted" style={{ marginBottom: 0 }}>TeamLink never asks for or stores a UPI PIN or a bank password. The PIN is typed only inside your UPI app.</p>
           </div>
         </Panel>
