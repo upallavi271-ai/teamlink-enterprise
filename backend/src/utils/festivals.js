@@ -19,6 +19,10 @@
 // SWITCHES (Employee Services > Announcements > Festival greetings, HR and the Super Admin): each festival on / off and its wish line;
 // kept in AppSetting 'festive.greetings' (no new table). Defaults: festivals the founder expects are ON, the awareness days are OFF.
 //
+// NEW YEAR ONLY has the golden envelope (founder 2026-12-31 / 2027-01-01: "New Year only"): on 1 Jan the card carries look 'envelope' plus the founder's
+// letter, and the screen opens the envelope -> card -> fireworks (frontend components/EnvelopeGreeting.jsx, live since 1 Jan 2027). The advance day (31 Dec)
+// and every other festival carry no look: the common classic card. Nothing in this file is sent to anybody.
+//
 // Pure functions first (tested without a server: scripts/festivals-test.js), database reading last. Nothing here sends anything to anybody.
 // ---------------------------------------------------------------------------
 const DAY_MS = 86400000;
@@ -38,9 +42,24 @@ function nthWeekday(year, month, weekday, n) {
 // Emoji: only old, common ones (Windows 10 shows no flag emoji and no new ones, so no flags).
 // match = a pattern for the holiday's NAME on the holiday list; fixed = 'MM-DD'; rule = [month, weekday, n]; badge 'year' = the year goes in the badge.
 // ORDER MATTERS: a holiday belongs to the first entry that matches its name (Bakrid before Ramzan, and so on).
-const E = (id, name, emoji, greeting, wish, more = {}) => Object.freeze({ id, name, emoji, greeting, wish, on: true, match: null, fixed: null, rule: null, ...more });
+const E = (id, name, emoji, greeting, wish, more = {}) => Object.freeze({ id, name, emoji, greeting, wish, on: true, match: null, fixed: null, rule: null, look: null, letter: null, ...more });
+
+// The founder's New Year letter, word for word ({year} is filled here; {org} = the company and {family} = what we call the staff, filled on the screen:
+// "TeamLink Consultants" / "TeamLink Family" in TeamLink's own copy, the company's own name in a separate company's copy). If HR edits New Year's wish
+// the card uses the common letter below with their wish instead.
+const NEWYEAR_LETTER = Object.freeze({
+  dear: 'Dear {family},',
+  body: Object.freeze([
+    'As we welcome {year}, {org} wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.',
+    'Thank you for your dedication, teamwork and valuable contributions throughout the year.',
+    'May this New Year bring greater success, growth and countless reasons to celebrate!',
+  ]),
+  tagline: 'Together We Grow, Together We Succeed!',
+  signoff: 'With Best Wishes,',
+  signer: '{org} ❤️',
+});
 const CATALOGUE = Object.freeze([
-  E('newyear', 'New Year', '🎆', 'Happy New Year', 'Wishing you and your family a happy, healthy and successful {year}', { match: /new\s*year/i, fixed: '01-01', badge: 'year' }),
+  E('newyear', 'New Year', '🎆', 'Happy New Year', 'Wishing you and your family a happy, healthy and successful {year}', { match: /new\s*year/i, fixed: '01-01', badge: 'year', look: 'envelope', letter: NEWYEAR_LETTER }),
   E('sankranti', 'Sankranti', '🌾', 'Happy Sankranti', 'Wishing you and your family a joyful and prosperous Sankranti', { match: /sankrant|bhogi|kanuma|pongal/i }),
   E('republic', 'Republic Day', '🎖️', 'Happy Republic Day', 'Wishing you a very proud and happy Republic Day', { match: /republic/i, fixed: '01-26' }),
   E('independence', 'Independence Day', '🎇', 'Happy Independence Day', 'Wishing you a very proud and happy Independence Day', { match: /independence/i, fixed: '08-15' }),
@@ -118,7 +137,7 @@ function festivalsOf(year, rows, settings = readSettings(null)) {
     const sw = settings.switch[f.id];
     const w = effective(f, days[0]);
     out.push({
-      id: f.id, name: f.name, emoji: f.emoji, kind: 'festival', order, source, days,
+      id: f.id, name: f.name, emoji: f.emoji, kind: 'festival', look: f.look, letter: f.letter, order, source, days,
       note: source === 'fixed' ? `Every year on ${Number(f.fixed.slice(3))} ${MONTHS[Number(f.fixed.slice(0, 2)) - 1]}` : source === 'rule' ? `${ORDINAL[f.rule[2]]} ${WEEKDAY[f.rule[1]]} of ${MONTHS[f.rule[0] - 1]}` : null,
       defaultOn: f.on, on: typeof sw === 'boolean' ? sw : f.on,
       greeting: f.greeting, defaultWish: f.wish, wish: w.wish, shown: wishText(w.wish, w.year, false), edited: w.edited, year: w.year, yearBadge: f.badge === 'year', badge: f.badge === 'year' ? w.year : f.emoji,
@@ -152,15 +171,35 @@ function runStarts(days) {
   return [...days].sort().filter((d, i, all) => i === 0 || addDays(all[i - 1], 1) !== d);
 }
 
-// What is the card of this festival on this day?
+// The letter on New Year's opened card: the founder's own, or (when HR edited the wish) the common letter with their wish.
+const THANKS = 'Thank you for your dedication, teamwork and valuable contributions throughout the year.';
+function letterOf(f, year, wish) {
+  const title = `🎊 HAPPY NEW YEAR ${year}! 🎊`;
+  if (f.letter && !f.edited) {
+    return { title, dear: f.letter.dear, body: f.letter.body.map((t) => t.replace(/\{year\}/g, year)), tagline: f.letter.tagline, signoff: f.letter.signoff, signer: f.letter.signer };
+  }
+  return { title, dear: NEWYEAR_LETTER.dear, body: [`${String(wish || '').replace(/[\s.!,;:]+$/, '')}.`, THANKS], tagline: NEWYEAR_LETTER.tagline, signoff: NEWYEAR_LETTER.signoff, signer: NEWYEAR_LETTER.signer };
+}
+
+// What is the card of this festival on this day? Only New Year on 1 Jan itself is an envelope card (look 'envelope' + its letter); every other card is the
+// common classic card and has no look.
 function cardOf(f, { advance = false, date = f.days[0] } = {}) {
   const year = (date || f.days[0] || '').slice(0, 4) || f.year;
-  return {
+  const greeting = advance ? `Advance ${f.greeting}` : f.greeting;
+  const wish = wishText(f.wish, year, advance);
+  const card = {
     id: f.id, name: f.name, emoji: f.emoji, advance, date,
-    greeting: advance ? `Advance ${f.greeting}` : f.greeting,
-    wish: wishText(f.wish, year, advance),
+    greeting,
+    wish,
     badge: f.yearBadge ? year : f.badge, year,
   };
+  if (f.look === 'envelope' && !advance) {
+    card.look = 'envelope';
+    card.theme = 'gold';
+    card.envelope = { line1: `${greeting} ${year}`, line2: '{org}' };
+    card.message = letterOf(f, year, wish);
+  }
+  return card;
 }
 
 // The one greeting for an Indian day, or null. isWorking(day) says whether staff are in on that day (not a weekly off, not a holiday).

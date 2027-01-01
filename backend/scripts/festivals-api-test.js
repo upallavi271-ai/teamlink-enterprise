@@ -143,6 +143,14 @@ async function mk(tag, role, department) {
     r = await call(sa.t, 'PUT', '/celebrations/festivals', { advance: true, year });
     ok(r.status === 200 && r.body.advance === true, 'and on again', r.text.slice(0, 120));
 
+    console.log('E2. New Year only is the envelope');
+    r = await call(hr.t, 'GET', `/celebrations/festivals?year=${year}`);
+    const nyPv = r.body.festivals.find((f) => f.id === 'newyear').preview;
+    ok(nyPv.look === 'envelope' && nyPv.theme === 'gold' && nyPv.message.dear === 'Dear {family},' && nyPv.message.tagline === 'Together We Grow, Together We Succeed!' && nyPv.envelope.line2 === '{org}', 'the New Year preview is the envelope with the founder\'s letter', nyPv);
+    ok(r.body.festivals.filter((f) => f.id !== 'newyear').every((f) => !('look' in f.preview) && !('message' in f.preview)), 'every other festival preview is the classic card', r.text.slice(0, 200));
+    r = await call(hr.t, 'PUT', '/celebrations/festivals', { look: 'classic' });
+    ok(r.status === 400, 'there is no look switch any more', r.status);
+
     console.log('F. a holiday of the list that is no built-in festival');
     const h = await prisma.holiday.create({ data: { name: `ZZFG Mela ${RUN}`, date: `${year}-07-07`, type: 'Festival' } });
     const h2 = await prisma.holiday.create({ data: { name: `ZZFG Audit day ${RUN}`, date: `${year}-07-08`, type: 'Company' } });

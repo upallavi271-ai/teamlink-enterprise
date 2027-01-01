@@ -11,7 +11,7 @@ import Fold from '../../components/Fold.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { AssignRow } from '../../components/proto.jsx';
 import { ComposeModal, Field, Row, useSubmit } from '../../components/ComposeForm.jsx';
-import { FestiveScene } from '../../components/FestiveWelcome.jsx';
+import { GreetingScene } from '../../components/FestiveWelcome.jsx';
 
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const dayText = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -221,7 +221,7 @@ function FestivalGreetings() {
   return (
     <div>
       <div className="cell-muted" style={{ fontSize: 12.5, marginBottom: 8, lineHeight: 1.5 }}>
-        One greeting look for every festival, shown once each time staff open or refresh the app. It comes on the festival day and, with "Advance" on, on the
+        One greeting look for every festival (New Year on 1 Jan opens as a golden envelope), shown once each time staff open or refresh the app. It comes on the festival day and, with "Advance" on, on the
         last working day before it. Festivals that move with the moon take their days from Leave &amp; Holidays. Nothing is sent to anybody outside the app.
       </div>
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
@@ -271,7 +271,7 @@ function FestivalGreetings() {
           </span>
         </AssignRow>
       ))}
-      {preview && <FestiveScene celebration={preview} first={first} onClose={() => setPreview(null)} />}
+      {preview && <GreetingScene celebration={preview} first={first} onClose={() => setPreview(null)} />}
     </div>
   );
 }

@@ -144,4 +144,41 @@ F.CATALOGUE.forEach((f) => {
 eq(F.pick('2027-02-30', LIST_2027, DEFAULTS, () => true), null, 'impossible date');
 eq(F.pick('', LIST_2027, DEFAULTS, () => true), null, 'no date');
 
+// ---- 5. New Year ONLY is the golden envelope (founder: "New Year only"); every other card is the common classic card ----
+{
+  const noList = [];
+  const ny = F.pick('2027-01-01', noList, DEFAULTS, sundayOff(noList));
+  eq([ny.look, ny.theme], ['envelope', 'gold'], 'New Year on 1 Jan is the envelope');
+  eq(ny.message, {
+    title: '🎊 HAPPY NEW YEAR 2027! 🎊',
+    dear: 'Dear {family},',
+    body: [
+      'As we welcome 2027, {org} wishes all our employees a year filled with happiness, good health, new opportunities and remarkable achievements.',
+      'Thank you for your dedication, teamwork and valuable contributions throughout the year.',
+      'May this New Year bring greater success, growth and countless reasons to celebrate!',
+    ],
+    tagline: 'Together We Grow, Together We Succeed!',
+    signoff: 'With Best Wishes,',
+    signer: '{org} ❤️',
+  }, "the founder's letter, word for word");
+  eq(ny.envelope, { line1: 'Happy New Year 2027', line2: '{org}' }, 'words on the envelope');
+  eq([ny.greeting, ny.advance, ny.badge, ny.year], ['Happy New Year', false, '2027', '2027'], 'the rest of the card is as before');
+  ok(!/Consultanc/.test(JSON.stringify(ny)), 'the company name is only ever {org} in the texts');
+  eq(F.pick('2028-01-01', noList, DEFAULTS, sundayOff(noList)).message.title, '🎊 HAPPY NEW YEAR 2028! 🎊', 'every year');
+  // the advance day and every other festival: the classic card, nothing of the envelope on it
+  const eve = F.pick('2026-12-31', noList, DEFAULTS, sundayOff(noList));
+  eq([eve.greeting, eve.advance, 'look' in eve, 'message' in eve, 'envelope' in eve, 'theme' in eve], ['Advance Happy New Year', true, false, false, false, false], 'advance day is the classic card');
+  ['2027-01-26', '2027-10-29', '2027-05-09', '2027-06-20', '2027-12-25'].forEach((d) => {
+    const c = F.pick(d, LIST_2027, DEFAULTS, sundayOff(LIST_2027));
+    ok(c && !('look' in c) && !('message' in c) && !('envelope' in c) && !('theme' in c), `${d} ${c && c.id}: classic card only`);
+  });
+  F.festivalsOf(2027, LIST_2027, DEFAULTS).filter((f) => f.id !== 'newyear').forEach((f) => ok(!f.look && !f.letter, `${f.id}: no envelope`));
+  // an edited New Year wish: the common letter with their wish
+  const edited = F.pick('2027-01-01', noList, { ...DEFAULTS, wishes: { newyear: 'Cheers to {year}' } }, sundayOff(noList));
+  eq(edited.look, 'envelope', 'still the envelope');
+  eq(edited.message.body, ['Cheers to 2027.', 'Thank you for your dedication, teamwork and valuable contributions throughout the year.'], 'edited wish in the letter');
+  eq([edited.message.dear, edited.message.tagline, edited.message.signoff, edited.message.signer], ['Dear {family},', 'Together We Grow, Together We Succeed!', 'With Best Wishes,', '{org} ❤️'], 'rest of the letter');
+  // switched off: nothing
+  eq(F.pick('2027-01-01', noList, { ...DEFAULTS, switch: { newyear: false } }, sundayOff(noList)), null, 'New Year switched off');
+}
 console.log(`festivals: all ${n} checks passed`);

@@ -6,9 +6,12 @@
 // greeting, which closes itself. Moving between screens does not bring it back. Nothing here blocks a click.
 // WHICH festival and WHICH days is decided by the server (backend utils/festivals.js: the company holiday list + a few fixed days), asked once when
 // the app opens (GET /celebrations/welcome). The same card is shown for "Preview" in Employee Services > Announcements > Festival greetings.
+// A card with look 'envelope' (New Year on 1 Jan, founder 2026-12-31) is the golden envelope -> card -> fireworks instead (components/EnvelopeGreeting.jsx);
+// every other festival, and the advance day, is the classic card below. `GreetingScene` picks the right one.
 import { useEffect, useRef, useState } from 'react';
 import api from '../api';
 import { BRAND } from '../brand.js';
+import EnvelopeGreeting from './EnvelopeGreeting.jsx';
 import './FestiveWelcome.css';
 
 const STAY_MS = 15000;
@@ -92,6 +95,12 @@ export function FestiveScene({ celebration, first, onClose }) {
   );
 }
 
+// The greeting in the look the server chose: the envelope for New Year on 1 Jan, the classic card for everything else.
+export function GreetingScene({ celebration, first, onClose }) {
+  if (celebration.look === 'envelope' && celebration.message) return <EnvelopeGreeting celebration={celebration} onClose={onClose} />;
+  return <FestiveScene celebration={celebration} first={first} onClose={onClose} />;
+}
+
 // Staff only (the caller keeps clients, candidates and vendors out; the server answers nothing to them as well).
 export default function FestiveWelcome({ user }) {
   const [today, setToday] = useState(null);
@@ -103,5 +112,5 @@ export default function FestiveWelcome({ user }) {
     return () => { alive = false; };
   }, []);
   if (!today) return null;
-  return <FestiveScene celebration={today} first={firstNameOf(user)} onClose={() => setToday(null)} />;
+  return <GreetingScene celebration={today} first={firstNameOf(user)} onClose={() => setToday(null)} />;
 }
