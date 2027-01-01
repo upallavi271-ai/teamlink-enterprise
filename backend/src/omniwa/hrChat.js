@@ -284,8 +284,12 @@ function promoDetails(bodies) {
 }
 const inviteFrom = (p) => (p && p.time ? DM_INVITE.replace('Monday to Saturday, 9 AM to 3 PM', `${p.days || 'Monday to Saturday'}, ${p.time}`) : DM_INVITE);
 
-// founder 2026-12-26: after their yes (or their resume) ask whether they will attend, and after that yes ask when
-const ASK_ATTEND = 'Will you attend the interview at our office? Interviews are held Monday to Saturday, between 9 AM and 3 PM.';
+// founder 2027-01-01: after their yes no resume is asked for, only whether they can attend by tomorrow (a Sunday or holiday tomorrow: the next working day)
+const ASK_ATTEND = 'Are you available to attend the interview by tomorrow?';
+const askAttend = (now, off = new Map()) => {
+  const tomorrow = istDate(now + 86400000);
+  return dayOff(tomorrow, off) ? `Are you available to attend the interview on ${dayText(interviewDay(now, 1, off))}?` : ASK_ATTEND;
+};
 const ASK_ATTEND_WHEN = 'When will you attend? Please tell us the day and time (Monday to Saturday, between 9 AM and 3 PM).';
 const SAYS_YES = /^\s*(yes+|yeah|yep|ya|sure|ok(ay)?( sir| madam)?|avunu|avnu|ha+|haan|yes,? (i )?(will|can)( attend| come)?( sir| madam| andi)?|i (will|can) (attend|come)|(will )?attend|interested|vast?h?anu( andi)?)\s*[.!👍]*\s*$/i;
 
@@ -466,8 +470,15 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   // "can I attend tomorrow" is a question even without "?": the document answers it
   const asking = /\?\s*$/.test(input) || /^\s*(can|could|may|shall|is|are|do|does|what|when|where|how)\b/i.test(input);
   if (state && state.askedAttend && SAYS_YES.test(input)) {
+    const day = interviewDay(now, 1, off);
+    await save({ ...state, askedAttend: false, askedDay: false, declined: false, availability: dayText(day) });
+    ctx.handoff = `Coming for interview: ${dayText(day)} (said yes)`;
+    return done(come(dayOff(istDate(now + 86400000), off) ? String(input) : 'tomorrow'));
+  }
+  // "no" to "by tomorrow?" is about the day, not the job
+  if (state && state.askedAttend && /^\s*(no+|nope|not possible|ledu|kaadu|kadu)(\s+(sir|madam|mam|andi))?\s*[.!]*\s*$/i.test(input)) {
     await save({ ...state, askedAttend: false, askedDay: true, declined: false });
-    ctx.handoff = 'Says they will attend the interview: asked when';
+    ctx.handoff = 'Cannot attend by tomorrow: asked when';
     return done(ASK_ATTEND_WHEN);
   }
   // the day they name after "Which day can you attend?" is a first visit, not a new time for an old one
@@ -499,8 +510,7 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     const last = lastDateOf(jd);
     const day = interviewDay(now, 1, off);
     if (last && day.getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
-    const tomorrow = istDate(now + 86400000);
-    return done(`Thank you for your interest. Please send your updated resume here.\n\n${dayOff(tomorrow, off) ? `${holidayLine(tomorrow, off)}\n\n` : ''}${ASK_ATTEND}`);
+    return done(`Thank you for confirming your interest! ${askAttend(now, off)}`);
   }
   if (aboutThemselves(input)) {
     ctx.handoff = `Sent their details: "${String(input).slice(0, 120)}"`;
@@ -578,4 +588,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { ASK_ATTEND, ASK_ATTEND_WHEN, promoDetails, FRIEND_OK, NO_CAB, NO_WFH, HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { askAttend, ASK_ATTEND, ASK_ATTEND_WHEN, promoDetails, FRIEND_OK, NO_CAB, NO_WFH, HR_PHONE, WHERE, JD_FULL, holidayRows, DM_JD, DM_INVITE, WHO_AM_I, asksIfAi, NO_VIRTUAL, asksVirtual, CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };

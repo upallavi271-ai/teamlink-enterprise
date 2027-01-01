@@ -141,7 +141,7 @@ async function reply(conv, input, deps = {}) {
     const isHr = deps.isHr || ((id) => require('./hrChat').isHrNumber(id)); // eslint-disable-line global-require
     const attend = !(json(conv.collected).hr || {}).availability && await isHr(conv.numberId).catch(() => false);
     await save(conv, null, deps, attend ? { askedAttend: true, askedDay: true, declined: false } : null);
-    if (attend) said = `Thank you. Your details are confirmed.\n\n${require('./hrChat').ASK_ATTEND}`; // eslint-disable-line global-require
+    if (attend) said = `Thank you. Your details are confirmed.\n\n${require('./hrChat').askAttend(Date.now())}`; // eslint-disable-line global-require
     else said = check.te ? 'Thanks andi. Mee details confirm ayyayi; maa team mimmalni contact chestundi.' : 'Thank you. Your details are confirmed; our team will contact you.';
   } else if (NO.test(t)) {
     said = check.te ? 'Sare andi. Edi tappu, sari ayina vivaram enti cheppandi.' : 'Sure. Please tell us which detail is wrong and the correct value.';

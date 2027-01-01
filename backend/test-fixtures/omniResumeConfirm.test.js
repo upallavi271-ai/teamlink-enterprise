@@ -21,7 +21,7 @@ const alive = setInterval(() => {}, 1000); // the module's own timers do not kee
   assert(/3 years/.test(notes[0]));
   assert.strictEqual(await R.reply(conv, 'Yes', deps), null); // closed
   await R.onFile(conv, {}, deps);
-  assert(/Will you attend the interview/.test((await R.reply(conv, 'Yes', { ...deps, isHr: async () => true })).reply));
+  assert(/available to attend the interview/.test((await R.reply(conv, 'Yes', { ...deps, isHr: async () => true })).reply));
   await R.onFile(conv, {}, deps);
   deps.isHr = async () => false;
   assert(/confirmed/.test((await R.reply(conv, 'Yes', deps)).reply));
