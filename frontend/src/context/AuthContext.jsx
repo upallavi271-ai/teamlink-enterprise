@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import api, { viewAsToken } from '../api';
 import { clearKeptState } from '../utils/useKeptState.js';
 import { forgetThisDevice } from '../pwa/pwa.js';
+import { setClientLogin } from '../utils/tellCandidate.js';
 
 const AuthContext = createContext(null);
 
@@ -15,6 +16,8 @@ function endSession(token) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // a client in their own portal is never asked "Send message to candidate?" (utils/tellCandidate.js)
+  useEffect(() => { setClientLogin(!!user && user.role === 'CLIENT'); }, [user]);
 
   useEffect(() => {
     // A View-as tab (components/ViewAs.jsx) signs in with its own token.

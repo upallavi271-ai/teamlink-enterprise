@@ -804,8 +804,11 @@ export default function InterviewCalendar() {
       ...(rej.rejectedBy === 'Client' && String(rej.clientSaid || '').trim() ? { comment: rej.clientSaid.trim() } : {}),
     } : null;
     let after = null;
+    let tellAnswer; // what was answered to "Send message to candidate?": the decision below is not asked again
     try {
-      after = (await api.post(`/ats/interviews/${row.id}/feedback`, rejFields ? { ...body, reject: rejFields } : body)).data;
+      const saved = await api.post(`/ats/interviews/${row.id}/feedback`, rejFields ? { ...body, reject: rejFields } : body);
+      after = saved.data;
+      tellAnswer = saved.config.headers['x-tell-candidate'];
     } catch (err) {
       setError(err.response?.data?.error || 'That could not be saved. Please try again.');
       return false;
@@ -832,7 +835,7 @@ export default function InterviewCalendar() {
         }
         : { decision: body.result, comment: body.comment, reasonDetail: body.comment };
       try {
-        await api.post(`/ats/interviews/${row.id}/decision`, dec);
+        await api.post(`/ats/interviews/${row.id}/decision`, dec, { tellSaid: tellAnswer });
         msg = body.result === 'Selected' ? `Saved. ${first} is selected. Next: the offer.`
           : body.result === 'Hold' ? `Saved. ${first} is on hold.` : `Saved. ${first} is rejected for this requirement.`;
       } catch (err) {

@@ -84,7 +84,7 @@ function ResultDialog({ c, onClose, onDone }) {
     try {
       const body = { result, note };
       if (result === 'REJECTED') Object.assign(body, { rejectedBy: side, reasonCategory: reason, reasonDetail: detail });
-      const r = await api.post(`/walkin/result/${c.id}`, body);
+      const r = await api.post(`/walkin/result/${c.id}`, body, { ownHire: true });
       onDone(r.data.message, r.data.stage);
     } catch (e) { setErr(errOf(e, 'Could not save the result.')); setBusy(false); }
   };

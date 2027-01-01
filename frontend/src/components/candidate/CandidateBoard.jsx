@@ -114,7 +114,7 @@ export default function CandidateBoard({
     setBusy(card.id);
     setFlash(null);
     try {
-      const res = await api.post('/candidates/board/move', { applicationId: card.id, column: col.key });
+      const res = await api.post('/candidates/board/move', { applicationId: card.id, column: col.key }, { ownHire: !!card.internal });
       setFlash({ ok: true, text: `Moved. ${card.name} is now at ${col.label}.`, undo: { id: card.id, stage: card.stage, name: card.name } });
       // Show the move at once; the server's own answer follows a moment later.
       const from = colOf(card.id);
@@ -141,7 +141,8 @@ export default function CandidateBoard({
   async function undo(u) {
     setFlash(null);
     try {
-      await api.patch(`/applications/${u.id}/stage`, { stage: u.stage, comment: 'Undo on the Progress board' });
+      // putting somebody back is never a message to the candidate, and nothing is asked
+      await api.patch(`/applications/${u.id}/stage`, { stage: u.stage, comment: 'Undo on the Progress board' }, { tellSaid: 'no' });
       setFlash({ ok: true, text: `${u.name} is back where they were.` });
       setTick((t) => t + 1);
       if (onChanged) onChanged();

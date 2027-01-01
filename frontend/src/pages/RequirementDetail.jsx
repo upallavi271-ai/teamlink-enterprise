@@ -439,7 +439,7 @@ export default function RequirementDetail() {
   async function setStage(applicationId, stage, extra) {
     setError('');
     try {
-      await api.patch(`/applications/${applicationId}/stage`, { stage, ...(extra || {}) });
+      await api.patch(`/applications/${applicationId}/stage`, { stage, ...(extra || {}) }, { ownHire: !!requirement?.internal });
       setNotice(`Moved to ${stageLabel(stage)}.`);
       refreshAfterChange();
       return true;

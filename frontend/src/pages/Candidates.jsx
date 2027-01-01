@@ -1069,7 +1069,7 @@ export default function Candidates() {
     setRowFlash(null);
     try {
       // Same client again (rejections): the server warns, we ask, then resend.
-      const sent = await sendWithSameClientCheck((more) => api.patch(`/applications/${c.latestApplicationId}/stage`, { stage: a.to, ...more }));
+      const sent = await sendWithSameClientCheck((more) => api.patch(`/applications/${c.latestApplicationId}/stage`, { stage: a.to, ...more }, { ownHire: !!c.internal }));
       if (!sent) return;
       setRowFlash({ ok: true, text: `${c.name} — moved to ${STAGE_LABELS[a.to] || a.to}.` });
       reload();

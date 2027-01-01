@@ -1,6 +1,7 @@
 import { interviewModeLabel } from '../atsVocab';
 import { useEffect, useState } from 'react';
 import api from '../api';
+import { askTell, outcomeOf } from '../utils/tellCandidate.js';
 import Modal from './Modal.jsx';
 import Combo from './Combo.jsx';
 import { JobPickerCombo } from './JobPicker.jsx';
@@ -156,12 +157,15 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
       return;
     }
     try {
+      // Select / Reject together: "Send message to candidates?" is asked once here, not once for every batch
+      const outcome = outcomeOf('/applications/bulk', body());
+      const tellSaid = outcome ? ((await askTell(outcome, items.length)) ? 'message' : 'no') : undefined;
       for (let i = 0; i < items.length; i += BATCH) {
         const chunk = items.slice(i, i + BATCH);
         const applicationIds = chunk.filter((x) => x.latestApplicationId).map((x) => x.latestApplicationId);
         const candidateIds = chunk.filter((x) => !x.latestApplicationId).map((x) => x.id);
         // eslint-disable-next-line no-await-in-loop
-        const res = await api.post('/applications/bulk', { ...body(), applicationIds, candidateIds });
+        const res = await api.post('/applications/bulk', { ...body(), applicationIds, candidateIds }, { tellSaid });
         all.push(...(res.data.results || []));
         setProgress(Math.min(items.length, i + BATCH));
       }

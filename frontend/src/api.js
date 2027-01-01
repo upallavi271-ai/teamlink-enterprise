@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { tellFor } from './utils/tellCandidate.js';
+import { askTell, tellFor } from './utils/tellCandidate.js';
 import { noteAtsWrite } from './utils/atsWrote.js';
 
 const api = axios.create({ baseURL: '/api' });
@@ -24,9 +24,11 @@ const askUnsigned = (detail) => { if (typeof window !== 'undefined') window.disp
 api.interceptors.request.use((config) => {
   const token = viewAsToken() || localStorage.getItem('tl_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  const tell = tellFor(config.method, config.url, config.data); // the recruiter's "Send message to candidate" tick
-  if (tell) config.headers['x-tell-candidate'] = tell;
-  return config;
+  if (config.headers['x-tell-candidate']) return config; // a save sent again after a restart keeps its answer
+  const tell = tellFor(config); // "Send message to candidate": the tick, or the Yes / No pop-up at Select / Reject
+  if (!tell) return config;
+  if (tell.say) { config.headers['x-tell-candidate'] = tell.say; return config; }
+  return askTell(tell.ask).then((yes) => { config.headers['x-tell-candidate'] = yes ? 'message' : 'no'; return config; });
 });
 
 // A READ THAT MEETS A RESTARTING SERVER TRIES AGAIN. While the backend
