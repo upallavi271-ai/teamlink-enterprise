@@ -30,7 +30,7 @@
 // by display name.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
-const { canonicalCategory } = require('./assetCategory');
+const { canonicalCategory, isRemovedCategory, REMOVED_MESSAGE, BASE_CATEGORIES } = require('./assetCategory');
 const path = require('path');
 const prisma = require('../db');
 const io = require('./moduleIo');
@@ -48,7 +48,7 @@ const STATUSES = ['Available', 'Assigned', 'In Repair', 'Retired'];
 const REPAIR_TYPES = ['Repair', 'Service', 'AMC', 'Replacement of part'];
 const REPAIR_STATUSES = ['Reported', 'In Repair', 'Completed', 'Cancelled'];
 const PAID_VIA = ['Bank', 'Cash', 'Payable'];
-const DEFAULT_CATEGORIES = ['Laptop', 'Monitor', 'Mobile Phone', 'Headset', 'Mouse', 'Keyboard', 'Furniture', 'Other'];
+const DEFAULT_CATEGORIES = [...BASE_CATEGORIES, 'Furniture'];
 
 const SECTIONS = {
   pending: { label: 'Pending from HRMS', kinds: ['purchase', 'repair', 'disposal'], sources: ['hrms'] },
@@ -404,7 +404,7 @@ const ASSET_SPEC = {
     const rows = await prisma.asset.findMany({ select: { category: true }, distinct: ['category'] });
     return {
       Status: STATUSES, 'Paid via': PAID_VIA, 'Depreciation method': ['SL', 'WDV'],
-      'Categories in use': [...new Set([...rows.map((r) => r.category).filter(Boolean), ...DEFAULT_CATEGORIES])].sort(),
+      'Categories in use': [...new Set([...rows.map((r) => r.category).filter(Boolean), ...DEFAULT_CATEGORIES])].filter((c) => !isRemovedCategory(c)).sort(),
     };
   },
 };
@@ -530,6 +530,7 @@ async function validateAssetRows(rows) {
     if (code.length > 80) problems.push(problem('Asset ID', 'Asset ID is longer than 80 characters.', 'Use a shorter ID.'));
     if (str(r.name).length > 200) problems.push(problem('Asset Name', 'Asset Name is longer than 200 characters.', 'Shorten the name.'));
     if (str(r.category).length > 80) problems.push(problem('Category', 'Category is longer than 80 characters.', 'Shorten the category.'));
+    if (isRemovedCategory(r.category)) problems.push(problem('Category', REMOVED_MESSAGE, 'Pick one from the Lists sheet.'));
     const date = dateOf(r.purchaseDate, problems, 'Purchase Date', { required: true, notFuture: true });
     const warranty = dateOf(r.warrantyUntil, problems, 'Warranty Until');
     const cost = numberOf(r.purchaseCost, problems, 'Purchase Cost', { required: true });

@@ -63,6 +63,7 @@ const {
 } = require('../utils/accounts');
 const { normalizeRecommendation } = require('../utils/atsVocab');
 const { hiringTypeOf, INTERNAL_HIRE } = require('../utils/joining');
+const { canonicalCategory, isRemovedCategory, REMOVED_MESSAGE } = require('../utils/assetCategory');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1040,6 +1041,10 @@ const HANDLERS = {
     const existing = await prisma.asset.findUnique({ where: { assetCode: data.assetCode } });
 
     const fields = pick(data);
+    if (fields.category) {
+      fields.category = canonicalCategory(fields.category);
+      if (isRemovedCategory(fields.category) && !(existing && existing.category === fields.category)) throw new Error(REMOVED_MESSAGE);
+    }
     let status = data.status;
     if (holder && !status) status = 'Assigned';
     if (status === 'Available' && holder) throw new Error('an Available asset cannot also be Assigned To somebody — make it Assigned, or clear Assigned To Code');

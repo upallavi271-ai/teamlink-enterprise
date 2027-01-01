@@ -76,7 +76,7 @@ async function ensureBaseRaw() {
 // number free in all of 15xx, 16xx and 54xx; the category is remembered in
 // the Fixed Asset ledger's aliases ("asset-cat:<category>").
 async function categoryLedgersRaw(category) {
-  const cat = String(category || 'Other').trim() || 'Other';
+  const cat = String(category || '').trim() || 'Uncategorised';
   const tag = `asset-cat:${cat.toLowerCase()}`;
   const all = await prisma.ledgerAccount.findMany({ where: { OR: [{ code: { startsWith: '15' } }, { code: { startsWith: '16' } }, { code: { startsWith: '54' } }] } });
   let fa = all.find((a) => a.code.startsWith('15') && String(a.aliases || '').split(',').includes(tag));
@@ -127,7 +127,7 @@ function cached(key, fn) {
   return value;
 }
 const ensureBase = () => cached('base', ensureBaseRaw);
-const categoryLedgers = (category) => cached(`cat:${String(category || 'Other').trim().toLowerCase()}`, () => categoryLedgersRaw(category));
+const categoryLedgers = (category) => cached(`cat:${String(category || '').trim().toLowerCase()}`, () => categoryLedgersRaw(category));
 const payLedger = (paidVia, bankAccountId) => cached(`pay:${String(paidVia || '').toLowerCase()}:${bankAccountId || ''}`, () => payLedgerRaw(paidVia, bankAccountId));
 
 // ---- Depreciation defaults (decision: Straight Line, life by category) -----

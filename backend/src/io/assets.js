@@ -22,11 +22,10 @@
 //     notification, no email, no asset REQUEST (EmployeeRecord ASSET) is made.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
-const { canonicalCategory } = require('../utils/assetCategory');
+const { canonicalCategory, isRemovedCategory, REMOVED_MESSAGE, BASE_CATEGORIES } = require('../utils/assetCategory');
 const io = require('../utils/moduleIo');
 
 const STATUSES = ['Available', 'Assigned', 'In Repair', 'Retired'];
-const DEFAULT_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Other'];
 
 const columns = [
   { key: 'assetCode', label: 'Asset ID', example: 'AST-0101', note: 'Blank = a new asset, numbered automatically. An existing Asset ID updates that asset; a new one creates an asset with that ID.' },
@@ -92,7 +91,7 @@ module.exports = {
   lists: async () => {
     const rows = await prisma.asset.findMany({ select: { category: true }, distinct: ['category'] });
     const inUse = rows.map((r) => r.category).filter(Boolean);
-    return { Status: STATUSES, 'Categories in use': [...new Set([...inUse, ...DEFAULT_CATEGORIES])].sort() };
+    return { Status: STATUSES, 'Categories in use': [...new Set([...inUse, ...BASE_CATEGORIES])].filter((c) => !isRemovedCategory(c)).sort() };
   },
 
   async exportRows(ctx, { employeeIds, filters }) {
@@ -149,6 +148,8 @@ module.exports = {
       if (status === 'Assigned' && !holder && !(match && match.assignedToId)) {
         errors.push({ field: 'Assigned To (Employee ID)', message: 'Status is Assigned — give the Employee ID of the holder.' });
       }
+      const typed = io.str(r.category);
+      if (isRemovedCategory(typed) && !(match && match.category === typed)) errors.push({ field: 'Category', message: REMOVED_MESSAGE });
       if (errors.length) return { line: r.line, label, errors, action: 'error' };
       const want = {
         name: io.str(r.name).slice(0, 200),

@@ -11,6 +11,9 @@ import { ListEmpty } from '../../components/ui/ListFilters.jsx';
 import '../../components/ui/ListFilters.css';
 import './AssetReport.css';
 
+// Offered in the category filters even while no asset is in them yet (2027-01-01).
+export const NEW_ASSET_CATEGORIES = ['Projectors', 'TV', 'Servers', 'CCTV Cameras'];
+
 // ---------------------------------------------------------------------------
 // ASSET REPORT FILTERS (hrms-24 §6).
 //
@@ -155,7 +158,7 @@ export default function AssetReport({ pick = null, onCategory }) {
                     : list(opts?.departments)}
                 </Combo>
               )}
-              <Combo value={f.category} title="Category" onChange={set('category')}><option value="">All categories</option>{list(opts?.categories)}</Combo>
+              <Combo value={f.category} title="Category" onChange={set('category')}><option value="">All categories</option>{list(opts && [...new Set([...(opts.categories || []), ...NEW_ASSET_CATEGORIES])])}</Combo>
               <Combo value={f.status} title="Status" onChange={set('status')}><option value="">All statuses</option>{list([...(opts?.statuses || ['Available', 'Assigned', 'In Repair', 'Retired']), 'Transfer to'])}</Combo>
               <span className="lf-dates" title="Date range">
                 <Combo value={f.dateField} onChange={set('dateField')} aria-label="Date range applies to" title="Date range applies to">

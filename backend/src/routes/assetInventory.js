@@ -1,6 +1,6 @@
 const express = require('express');
 const prisma = require('../db');
-const { canonicalCategory, categoriesInUse, refreshInUse, variantsOf } = require('../utils/assetCategory');
+const { canonicalCategory, categoriesInUse, refreshInUse, variantsOf, isRemovedCategory, REMOVED_MESSAGE } = require('../utils/assetCategory');
 const crypto = require('crypto');
 const { scopeOf, hrmsGlobal, employeeWhere } = require('../utils/scope');
 const attachments = require('../utils/attachments');
@@ -489,6 +489,7 @@ router.post('/', requirePerm(null, 'hrms', 'Employee Services', 'create'), async
   if (Number.isNaN(purchaseCost)) return res.status(400).json({ error: 'Purchase cost must be a number, like 55000.' });
   const acc = accountingFields(req.body || {});
   if (acc.error) return res.status(400).json({ error: acc.error });
+  if (isRemovedCategory(category)) return res.status(400).json({ error: REMOVED_MESSAGE });
   const asset = await prisma.asset.create({
     data: {
       assetCode: await nextCode(),
@@ -619,9 +620,12 @@ router.patch('/:id', requirePerm(null, 'hrms', 'Employee Services', 'edit'), asy
     // the status field cannot contradict who has it (use Assign / Return).
     if (status === 'Assigned' && !asset.assignedToId) return res.status(400).json({ error: 'Nobody holds this asset. Use Assign to give it to someone.' });
     if (status === 'Available' && asset.assignedToId) return res.status(400).json({ error: 'Someone holds this asset. Use Return first.' });
+    // a blank category keeps the one it has; moving an asset INTO "Other" is refused
+    const category = str(body.category) ? canonicalCategory(str(body.category), await categoriesInUse(prisma)) : undefined;
+    if (category && isRemovedCategory(category) && category !== asset.category) return res.status(400).json({ error: REMOVED_MESSAGE });
     const want = {
       name: body.name === undefined ? undefined : str(body.name),
-      category: body.category === undefined ? undefined : (canonicalCategory(str(body.category), await categoriesInUse(prisma)) || 'Other'),
+      category,
       assetType: body.assetType === undefined ? undefined : (str(body.assetType) || null),
       location: body.location === undefined ? undefined : (str(body.location) || null),
       purchaseDate: body.purchaseDate === undefined ? undefined : (str(body.purchaseDate) || null),

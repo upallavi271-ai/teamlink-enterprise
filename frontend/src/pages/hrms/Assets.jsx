@@ -9,7 +9,7 @@ import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ListEmpty } from '../../components/ui/ListFilters.jsx';
 import Combo from '../../components/Combo.jsx';
 import { ComposeModal, Field, Row, useSubmit } from '../../components/ComposeForm.jsx';
-import AssetReport from './AssetReport.jsx';
+import AssetReport, { NEW_ASSET_CATEGORIES } from './AssetReport.jsx';
 import SimConnections from './SimConnections.jsx'; // vendor modules: the company's SIM numbers
 import InsightsPanel from '../../components/charts/InsightsPanel.jsx';
 import DataIoBar from '../../components/dataio/DataIoBar.jsx';
@@ -44,14 +44,15 @@ const ASSET_SORTS = [
 
 // SIM Card / Mobile Phone / Phone Charger: the SIM + phone import (2026-10-05).
 // 2026-10-28: Mouse and Laptop Charger added (founder: "add asset lo category lo mouse ane option ledu"); Desktop removed ("desktop category teesey")
-const ASSET_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Other'];
+// 2027-01-01: Projectors, TV, Servers and CCTV Cameras added; "Other" removed (the server refuses it too).
+const ASSET_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
 // ONE NAME PER CATEGORY (founder 2026-10-28; the server stores the same names, backend/src/utils/assetCategory.js): "Head Set" is
 // "Headset", "Mobile" is "Mobile Phone", and spellings that differ only in case / spaces / hyphens are shown once.
-const CAT_SAME = { headset: 'Headset', headsets: 'Headset', mobile: 'Mobile Phone', mobiles: 'Mobile Phone', mobilephone: 'Mobile Phone', phonemobile: 'Mobile Phone' };
+const CAT_SAME = { headset: 'Headset', headsets: 'Headset', mobile: 'Mobile Phone', mobiles: 'Mobile Phone', mobilephone: 'Mobile Phone', phonemobile: 'Mobile Phone', projector: 'Projectors', projectors: 'Projectors', tv: 'TV', tvs: 'TV', television: 'TV', televisions: 'TV', server: 'Servers', servers: 'Servers', cctv: 'CCTV Cameras', cctvcamera: 'CCTV Cameras', cctvcameras: 'CCTV Cameras' };
 const catKey = (c) => String(c || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 function oneCategoryList(list) {
   const seen = new Map();
-  list.filter(Boolean).forEach((c) => { const name = CAT_SAME[catKey(c)] || c; if (!seen.has(catKey(name))) seen.set(catKey(name), name); });
+  list.filter((c) => c && !['other', 'others'].includes(catKey(c))).forEach((c) => { const name = CAT_SAME[catKey(c)] || c; if (!seen.has(catKey(name))) seen.set(catKey(name), name); });
   return [...seen.values()];
 }
 
@@ -146,7 +147,7 @@ function AllocateAssetModal({ asset, people, onClose, onSaved }) {
 // serial go in "Asset type" — the search box finds them there.
 function EditAssetModal({ asset, categories, onClose, onSaved }) {
   const [form, setForm] = useState({
-    name: asset.name || '', category: asset.category || 'Other', assetType: asset.assetType || '', location: asset.location || '',
+    name: asset.name || '', category: asset.category || '', assetType: asset.assetType || '', location: asset.location || '',
     purchaseDate: asset.purchaseDate || '', purchaseCost: asset.purchaseCost ?? '', warrantyUntil: asset.warrantyUntil || '', status: asset.status,
     ...accountsDefaults(asset),
   });
@@ -302,7 +303,7 @@ export default function Assets() {
   const statusOf = (a) => (af.status === TRANSFER_TO && a.transfer ? TRANSFER_TO : a.status);
   const shownAssets = pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
     && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf) && inDept(a, af.department)
-    && (!af.category || (a.category || 'Other') === af.category))
+    && (!af.category || (a.category || '') === af.category))
     .sort((ASSET_SORTS.find(([k]) => k === sort) || ASSET_SORTS[0])[2]);
   const assigned = shownAssets.filter((a) => a.assignedToId);
   const assetOpts = peopleOptions(assets.filter((a) => a.assignedTo), holderOf);
@@ -311,7 +312,7 @@ export default function Assets() {
   // OTHER filters — so it cascades. 0 shows "(0)" and stays pickable (user ask).
   const otherThanDept = pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
     && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf)
-    && (!af.category || (a.category || 'Other') === af.category));
+    && (!af.category || (a.category || '') === af.category));
   const deptNames = [...new Set([...((opts && opts.departments) || []), ...assetOpts.departments])].sort((x, y) => x.localeCompare(y));
   const deptHeld = {};
   otherThanDept.forEach((a) => {
@@ -323,7 +324,7 @@ export default function Assets() {
   const catHeld = {};
   pool.filter((a) => textMatches(`${a.assetCode} ${a.name} ${a.category || ''} ${a.assetType || ''} ${a.location || ''} ${a.assignedToName || ''}`, af.q)
     && peopleMatches(a, { ...af, department: '' }, holderOf, statusOf, purchasedOf) && inDept(a, af.department))
-    .forEach((a) => { const c = a.category || 'Other'; catHeld[c] = (catHeld[c] || 0) + 1; });
+    .forEach((a) => { const c = a.category || 'No category'; catHeld[c] = (catHeld[c] || 0) + 1; });
   const assetCategories = oneCategoryList([...ASSET_CATEGORIES, ...assets.map((a) => a.category)]);
   const assetBar = (statuses = [...ASSET_STATUSES, TRANSFER_TO], rows = shownAssets) => (
     <PeopleFilterBar
@@ -334,7 +335,7 @@ export default function Assets() {
     >
       <Combo value={af.category} title="Category" onChange={(e) => setAf((f) => ({ ...f, category: e.target.value }))}>
         <option value="">All categories</option>
-        {assetCategories.map((c) => [c, catHeld[c] || 0]).filter(([c, n]) => n > 0 || c === af.category)
+        {assetCategories.map((c) => [c, catHeld[c] || 0]).filter(([c, n]) => n > 0 || c === af.category || NEW_ASSET_CATEGORIES.includes(c))
           .map(([c, n]) => <option key={c} value={c}>{`${c} (${n})`}</option>)}
       </Combo>
       <label className="lf-sort">
@@ -429,7 +430,7 @@ export default function Assets() {
   };
 
   const byCat = {};
-  assets.forEach((a) => { const c = a.category || 'Other'; byCat[c] = (byCat[c] || 0) + 1; });
+  assets.forEach((a) => { const c = a.category || 'No category'; byCat[c] = (byCat[c] || 0) + 1; });
   const openCategory = (c) => setCatPick({ category: reportCat === c ? '' : c });
 
   return (

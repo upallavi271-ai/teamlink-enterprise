@@ -56,7 +56,7 @@ const stamp = (now) => new Date(now).toISOString().slice(0, 16).replace('T', ' '
 function parseHistory(raw) {
   try { const h = JSON.parse(raw || '[]'); return Array.isArray(h) ? h : []; } catch { return []; }
 }
-const kindOf = (category) => canonicalCategory(category || 'Other') || 'Other';
+const kindOf = (category) => canonicalCategory(category);
 const label = (e) => `${e.name}${e.employeeCode ? ` (${e.employeeCode})` : ''}`;
 
 // The seat an asset is kept for, from its history: the latest entry that is not a repair step decides. null when it is not kept.

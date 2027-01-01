@@ -8,6 +8,14 @@
 // ---------------------------------------------------------------------------
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
+// The categories offered before any asset uses them (the Assets screen keeps the same list).
+// 2027-01-01: Projectors, TV, Servers, CCTV Cameras added; "Other" removed.
+const BASE_CATEGORIES = ['Laptop', 'Laptop Charger', 'Monitor', 'Mouse', 'Keyboard', 'Mobile Phone', 'Phone Charger', 'SIM Card', 'Headset', 'ID Card', 'Projectors', 'TV', 'Servers', 'CCTV Cameras'];
+
+// "Other" is not a category: no screen offers it and no save or import may put an asset in it.
+const isRemovedCategory = (raw) => ['other', 'others'].includes(key(raw));
+const REMOVED_MESSAGE = '"Other" is not an asset category any more. Pick a category from the list, or type the item\'s own name.';
+
 // the same thing under two names -> the one name kept
 const SAME = {
   headset: 'Headset', // "Head Set", "Head set", "head-set"
@@ -16,6 +24,17 @@ const SAME = {
   phonemobile: 'Mobile Phone',
   mobiles: 'Mobile Phone',
   headsets: 'Headset',
+  projector: 'Projectors',
+  projectors: 'Projectors',
+  tv: 'TV',
+  tvs: 'TV',
+  television: 'TV',
+  televisions: 'TV',
+  server: 'Servers',
+  servers: 'Servers',
+  cctv: 'CCTV Cameras',
+  cctvcamera: 'CCTV Cameras',
+  cctvcameras: 'CCTV Cameras',
 };
 
 // raw -> the category name to store. inUse (optional): the category names already stored, so "laptop" becomes "Laptop".
@@ -43,4 +62,4 @@ function variantsOf(name) {
   return [...new Set([String(name || '').trim(), want, ...IN_USE.filter((c) => canonicalCategory(c) === want)])].filter(Boolean);
 }
 
-module.exports = { canonicalCategory, categoriesInUse, refreshInUse, variantsOf, categoryKey: key, SAME };
+module.exports = { BASE_CATEGORIES, isRemovedCategory, REMOVED_MESSAGE, canonicalCategory, categoriesInUse, refreshInUse, variantsOf, categoryKey: key, SAME };
