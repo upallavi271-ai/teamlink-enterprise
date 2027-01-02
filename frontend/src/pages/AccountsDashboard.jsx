@@ -21,6 +21,7 @@ import MoreTools from './accounts/dash/MoreTools.jsx';
 import HandLoanSection from './accounts/dash/HandLoanSection.jsx';
 import DashNotes from './accounts/dash/DashNotes.jsx';
 import ExpenseDue from './accounts/dash/ExpenseDue.jsx';
+import PaymentAlerts from './accounts/dash/PaymentAlerts.jsx';
 import DashboardExport from '../components/dashboard/DashboardExport.jsx';
 // Profit & Loss + forecast (founder 2026-11-25: "profit & loss button dashboard lo ivvu"): the same screen as Accounts > Reports > Profit & Loss
 import ProfitLoss from './reports/ProfitLoss.jsx';
@@ -133,6 +134,7 @@ export default function AccountsDashboard() {
       )}
       {allowed && (
         <>
+          <PaymentAlerts />
           <Filters value={f} onChange={setF} facets={data?.facets} counts={data?.counts} loading={loading} />
           {error && <div className="notice red"><span>{error} <button type="button" className="link-btn" onClick={() => load(true)}>Try again</button></span></div>}
           {!data && !error && <div className="acd-sec small-muted">Loading the numbers…</div>}

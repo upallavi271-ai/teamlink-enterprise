@@ -22,7 +22,7 @@ function view(e, payments = [], today = istToday()) {
   const status = done ? (late ? 'Paid Late' : 'Paid') : (partPaid > 0 ? 'Partially Paid' : overdue ? 'Overdue' : section === 'upcoming' ? 'Upcoming' : 'Pending');
   return {
     id: e.id, code: e.expenseCode || null, name: e.vendor || e.description || e.category, detail: e.description || e.category || '',
-    amount, planned, actual, status, section, overdue, late, partPaid: done ? 0 : partPaid, paidAmount: done ? amount : partPaid, balance: done ? 0 : R(amount - partPaid),
+    amount, planned, dated: !!day(e.dueDate), actual, status, section, overdue, late, partPaid: done ? 0 : partPaid, paidAmount: done ? amount : partPaid, balance: done ? 0 : R(amount - partPaid),
     days: !done && planned ? daysBetween(today, planned) : null, mode: done ? (e.paymentMode || null) : null, reference: e.paymentReference || null,
     payments: payments.map((p) => ({ amount: p.amount, paidOn: p.paidOn, mode: p.mode, reference: p.reference, by: p.byName })),
   };
@@ -38,12 +38,12 @@ async function load(today = istToday()) {
   return rows.filter((e) => e.entryKind !== 'hand').map((e) => view(e, by.get(e.id) || [], today)); // a hand loan is not an expense
 }
 
-// ---- the daily reminder: 2 days before, 1 day before, on the day, and every day after until paid. One message per person, once a day. ----
+// ---- the daily reminder: 3 days before, 2 days before, 1 day before, on the day, and every day after until paid. One message per person, once a day. ----
 const KEY = 'expense.dueReminders.day';
 const rs = (n) => `Rs ${R(n).toLocaleString('en-IN')}`;
 function message(list) {
   const open = list.filter((x) => x.section !== 'completed');
-  const groups = [['Due today', open.filter((x) => x.days === 0)], ['Due tomorrow', open.filter((x) => x.days === 1)], ['Due in 2 days', open.filter((x) => x.days === 2)], ['Overdue', open.filter((x) => x.overdue)]];
+  const groups = [['Due today', open.filter((x) => x.days === 0)], ['Due tomorrow', open.filter((x) => x.days === 1)], ['Due in 2 days', open.filter((x) => x.days === 2)], ['Due in 3 days', open.filter((x) => x.days === 3)], ['Overdue', open.filter((x) => x.overdue)]];
   const lines = groups.filter(([, g]) => g.length).map(([label, g]) => {
     const top = [...g].sort((a, b) => b.balance - a.balance).slice(0, 4).map((x) => `${String(x.name).slice(0, 40)} ${rs(x.balance)}`).join(', ');
     return `${label}: ${g.length} (${rs(g.reduce((s, x) => s + x.balance, 0))}) - ${top}${g.length > 4 ? `, and ${g.length - 4} more` : ''}`;

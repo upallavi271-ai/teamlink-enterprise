@@ -36,7 +36,7 @@ export default function ExpenseDue() {
   const of = (k) => found.filter((x) => x.section === k);
   const list = of(tab).sort((a, b) => (tab === 'completed' ? String(b.actual || '').localeCompare(String(a.actual || '')) : String(a.planned || '').localeCompare(String(b.planned || ''))));
   const sum = list.reduce((s, x) => s + (tab === 'completed' ? x.paidAmount : x.balance), 0);
-  const soon = data.rows.filter((x) => x.section !== 'completed' && x.days != null && x.days >= 0 && x.days <= 2);
+  const soon = data.rows.filter((x) => x.section !== 'completed' && x.days != null && x.days >= 0 && x.days <= 3);
   const late = data.rows.filter((x) => x.overdue);
   const total = (l) => money2(l.reduce((s, x) => s + x.balance, 0));
 
@@ -59,10 +59,10 @@ export default function ExpenseDue() {
   return (
     <section className="acd-sec" id="dash-expense-due" data-testid="acd-expense-due">
       <h2>Expense payments</h2>
-      <p className="small-muted">The Office &amp; Expenses bills by their payment date. A reminder goes out 2 days before, 1 day before, on the day, and daily after it until paid.</p>
+      <p className="small-muted">The Office &amp; Expenses bills by their payment date. A reminder goes out 3 days before, 2 days before, 1 day before, on the day, and daily after it until paid.</p>
       {(soon.length > 0 || late.length > 0) && (
         <div className="notice amber" style={{ marginBottom: 8 }}><span>
-          {soon.length > 0 && <><b>{soon.length}</b> due today or in the next 2 days ({total(soon)}). </>}
+          {soon.length > 0 && <><b>{soon.length}</b> due today or in the next 3 days ({total(soon)}). </>}
           {late.length > 0 && <><b>{late.length}</b> overdue ({total(late)}).</>}
         </span></div>
       )}
