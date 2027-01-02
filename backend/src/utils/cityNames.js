@@ -58,7 +58,7 @@ const MORE_SPELLINGS = {
   'chikkadapally', 'chikkadpally', 'chakadpally', 'chinthal', 'dammaiguda', 'dilshuknagar', 'dilsuknagar', 'dilushuknagar', 'dilusthnagar', 'doolaplly', 'dullapally', 'dundigal',
   'durgam cheruvu', 'film nagar', 'filmnagar', 'gandi maisamma', 'gandimaisama', 'gandimaisamma', 'gacchibowli', 'gachhibowli', 'hafispet', 'hasthinapuram', 'himayat nagar',
   'himayathnagar', 'hubsiguda', 'hitechcity', 'idpl', 'idpl colony', 'isnapur', 'jagathgiri gutta', 'jagathgirigutta', 'jagadgirigutta', 'jagadheergutta', 'jagatgiri gutta',
-  'jagatgirigutta', 'jagathgirri gutta', 'jagthgirigutta', 'karmanghat', 'kbhb', 'kphd', 'kpbh', 'hphb', 'kukatapally', 'kukkatpally', 'kukutpalli', 'kukutaplly', 'kutakpally',
+  'jagatgirigutta', 'jagathgirri gutta', 'jagthgirigutta', 'karmanghat', 'kbhb', 'kphd', 'kpbh', 'khpb', 'hphb', 'kukatapally', 'kukkatpally', 'kukutpalli', 'kukutaplly', 'kutakpally',
   'lbnagar', 'mallakpet', 'mallampet', 'masab tank', 'mastab tank', 'musab tank', 'mustab tank', 'medchel', 'medhipatnam', 'mehadipatnam', 'mehandipatanam', 'mehedhipatnam',
   'mehedipatam', 'mehidhipatnam', 'medipally', 'meerpet', 'meerpt', 'musheerabad', 'nanakramguda', 'nanakram guda', 'narayanaguda', 'panjagutta', 'punjagutta', 'raidurg',
   'ramanthapur', 'ramathhapur', 'rtc cross roads', 'rtc crossroads', 'rtc x road', 'sainik puri', 'sanathnagar', 'sanath nagar', 'santhoshnagar', 'shapur nagar', 'suraram',

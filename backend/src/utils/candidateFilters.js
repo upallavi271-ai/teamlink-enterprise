@@ -130,8 +130,10 @@ function cityOf(v) {
   const known = require('./cityNames').placeOf(v); // eslint-disable-line global-require
   if (known) return known;
   const first = tidy(String(v || '').split(/[,;/|(]/)[0]);
-  // a value with no letter in it (a salary, a row number, a phone number typed into the box) names no place
-  return first && /\p{L}/u.test(first) ? titleCase(first).slice(0, 40) : null;
+  // not a place we know: a pincode is left out, and text with any other number in it (a salary, a row or phone number,
+  // a door number) or with no letter in it names no place
+  const name = tidy(first.replace(/\b\d{6}\b/g, ' ').replace(/[\s-]+$/, ''));
+  return /\p{L}/u.test(name) && !/\d/.test(name) ? titleCase(name).slice(0, 40) : null;
 }
 function citiesOf(v) {
   const out = [];
