@@ -1,5 +1,6 @@
 // STAFF NURSE chat: the founder's "Nursing Recruitment AI Chatbot Training Guide" (22 Dec 2026), for nurses who write to the MEDICAL or the
-// MANUFACTURING department's numbers. One short reply, one question at a time, the guide's openings and pay only; no model call.
+// MANUFACTURING department's numbers. One short reply, one question at a time, the guide's openings only.
+// Since 2 Jan 2027 Claude writes the talk from the founder's 250 scenarios (nursingClaude.js); the flow below answers when Claude cannot. No salary figures are stated.
 // Doctors stay with doctorChat.js, the Sales Officer screening with manufacturingChat.js; Education, HR and BDE numbers never come here.
 'use strict';
 
@@ -238,7 +239,28 @@ function summary(s) {
   return [tags.join(', ') || 'Nursing enquiry', ...rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${String(v).slice(0, 80)}`)].join(' | ');
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, optOut, open, prisma, sent } = {}) {
+/** Claude's turn, kept in the same state as the fixed flow so either can go on from it. -> the answer, or null. */
+async function byClaude(input, s, { claude, history, promo, live, ctx }) {
+  if (!claude) return null;
+  const a = s.answers;
+  const got = await require('./nursingClaude').write(input, { // eslint-disable-line global-require
+    model: claude, history: history ? await history() : [], promo: promo ? await promo().catch(() => '') : '', data: { ...a, units: (a.units || []).join(', ') || undefined },
+    openings: live.map((k) => `${JOBS[k].role}, ${JOBS[k].place}`).join('; '),
+  });
+  if (!got) return null;
+  const { departments, ...rest } = got.details;
+  Object.assign(a, rest);
+  if (departments) a.units = [...new Set([...(a.units || []), ...(unitsIn(departments).length ? unitsIn(departments) : [departments])])];
+  const note = (why) => { ctx.handoff = `${why} | ${summary(s)}`.slice(0, 900); };
+  if (got.status === 'complete') { if (s.step !== 'done') note('Screening complete'); s.step = 'done'; }
+  else if (got.status === 'callback') { s.step = 'callback'; note(`Call Back: ${String(input).slice(0, 80)}`); }
+  else if (got.status === 'not_interested' || got.status === 'stop') { s.step = 'closed'; ctx.notInterested = true; note('Not Interested'); }
+  else if (s.step !== 'done') s.step = nextStep(s) || 'resume';
+  else note(`They wrote after screening: "${String(input).slice(0, 100)}"`);
+  return got;
+}
+
+async function reply(conv, input, { state = {}, save = async () => {}, optOut, open, prisma, sent, claude, history, promo: promoText } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const s = { lang: null, step: null, ...state, answers: { ...(state.answers || {}) }, asked: [...(state.asked || [])], questions: [...(state.questions || [])] };
   if (conv && conv.numberId) s.numberId = conv.numberId;
@@ -276,12 +298,20 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const answer = (text) => (s.step === 'done' || s.step === 'closed' ? done(text) : ask(s.step === 'interest' ? 'interest' : pending(), text));
 
   if (s.step === 'closed') return done('');
+  const STOP = /\b(stop|unsubscribe|don'?t (message|msg|call|contact|disturb))\b|wrong number|wrong person|message (cheyakandi|vaddu)/i;
+  if (!STOP.test(t)) {
+    const got = await byClaude(t, s, { claude, history, promo: promoText, live, ctx });
+    if (got) {
+      if (got.status === 'stop' && typeof optOut === 'function') await optOut(t).catch(() => {});
+      return { ...(await done(got.reply)), byClaude: true };
+    }
+  }
   // "?" or "." alone: the question they owe is asked again, nothing is "confirmed" (founder's test, 2026-12-22)
   if (!/[\p{L}\p{N}]/u.test(t) && s.step && Q[s.step] && Q[s.step][i]) return done(Q[s.step][i]);
   if (!jobs.length) { tell(`No live nursing opening; they wrote: "${t.slice(0, 100)}"`); return done(s.step === 'told' ? '' : ((s.step = 'told'), L('Our recruitment team will check the current nursing openings and contact you.', 'Current nursing openings maa recruitment team check chesi contact chestundi.'))); }
 
   // ---- stop, wrong number, not looking ----
-  if (/\b(stop|unsubscribe|don'?t (message|msg|call|contact|disturb))\b|wrong number|wrong person|message (cheyakandi|vaddu)/i.test(t)) {
+  if (STOP.test(t)) {
     s.step = 'closed';
     if (typeof optOut === 'function') await optOut(t).catch(() => {});
     tell('Not Interested - asked to stop / wrong number');
@@ -328,18 +358,14 @@ async function reply(conv, input, { state = {}, save = async () => {}, optOut, o
   const offerAsk = /how much.{0,25}(offer|pay|giv|salary|package)|(after|based on|depends? (up)?on|depending on|once i know|knowing).{0,25}(package|salary|offer)|what.{0,20}(you|hospital) (will |can )?(offer|pay|give)|(tell|say).{0,15}(your |the )?(package|offer)/i.test(t);
   if (offerAsk) {
     const pick = (promo ? [s.job] : matchesOf(s)).filter((k) => live.includes(k));
-    const pay = pick.length ? `${pick.slice(0, 2).map((k) => `${JOBS[k].role}, ${JOBS[k].place}: ${JOBS[k].pay}`).join('; ')} (${L('final salary subject to hospital confirmation', 'final salary hospital confirm chestundi')}).` : L('Our recruitment team will share the package with you.', 'Package maa recruitment team cheptundi.');
+    const pay = L('Our team will discuss salary.', 'Salary gurinchi maa team matladutundi.');
     if (s.payTold && !isQ) return answer(L('Okay, noted.', 'Sare andi.')); // said once, not read out again
     s.payTold = true;
     if (wasStep === 'salary' || wasStep === 'expected') { a.salary = a.salary || 'Will say after knowing the package'; return ask(nextStep(s), pay); }
     return answer(pay);
   }
   if (/salary|package|\bpay\b|jeetham|జీతం/i.test(t) && (isQ || /\b(salary|package) (details|cheppandi)\b/i.test(t))) {
-    const named = PLACES.filter(([, re]) => re.test(t)).flatMap(([, , k]) => k);
-    const unit = matchesOf({ answers: { units: unitsIn(t) } });
-    const pick = (unit.length ? unit : named.length ? named : promo ? [s.job] : matchesOf(s)).filter((k) => live.includes(k));
-    if (!pick.length) return done(L('Salary varies by opening; which location and nursing department are you asking about?', 'Salary opening batti maruthundi; ye location, ye department gurinchi aduguthunnaru?'));
-    return answer(`${pick.slice(0, 2).map((k) => `${JOBS[k].role}, ${JOBS[k].place}: ${JOBS[k].pay}`).join('; ')} (${L('final salary subject to hospital confirmation', 'final salary hospital confirm chestundi')}).`);
+    return answer(L('Our team will discuss salary.', 'Salary gurinchi maa team matladutundi.'));
   }
   if (/why (do you )?(need|ask|want).{0,25}(details|information)|details enduku/i.test(t)) return answer(L('We use them only to check suitable nursing openings for you.', 'Meeku saripoye nursing openings check cheyadaniki matrame.'));
   if (/why.{0,20}(so many|many) questions|enni questions/i.test(t)) return answer(L('I understand, I will keep it brief.', 'Ardham ayyindi, short ga adugutanu.'));

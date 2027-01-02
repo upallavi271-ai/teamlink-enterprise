@@ -36,7 +36,7 @@ const show = process.argv.includes('--show');
     ['Where are the jobs located?', at('experience'), /Mancherial/],
     ['No, I am not looking right now', {}, /No problem/],
     ['I want to speak with HR', at('experience'), /convenient/],
-    ['What is the salary for the Chennai job?', at('experience'), /18,000–₹23,000/],
+    ['What is the salary for the Chennai job?', at('experience'), /discuss salary/],
     ['Will the hospital provide accommodation?', at('current'), /hospital’s policy.*current location/],
     ['Can you guarantee me this job?', at('current'), /cannot guarantee/],
     ['When is my interview?', at('current'), /not scheduled/],
@@ -48,7 +48,7 @@ const show = process.argv.includes('--show');
     ['I do not have Nursing Council Registration', at('registration'), /thank you for informing me/i],
     ['My notice period is 60 days', at('working', { fresher: undefined, experience: '2 years', units: ['General Ward'], current: 'Guntur', preferred: 'Chennai', registration: 'Yes', salary: '18000' }), /negotiable/],
     ['I do not have an updated resume right now', at('resume', { experience: '2 years', units: ['General Ward'], current: 'x', preferred: 'Chennai', registration: 'Yes', salary: '1', working: 'No', joining: 'now' }), /share it when ready/],
-    ['salary entha?', at('current', { units: ['OT'] }), /25,000/],
+    ['salary entha?', at('current', { units: ['OT'] }), /maa team matladutundi/],
   ];
   for (const [msg, start, want] of cases) {
     const r = await chat([msg], start);
@@ -91,6 +91,27 @@ const show = process.argv.includes('--show');
   const mfgNurse = await N.promoted({ campaignId: 'c9', campaignName: 'staff_nurse_manufacturing_4' }, { sent: async () => ['This is an update regarding your Staff Nurse application. Position: Staff Nurse'] });
   assert.strictEqual(mfgNurse.nurse, true);
   assert.strictEqual((await N.promoted({ campaignId: 'c10', campaignName: 'manufacturing_pharma_sep09' }, { sent: async () => ['Please confirm if the manufacturing requirement is still active.'] })).nurse, false);
+  // founder 2027-01-02: Claude writes the talk from the 250 scenarios; the fixed flow answers when it cannot
+  {
+    const C = require('../src/omniwa/nursingClaude');
+    let seen = '';
+    let kept = {};
+    const turn = async (msg, out, state = {}, optOut = async () => {}) => N.reply({}, msg, { state, save: async (x) => { kept = x; }, open: ALL, optOut, claude: async (sys) => { seen = sys; return out; } });
+    const one = await turn('Hi', { reply: 'Hello! May I know your full name?', status: 'collecting', details: {} });
+    assert(one.byClaude && one.reply === 'Hello! May I know your full name?' && /250 Scenarios/.test(seen) && /Nursing Superintendent/.test(seen) && !/₹/.test(seen), seen.slice(0, 200));
+    await turn('I am Sita, GNM, 2 years ICU', { reply: 'Noted. Which location do you prefer?', status: 'collecting', details: { name: 'Sita', qualification: 'GNM', experience: '2 years', departments: 'ICU' } });
+    assert(kept.answers.name === 'Sita' && kept.answers.units[0] === 'ICU', JSON.stringify(kept));
+    const end = await turn('resume.pdf', { reply: 'Thank you, our team will contact you.', status: 'complete', details: { resume: 'Received' } }, kept);
+    assert(/Screening complete/.test(end.ctx.handoff) && kept.step === 'done');
+    for (const bad of ['The salary is ₹18,000 per month.', 'You will get 25000 a month.']) {
+      const r = await turn('salary?', { reply: bad, status: 'collecting' }, at('current'));
+      assert(!r.byClaude && /discuss salary/.test(r.reply), r.reply);
+    }
+    let out = false;
+    const stop = await turn('stop messaging', { reply: 'x', status: 'collecting' }, at('current'), async () => { out = true; });
+    assert(!stop.byClaude && out, stop.reply);
+    assert(C.MONEY.test('₹15,000') && !C.MONEY.test('Noted as 2 years. Which ICU?'));
+  }
   console.log('omniNursing: all passed');
 })().catch((e) => { console.error(e.message); process.exit(1); });
 
@@ -105,7 +126,7 @@ const show = process.argv.includes('--show');
   assert2.equal(await N.handles(conv, 'Yes', { ...deps, sent: async () => ['Position: Senior Resident / Assistant Professor'] }), false);
   // the pay asked without the word salary, or their figure held back until they know it: told once, then the next question
   const held = await chat(['how much you offer pls let me know', 'based on your package i will let you know the expected salary'], at('expected', { experience: '3 years', units: ['ICU'], current: 'Vijayawada', preferred: 'Hyderabad', registration: 'Yes' }));
-  assert(/₹/.test(held.out[0].text), held.out[0].text);
+  assert(/discuss salary/.test(held.out[0].text) && !/₹/.test(held.out[0].text), held.out[0].text);
   assert(!/salary do you expect/i.test(held.last.text) && held.st.answers.salary, held.last.text);
 })().catch((e) => { console.error(e); process.exit(1); });
 

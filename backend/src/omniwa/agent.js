@@ -528,7 +528,10 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), nurse: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return asked('nursing', conv, cfg, input, await Nurse.reply(conv, input, { state: JSON.parse(conv.collected || '{}').nurse || {}, save, optOut: (text) => optOut(conv, text) }));
+    // the reply is Claude's, from the founder's 250 scenarios (omniwa/nursingClaude.js, 2027-01-02)
+    const got = await Nurse.reply(conv, input, { state: JSON.parse(conv.collected || '{}').nurse || {}, save, optOut: (text) => optOut(conv, text),
+      claude: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), history: () => memory(conv, cfg.memoryCount), promo: async () => (conv.campaignId ? (await T.sentBodies(conv))[0] : '') });
+    return got.byClaude ? got : asked('nursing', conv, cfg, input, got);
   }
   const Doc = require('./doctorChat'); // eslint-disable-line global-require
   if (await Doc.handles(conv).catch(() => false)) {
