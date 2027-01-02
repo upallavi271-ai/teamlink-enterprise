@@ -60,11 +60,11 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
 
   // 1. what the screen lists
   let list = await HL.listFor(anu.id); const of = (k) => list.letters.find((l) => l.key === k);
-  assert.equal(list.letters.length, 6); assert.equal(list.sendOn, false, 'sending starts switched off');
+  assert.equal(list.letters.length, 7); assert.equal(list.sendOn, false, 'sending starts switched off');
   assert.equal(of('appointment').why, null); assert.equal(of('appraisal').why, null);
   assert.ok(/resignation or exit record/.test(of('experience').why) && /intern/i.test(of('internshipOffer').why));
   assert.equal(of('appointment').emailTo, 'anusha@home.example'); assert.equal(of('appraisal').emailTo, 'anusha@work.example');
-  ok('the list: six letters, what each person can have and why not, sending off, the right address filled in');
+  ok('the list: seven letters, what each person can have and why not, sending off, the right address filled in');
 
   // 2. appointment
   let out = await make(anu, 'appointment', { acceptBy: '2025-04-10' }); let w = words(out.model);
@@ -150,7 +150,7 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   const server = app.listen(0); const base = `http://127.0.0.1:${server.address().port}/api/hr-letters`;
   users.hr = hr; users.stl = { ...hr, id: 'stl', role: 'STL' }; users.emp = { ...hr, id: anu.userId || 'emp', role: 'EMPLOYEE' };
   const call = (user, url, body) => fetch(`${base}${url}`, body ? { method: 'POST', headers: { 'x-user': user, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: { 'x-user': user } });
-  let res = await call('hr', `/${anu.id}`); assert.equal(res.status, 200); assert.equal((await res.json()).letters.length, 6);
+  let res = await call('hr', `/${anu.id}`); assert.equal(res.status, 200); assert.equal((await res.json()).letters.length, 7);
   for (const u of ['stl', 'emp']) { assert.equal((await call(u, `/${anu.id}`)).status, 403); assert.equal((await call(u, `/${anu.id}/appointment/send`, {})).status, 403); assert.equal((await call(u, `/${anu.id}/appointment/preview`, {})).status, 403); }
   res = await call('hr', `/${anu.id}/appointment/preview`, { fields: {} }); assert.equal(res.status, 200); assert.equal(res.headers.get('content-type'), 'application/pdf');
   assert.equal((await call('hr', `/${anu.id}/nothing/preview`, {})).status, 404); assert.equal((await call('hr', '/nobody')).status, 404);

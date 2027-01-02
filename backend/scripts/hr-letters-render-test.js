@@ -88,7 +88,12 @@ const parasText = (model) => model.paras.map((p) => p.map((r) => r.t).join('')).
   const emp = { id: 'e1', name: 'Dara Mamatha', employeeCode: 'TL102', designation: 'Team Leader', dateOfJoining: new Date('2022-02-15T00:00:00Z'), branch: 'Hyderabad', state: 'Telangana', employmentStatus: 'Relieved' };
   const rec = { id: 'r1', type: 'RESIGNATION', status: 'Relieved', employeeId: 'e1', employee: emp, date: '2026-11-14' };
   const st = await X.statusOf(rec);
-  check('exit: both letters ready for a relieved employee', st.letters.every((l) => l.ready), st.letters);
+  check('exit: all three letters ready for a relieved employee', st.letters.length === 3 && st.letters.every((l) => l.ready), st.letters);
+  const ac = await X.pdfFor(rec, 'acceptance');
+  const acText = parasText(ac.model);
+  check('acceptance: resignation date, accepted, last working day; nothing asked of someone who has left', /resignation dated 01-10-2026/.test(acText) && /has been accepted/.test(acText) && /last working day with the company was 14-11-2026\./.test(acText) && !/hand over/.test(acText), acText);
+  check('acceptance: a real PDF with the company stamp and signature, and no signature line for the employee', ac.pdf.slice(0, 4).toString() === '%PDF' && !!ac.model.sign.png && !ac.model.accept, ac.pdf.length);
+  fs.writeFileSync(path.join(OUT, 'resignation-acceptance.pdf'), ac.pdf);
   const sv = await X.pdfFor(rec, 'service');
   const svText = parasText(sv.model);
   check('service: reference wording, dates and code', /This is to certify that Dara Mamatha \(Employee Code: TL102\) was employed with Teamlink Consultants \[OPC\] Pvt\. Ltd\. as Team Leader from 15 February 2022 to 14 November 2026\./.test(svText) && /on their own accord/.test(svText), svText);
@@ -106,7 +111,13 @@ const parasText = (model) => model.paras.map((p) => p.map((r) => r.t).join('')).
   state.detail = { ...state.detail, approvedLastWorkingDate: '2099-01-31' };
   const serving = { ...rec, status: 'Notice Period', date: '2099-01-31', employee: { ...emp, employmentStatus: 'Notice Period' } };
   const sts = await X.statusOf(serving);
-  check('exit: still serving notice -> not ready, says the day it will be', sts.letters.every((l) => !l.ready && /31-01-2099/.test(l.why)), sts.letters.map((l) => l.why));
+  const byKey = (s, k) => s.letters.find((l) => l.key === k);
+  check('exit: still serving notice -> the two leaving letters not ready, says the day they will be', ['service', 'relieving'].every((k) => !byKey(sts, k).ready && /31-01-2099/.test(byKey(sts, k).why)), sts.letters.map((l) => l.why));
+  check('acceptance: ready while serving notice, and asks for the handover', byKey(sts, 'acceptance').ready);
+  const acs = parasText((await X.pdfFor(serving, 'acceptance')).model);
+  check('acceptance: serving notice wording', /will be 31-01-2099\./.test(acs) && /hand over your work/.test(acs), acs);
+  const waiting = await X.statusOf({ ...serving, status: 'Pending Approval' });
+  check('acceptance: not before the resignation is accepted', !byKey(waiting, 'acceptance').ready && /accepted/.test(byKey(waiting, 'acceptance').why), byKey(waiting, 'acceptance'));
   check('exit: refused when asked anyway', (await X.pdfFor(serving, 'service')).status === 409);
   state.detail = { ...state.detail, approvedLastWorkingDate: '2026-11-14' };
   const noDoj = await X.statusOf({ ...rec, employee: { ...emp, dateOfJoining: null } });

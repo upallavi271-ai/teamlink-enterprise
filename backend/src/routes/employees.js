@@ -345,7 +345,7 @@ router.get('/me/config', (req, res) => {
 
 // My Profile -> "Your relieving letter and service certificate": for an employee who has resigned (or whose letters HR has already
 // issued). The two letters are the ones HR makes on the resignation screen (utils/exitLetters.js); until then the card says when.
-const EXIT_LETTER_TYPES = ['Relieving Letter', 'Service Certificate'];
+const EXIT_LETTER_TYPES = ['Resignation Acceptance Letter', 'Relieving Letter', 'Service Certificate'];
 async function myExitLetters(employee) {
   const exitDate = require('../utils/exitDate'); // eslint-disable-line global-require
   const [rec, docs] = await Promise.all([
@@ -357,7 +357,7 @@ async function myExitLetters(employee) {
   const lwd = rec ? exitDate.dateOf(rec, detail) : null;
   const letters = EXIT_LETTER_TYPES.map((label) => { const d = docs.find((x) => x.docType === label); return { label, docId: d ? d.id : null, fileName: d ? d.fileName : null }; });
   const dmy = lwd ? `${lwd.slice(8, 10)}-${lwd.slice(5, 7)}-${lwd.slice(0, 4)}` : null;
-  const note = letters.some((l) => l.docId) ? null : (dmy ? `HR issues your relieving letter and service certificate on your last working day, ${dmy}. They will appear here.` : 'HR issues your relieving letter and service certificate on your last working day. They will appear here.');
+  const note = letters.some((l) => l.docId && l.label !== 'Resignation Acceptance Letter') ? null : (dmy ? `HR issues your relieving letter and service certificate on your last working day, ${dmy}. They will appear here.` : 'HR issues your relieving letter and service certificate on your last working day. They will appear here.');
   return { lastWorkingDate: lwd, letters, note };
 }
 

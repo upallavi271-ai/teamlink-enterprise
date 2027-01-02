@@ -360,7 +360,7 @@ export default function MyProfile() {
 
       {employee.exitLetters && (
         <div className="card section">
-          <h3>Your relieving letter and service certificate</h3>
+          <h3>Your exit letters</h3>
           {employee.exitLetters.note && <div className="small-muted">{employee.exitLetters.note}</div>}
           {employee.exitLetters.letters.filter((l) => l.docId).map((l) => (
             <div key={l.label} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>

@@ -3,7 +3,7 @@
 // filled with the employee's own name and details, sent to them when HR presses Send).
 //
 //   appointment             any employee on the payroll (not an intern, not a leaver)
-//   experience / relieving  the exit letters TeamLink already makes (utils/exitLetters.js); only Send is added here
+//   experience / relieving / resignation acceptance  the exit letters TeamLink already makes (utils/exitLetters.js); only Send is added here
 //   appraisal               from the salary versions in Payroll: the letter never promises a pay that Payroll does not hold.
 //                           A STIPEND revision has its own wording (monthly amount, no CTC annexure) and takes effect from the first
 //                           day of its payroll cycle.
@@ -35,6 +35,7 @@ const KINDS = {
   appointment: { title: 'Appointment Letter', docType: 'Appointment Letter', fields: [{ key: 'acceptBy', label: 'Sign and return by (optional)', type: 'date' }] },
   experience: { title: 'Experience Letter (Service Certificate)', docType: 'Service Certificate', exit: 'service', fields: [] },
   relieving: { title: 'Relieving Letter', docType: 'Relieving Letter', exit: 'relieving', fields: [] },
+  acceptance: { title: 'Resignation Acceptance Letter', docType: 'Resignation Acceptance Letter', exit: 'acceptance', fields: [] },
   appraisal: {
     title: 'Appraisal Letter', docType: 'Appraisal Letter', fields: [
       { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026 (optional)', type: 'text' },
@@ -348,7 +349,7 @@ async function pdfFor(employeeId, kind, typed, facts) {
 
 const emailsOf = (kind, e) => {
   // a leaver or a new joiner may not read (or have) the work mailbox: the personal address comes first for them
-  const personalFirst = ['appointment', 'experience', 'relieving', 'internshipOffer', 'internshipCertificate'].includes(kind);
+  const personalFirst = ['appointment', 'experience', 'relieving', 'acceptance', 'internshipOffer', 'internshipCertificate'].includes(kind);
   const list = personalFirst ? [e.personalEmail, e.email] : [e.email, e.personalEmail];
   return String(list.find((x) => String(x || '').trim()) || '').trim();
 };
