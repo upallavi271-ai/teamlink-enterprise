@@ -53,6 +53,11 @@ function groupRows(rows) {
   }).sort((p, r) => String(r.firstAt || '').localeCompare(String(p.firstAt || '')));
 }
 
+const TYPED_TAB = { planned: 'scheduled', sending: 'scheduled', sent: 'sent', failed: 'failed', cancelled: 'cancelled' };
+const TYPED_WORD = { planned: 'Scheduled', sending: 'Sending', sent: 'Sent', failed: 'Failed', cancelled: 'Cancelled' };
+const TYPED_TONE = { planned: 'blue', sending: 'blue', sent: 'green', failed: 'red', cancelled: 'grey' };
+const istDayOf = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
 export default function ScheduledMessages() {
   const navigate = useNavigate();
   const [sp, setSp] = useSearchParams(); // ?view=history: the Selected / Rejected messages (components/reminders/StageHistory.jsx)
@@ -112,6 +117,28 @@ export default function ScheduledMessages() {
     } catch { setNote('The Excel file could not be made. Try again.'); }
   }
   const c = (d && d.counts) || {};
+  // "Type a number" messages (utils/typedSchedules.js) are not candidate schedules, so the list from the server does not hold them:
+  // the person's own ones are read beside it, counted in the tabs and shown above the table (2 Jan 2027).
+  const [typedRows, setTypedRows] = useState([]);
+  useEffect(() => {
+    let live = true;
+    const load = () => api.get('/ats/scheduled-messages/typed').then((r) => { if (live) setTypedRows(r.data.rows || []); }).catch(() => {});
+    load();
+    const t = setInterval(load, 15000);
+    return () => { live = false; clearInterval(t); };
+  }, [tick]);
+  const tabCounts = { ...(c.groups || {}) };
+  typedRows.forEach((r) => { ['all', TYPED_TAB[r.status]].forEach((k) => { if (k) tabCounts[k] = Number(tabCounts[k] || 0) + 1; }); });
+  const q = f.candidate.trim().toLowerCase();
+  const typedHidden = f.department || f.recruiter || f.requirement || f.status || f.kind || f.messageType || f.createdBy || (f.channel && f.channel !== 'WhatsApp');
+  const typedShown = typedHidden ? [] : typedRows.filter((r) => (tab === 'all' || TYPED_TAB[r.status] === tab)
+    && (!q || `${r.name} ${r.phone} ${r.template}`.toLowerCase().includes(q))
+    && (!dates.from || istDayOf(r.sendAt) >= dates.from) && (!dates.to || istDayOf(r.sendAt) <= dates.to));
+  const cancelTyped = async (r) => {
+    if (!window.confirm(`Cancel the message to ${r.name}?`)) return;
+    try { await api.post(`/ats/scheduled-messages/typed/${r.id}/cancel`); setNote(`${r.name}: cancelled.`); } catch (e) { setNote(e.response?.data?.error || 'Could not cancel.'); }
+    reload();
+  };
   const groups = useMemo(() => (d && d.rows ? groupRows(d.rows) : []), [d]);
   const [openG, setOpenG] = useState(null);
   const cancelGroup = async (g) => {
@@ -145,7 +172,7 @@ export default function ScheduledMessages() {
             <div className="small-muted">Manage all scheduled, sent and delivery reports of your messages.</div>
           </div>
         </div>
-        {!history && <GroupTabs value={tab} onChange={setTab} counts={c.groups || {}} />}
+        {!history && <GroupTabs value={tab} onChange={setTab} counts={tabCounts} />}
       </div>
       <div className="smp-viewbar" role="tablist" aria-label="Page">
         <button type="button" role="tab" aria-selected={!history} className={`btn btn-sm${!history ? ' btn-primary' : ''}`} onClick={() => setSp({}, { replace: true })}>Scheduled messages</button>
@@ -205,6 +232,23 @@ export default function ScheduledMessages() {
           )}
           {note && <div className="notice" role="status" style={{ margin: '6px 0' }}>{note}</div>}
           {err && <div className="error-text">{err}</div>}
+          {typedShown.length > 0 && (
+            <section aria-label="Typed numbers" style={{ margin: '8px 0 12px', overflowX: 'auto' }}>
+              <b>Typed numbers</b>
+              <table className="rem-table">
+                <thead><tr><th>Name</th><th>Mobile</th><th>Message</th><th>Scheduled date &amp; time</th><th>Status</th><th /></tr></thead>
+                <tbody>
+                  {typedShown.map((r) => (
+                    <tr key={r.id}>
+                      <td><b>{r.name}</b></td><td className="small-muted">{r.phone}</td><td>{r.template}</td><td>{when(r.sendAt)}</td>
+                      <td><StatusChip tone={TYPED_TONE[r.status] || 'grey'}>{TYPED_WORD[r.status] || r.status}</StatusChip>{r.status === 'failed' && r.detail ? <div className="rem-bad" style={{ fontSize: 12 }}>{r.detail}</div> : null}</td>
+                      <td>{r.status === 'planned' && <button type="button" className="btn btn-sm" onClick={() => cancelTyped(r)}>Cancel</button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           <div className="smp-viewbar" role="tablist" aria-label="Show">
             <button type="button" role="tab" aria-selected={view === 'candidate'} className={`btn btn-sm${view === 'candidate' ? ' btn-primary' : ''}`} onClick={() => pickView('candidate')}>By candidate</button>
             <button type="button" role="tab" aria-selected={view === 'message'} className={`btn btn-sm${view === 'message' ? ' btn-primary' : ''}`} onClick={() => pickView('message')}>By message (sent together)</button>
