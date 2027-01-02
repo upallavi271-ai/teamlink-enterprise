@@ -2,13 +2,37 @@
 // THE LOOK OF A TEAMLINK LETTER (founder's formatting brief, 2026-11-25), shared by the offer letter, the relieving letter and the
 // service certificate so they carry one identity:
 //   Page A4 · header on every page: the official TeamLink logo (left), the company name and "Connect. Hire. Grow." (right), a cyan line ·
-//   primary colours: navy blue and cyan (taken from the logo file itself) · font: Arial (Helvetica in the PDF - the same metrics) ·
+//   primary colours: navy blue and cyan (taken from the logo file itself) · font: Arial's metrics (Liberation Sans, carried inside
+//   the PDF - useLetterFonts below) ·
 //   headings: navy blue, bold · footer on every page: company address, phone, email and website · signature: HR / Authorised Signatory.
 // ---------------------------------------------------------------------------
+const path = require('path');
+
+// THE LETTER'S FONT travels inside the PDF (2027-01-02: "letters stick together, lines are too close"). The built-in Helvetica is
+// not embedded, so a phone or viewer drew it with whatever it had; and its kerning closed the space in "For TeamLink" and "Date:".
+// Liberation Sans has Arial's widths, so lines break where they did. The names the letters already use now mean these files.
+const fontFile = (name) => path.join(__dirname, '..', '..', 'assets', 'fonts', `LiberationSans-${name}.ttf`);
+const LETTER_FONT = fontFile('Regular'); // pass as new PDFDocument({ font }), so pdfkit never loads its own Helvetica first
+const FACES = { Helvetica: 'Regular', 'Helvetica-Oblique': 'Regular', 'Helvetica-Bold': 'Bold', 'Helvetica-BoldOblique': 'Bold' };
+function useLetterFonts(doc) {
+  for (const [name, face] of Object.entries(FACES)) {
+    doc.registerFont(name, fontFile(face));
+    doc.font(name);
+    const font = doc._font.font; // the fontkit font: every layout of it goes without kerning or ligatures
+    if (!font.tlPlain) {
+      const layout = font.layout.bind(font);
+      font.layout = (text, features, ...rest) => layout(text, { kern: false, liga: false }, ...rest);
+      font.tlPlain = true;
+    }
+  }
+  doc.font('Helvetica');
+  doc.tlOwnFonts = true;
+}
+
 const NAVY = '#002060'; // the logo's navy
 const CYAN = '#0096FF'; // the logo's cyan-blue
 const TEXT = '#000000';
-const MUTED = '#555555';
+const MUTED = '#444444';
 const SIGNATORY_FALLBACK = 'Authorised Signatory';
 // The company stamp with the signature across it (utils/letterSignatory.js), drawn above the signature line. A signature picture
 // that HR uploads is a thin strip; the built-in stamp is a roundel, so it needs more room above the line.
@@ -37,7 +61,7 @@ function paintHeader(doc, { L, W, logo, company, t = (v) => v }) {
     doc.font('Helvetica-Bold').fontSize(16).fillColor(NAVY).text(t(company.name), L, y0, { width: W / 2 });
   }
   doc.font('Helvetica-Bold').fontSize(10.5).fillColor(NAVY).text(t(company.name), L + W / 2, y0 + 5, { width: W / 2, align: 'right' });
-  if (company.tagline) doc.font('Helvetica-BoldOblique').fontSize(9).fillColor(CYAN).text(t(company.tagline), L + W / 2, doc.y + 1, { width: W / 2, align: 'right' });
+  if (company.tagline) doc.font('Helvetica-BoldOblique').fontSize(9).fillColor(CYAN).text(t(company.tagline), L + W / 2, doc.y + 1, { width: W / 2, align: 'right', oblique: !!doc.tlOwnFonts });
   const ruleY = Math.max(doc.y, y0 + 44) + 6;
   doc.moveTo(L, ruleY).lineTo(L + W, ruleY).lineWidth(1.5).strokeColor(CYAN).stroke();
   doc.y = ruleY + 14;
@@ -67,4 +91,4 @@ function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v, fit = 
   }
 }
 
-module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, SEAL_H, SEAL_ROOM, drawHeader, drawFooters };
+module.exports = { NAVY, CYAN, TEXT, MUTED, SIGNATORY_FALLBACK, SEAL_H, SEAL_ROOM, LETTER_FONT, useLetterFonts, drawHeader, drawFooters };

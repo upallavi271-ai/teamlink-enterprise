@@ -514,7 +514,7 @@ function renderText(m) {
   return lines.join('\n');
 }
 
-// --- the PDF (pdfkit, A4; Helvetica stands in for Calibri, which a Linux server does not have) ------------------------------
+// --- the PDF (pdfkit, A4; the letter font of utils/letterStyle.js stands in for Calibri) ------------------------------------
 let logoCache = null;
 async function logoPng() {
   if (logoCache !== null) return logoCache || null;
@@ -538,11 +538,12 @@ async function renderPdf(m) {
   const logo = await logoPng();
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
-      size: 'A4', margins: { top: 44, bottom: 62, left: 66, right: 66 }, bufferPages: true,
+      size: 'A4', font: LSTYLE.LETTER_FONT, margins: { top: 44, bottom: 62, left: 66, right: 66 }, bufferPages: true,
       info: { Title: t(`${m.title} - ${m.to.name}`), Author: t(m.company.name), Subject: t(m.subjectLine) },
     });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
+    LSTYLE.useLetterFonts(doc);
     const L = doc.page.margins.left;
     const W = doc.page.width - L - doc.page.margins.right;
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom;
@@ -585,8 +586,10 @@ async function renderPdf(m) {
     LSTYLE.drawHeader(doc, { L, W, logo, company: m.company, t });
 
     // title, date, addressee
-    doc.font('Helvetica-Bold').fontSize(17).fillColor(LSTYLE.NAVY).text(t(m.title.toUpperCase()), L, doc.y, { width: W, align: 'center' });
-    doc.moveDown(0.9);
+    doc.font('Helvetica-Bold').fontSize(16).fillColor(LSTYLE.NAVY).text(t(m.title.toUpperCase()), L, doc.y, { width: W, align: 'center', characterSpacing: 0.8 });
+    const uy = doc.y + 5;
+    doc.moveTo(L + W / 2 - 32, uy).lineTo(L + W / 2 + 32, uy).lineWidth(1.6).strokeColor(LSTYLE.NAVY).stroke();
+    doc.y = uy + 14; doc.x = L;
     font(true).text(t(`Date: ${m.dateLong}`), L, doc.y, { width: W, align: 'right' });
     doc.moveDown(0.9);
     font(true).text('To,', L, doc.y, { width: W, lineGap: GAP });
@@ -619,23 +622,23 @@ async function renderPdf(m) {
     const colW = W / 2 - 10;
     const lineH = SIZE + GAP + 2.5;
     // left: Yours sincerely, / For company / (space) / ____ / signatory / title
-    font(false).text('Yours sincerely,', L, top, { width: colW });
-    font(true).text(t(`For ${m.signatory.company}`), L, doc.y, { width: colW });
+    font(false).text('Yours sincerely,', L, top, { width: colW, lineGap: GAP });
+    font(true).text(t(`For ${m.signatory.company}`), L, doc.y, { width: colW, lineGap: GAP });
     const leftHead = doc.y;
     font(false);
     const rightHead = top + lineH + (m.acceptance.line ? doc.heightOfString(t(m.acceptance.line), { width: colW }) : 0);
     const signY = Math.max(leftHead, rightHead) + lineH * 2 + (m.signatory.png ? 34 + more : 0); // both signature lines on one row, as in the reference
     if (m.signatory.png) { try { doc.image(m.signatory.png, L, signY - LSTYLE.SEAL_H - 4, { height: LSTYLE.SEAL_H }); } catch { /* the line stands alone */ } }
     font(false).text(SIGN_LINE, L, signY, { width: colW });
-    font(true).text(t(m.signatory.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: colW });
-    if (m.signatory.title) font(false).text(t(m.signatory.title), L, doc.y, { width: colW });
+    font(true).text(t(m.signatory.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: colW, lineGap: GAP });
+    if (m.signatory.title) font(false).text(t(m.signatory.title), L, doc.y, { width: colW, lineGap: GAP });
     const leftEnd = doc.y;
     // right: Acceptance of Offer / (words) / (space) / ____ / Signature of Candidate / Date
     const R = L + W - colW;
     font(false).text(t(m.acceptance.heading || 'Acceptance of Offer'), R, top, { width: colW, align: 'right' });
     if (m.acceptance.line) doc.font('Helvetica').fontSize(9).fillColor('#000').text(t(m.acceptance.line), R, doc.y, { width: colW, align: 'right' });
     font(false).text(SIGN_LINE, R, signY, { width: colW, align: 'right' });
-    font(true).text('Signature of Candidate', R, doc.y, { width: colW, align: 'right' });
+    font(true).text('Signature of Candidate', R, doc.y, { width: colW, align: 'right', lineGap: GAP });
     font(false).text('Date: ______________', R, doc.y, { width: colW, align: 'right' });
     doc.y = Math.max(leftEnd, doc.y); doc.x = L;
 

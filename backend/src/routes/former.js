@@ -104,6 +104,10 @@ router.get('/letters/:docId/file', async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(doc.fileName)}"`);
     await logAudit({ userId: req.user.id, action: 'Letter downloaded (former employee)', entity: 'EmployeeDocument', entityId: doc.id, toValue: doc.docType });
+    // a letter TeamLink made is drawn again from the record (utils/selfLetters.js); anything else is sent as filed
+    const employee = await prisma.employee.findUnique({ where: { id: req.user.employeeId } });
+    const fresh = employee ? await selfLetters.redrawn(employee, doc) : null;
+    if (fresh) { res.setHeader('Content-Type', 'application/pdf'); return res.send(fresh); }
     return res.sendFile(full);
   } catch (err) { return next(err); }
 });

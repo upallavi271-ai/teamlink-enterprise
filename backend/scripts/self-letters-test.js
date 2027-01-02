@@ -82,6 +82,13 @@ let passed = 0; const ok = (name) => { passed += 1; console.log(`PASS ${name}`);
   assert.equal(me.body.letters.filter((l) => l.id.startsWith('auto-')).length, 1, 'only the appointment letter is still made on the spot');
   ok('every letter downloads as a PDF; the exit letters are then filed on their documents, once each');
 
+  // a saved copy TeamLink made is drawn again (today's lettering); a file HR uploaded is given exactly as it is
+  const fresh = await get('A', `/api/former/letters/${offer.id}/file`);
+  isPdf(fresh); assert.ok(fresh.body.length > 1000 && fresh.body.includes('LiberationSans'), 'redrawn with the letter font');
+  await prisma.employeeDocument.update({ where: { id: offer.id }, data: { docName: 'Signed by hand' } });
+  assert.equal((await get('A', `/api/former/letters/${offer.id}/file`)).body.toString(), '%PDF-filed');
+  ok('a TeamLink-made saved letter is redrawn with the new font; an uploaded one is untouched');
+
   const b = await person('B', { name: 'Other Person' }, { salary: false });
   assert.deepEqual(labels(await get('B', '/api/former/me')), []);
   assert.equal((await get('B', `/api/former/letters/${offer.id}/file`)).status, 404);
