@@ -8,6 +8,7 @@ const { logAudit } = require('./audit');
 const core = require('./messagingCore');
 const TP = require('./schedTemplates');
 const SR = require('./scheduledReminders');
+const RN = require('./rejectionNote');
 
 const MAX_WAITING = 5; // per person, at one time
 const MAX_A_DAY = 20; // per person, made today
@@ -83,8 +84,12 @@ async function sendOne(r) {
   const first = String(r.name).split(/\s+/)[0];
   // a typed number has no job or client: the same words the screen's preview shows, never a bare "-"
   const tk = TP.tokens({ name: first, requirement: 'the job', client: 'the client', company: 'TeamLink', recruiter: r.createdBy || 'TeamLink' }, { name: r.name });
+  // "Application Closed" sits on a Meta template with no blanks, which arrives with the name and job empty: it goes on the same built-in
+  // wording a real rejection does (utils/rejectionNote.js)
+  let spec = TP.waSpec(pk.t, tk);
+  if (spec && spec.name === 'candidate_rejection' && !spec.vars.length) spec = { name: RN.NAME, language: RN.LANGUAGE, vars: [String(r.name), 'applied-for'] };
   const res = await I().whatsappSend({ candidateId: null, templateKey: r.templateName, createdById: r.createdById, idemKey: `typed:${r.id}` },
-    r.phone, TP.render(pk.t.body, tk), 'Scheduled message to a typed number', TP.waSpec(pk.t, tk));
+    r.phone, TP.render(pk.t.body, tk), 'Scheduled message to a typed number', spec);
   return res && res.ok ? done(r.id, 'sent', null) : done(r.id, 'failed', (res && res.error) || 'WhatsApp did not accept it.');
 }
 
