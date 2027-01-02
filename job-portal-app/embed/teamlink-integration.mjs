@@ -2314,7 +2314,7 @@ export function teamlinkFrontRouter({ root, express }) {
   r.put('/api/integrations/teamlink/comm-templates', json, wrap(async (req, res) => {
     const M = await import(pathToFileURL(join(import.meta.dirname, 'omni-mirror.mjs')).href);
     const { withUser } = await portal();
-    res.json(await M.receiveWhatsAppTemplates(withUser, SYSTEM, (req.body || {}).templates));
+    res.json(await M.receiveWhatsAppTemplates(withUser, SYSTEM, (req.body || {}).templates, (req.body || {}).remove));
   }));
   // WHO IMPORTED WHAT: one row per recruiter, for the admin page in TeamLink (backend/src/routes/portalAdmin.js GET /imports)
   r.get('/api/integrations/teamlink/import-summary', wrap(async (_req, res) => {

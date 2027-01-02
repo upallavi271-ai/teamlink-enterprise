@@ -39,7 +39,7 @@ async function omniTemplates(email) {
   if (!u) return { ok: false, status: 403, error: 'This portal login is not linked to a TeamLink login.' };
   const Hub = require('../outreach/hub'); // eslint-disable-line global-require
   const out = await Hub.list(u, { where: 'all', channel: 'WhatsApp' });
-  const items = (out.items || []).filter((i) => ['message', 'outreach'].includes(i.source)).map(templateRow);
+  const items = (out.items || []).filter((i) => ['message', 'outreach'].includes(i.source) && String(i.category || '').toUpperCase() !== 'MARKETING').map(templateRow);
   return { ok: true, templates: items, departments: [...new Set(items.map((x) => x.department).filter(Boolean))] };
 }
 
@@ -84,9 +84,13 @@ function portalShape({ id, name, body, waName, language, department }) {
 }
 async function approvedWhatsApp() {
   const rows = []; const skipped = [];
+  // NEVER A MARKETING TEMPLATE (founder 2027-01-02): the names Meta put in Marketing are left out and the portal is told to remove them
+  let marketing = [];
   try {
     const S = require('../outreach/store'); // eslint-disable-line global-require
     if (await S.ready()) {
+      const m = await S.q("SELECT DISTINCT waTemplateName FROM \"OutreachTemplate\" WHERE channel = 'whatsapp' AND UPPER(COALESCE(category,'')) = 'MARKETING' AND COALESCE(waTemplateName,'') <> ''");
+      marketing = m.map((r) => String(r.waTemplateName || r.watemplatename));
       // EXACT COPIES ARE ONE TEMPLATE (2026-12-04): a sync had left 345,000 copies of about 1,500; reading them all took 2 GB of memory
       // and froze TeamLink for 10 s, a minute after every start and every 10 minutes. The oldest row of each stands for its copies.
       const ot = await S.q("SELECT id, name, body, waTemplateName, waLanguage, MIN(createdAt) AS createdAt FROM \"OutreachTemplate\" WHERE channel = 'whatsapp' AND status = 'active' AND LOWER(COALESCE(waApprovalStatus,'')) = 'approved' AND COALESCE(waTemplateName,'') <> '' GROUP BY name, body, waTemplateName, waLanguage");
@@ -99,13 +103,14 @@ async function approvedWhatsApp() {
   } catch { /* none */ }
   // WhatsApp knows a template by name + language, so the portal keeps one of each: two here with the same pair would overwrite each other on every sync
   const seen = new Set();
-  return { rows: rows.filter((r) => { const k = `${r.waName}|${r.language}`; if (seen.has(k)) return false; seen.add(k); return true; }), skipped };
+  const no = new Set(marketing);
+  return { marketing, rows: rows.filter((r) => { if (no.has(r.waName)) return false; const k = `${r.waName}|${r.language}`; if (seen.has(k)) return false; seen.add(k); return true; }), skipped };
 }
 async function pushTemplatesToPortal() {
-  const { rows, skipped } = await approvedWhatsApp();
-  if (!rows.length) return { ok: true, pushed: 0, skipped };
+  const { rows, skipped, marketing } = await approvedWhatsApp();
+  if (!rows.length && !marketing.length) return { ok: true, pushed: 0, skipped };
   const bridge = require('./jobPortalBridge'); // eslint-disable-line global-require
-  const out = await bridge.portalFetch('/integrations/teamlink/comm-templates', { method: 'PUT', body: { templates: rows }, timeoutMs: 120000 });
+  const out = await bridge.portalFetch('/integrations/teamlink/comm-templates', { method: 'PUT', body: { templates: rows, remove: marketing }, timeoutMs: 120000 });
   return { ok: true, pushed: rows.length, result: out, skipped };
 }
 let timer = null;

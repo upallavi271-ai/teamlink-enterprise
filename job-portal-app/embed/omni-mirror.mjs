@@ -62,8 +62,22 @@ export async function portalWhatsAppTemplates(withUser, SYSTEM) {
 }
 
 /** Approved WhatsApp templates from TeamLink -> the portal's comm_templates (so Send WhatsApp Message lists them). One bad row never stops the rest. */
-export async function receiveWhatsAppTemplates(withUser, SYSTEM, list) {
+export async function receiveWhatsAppTemplates(withUser, SYSTEM, list, remove) {
   let done = 0; const failed = [];
+  /* TeamLink's Marketing templates are taken out of the portal's list (founder 2027-01-02: never used) */
+  const names = (Array.isArray(remove) ? remove : []).map(String).filter(Boolean);
+  let removed = 0;
+  if (names.length) {
+    const old = (await withUser(SYSTEM, (c) => c.query(
+      `select id from comm_templates where kind = 'whatsapp' and not archived and wa_name = any($1::text[])`, [names]))).rows;
+    for (const r of old) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await withUser(SYSTEM, (c) => c.query('select * from comm_template_archive($1, true)', [r.id]));
+        removed += 1;
+      } catch (err) { failed.push({ name: r.id, reason: String((err && err.message) || err).slice(0, 160) }); }
+    }
+  }
   /* ALL of them (2026-12-31: Omni-Channel had 1,669 approved templates and only the first 300 ever arrived). One that is already
      here unchanged is left alone, so the ten-minute sync writes only what is new or edited. */
   const have = new Map((await withUser(SYSTEM, async (c) => (await c.query(
@@ -82,5 +96,5 @@ export async function receiveWhatsAppTemplates(withUser, SYSTEM, list) {
       done += 1;
     } catch (err) { failed.push({ name: t && t.name, reason: String((err && err.message) || err).slice(0, 160) }); }
   }
-  return { ok: true, saved: done, failed };
+  return { ok: true, saved: done, failed, removed };
 }
