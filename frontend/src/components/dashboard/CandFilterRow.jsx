@@ -89,7 +89,7 @@ export default function CandFilterRow({ sp, setSp, department, clientId, candida
         moreExtra={more}
         moreExtraCount={moreCount}
       />
-      {n > 0 && <div style={{ marginTop: 8 }}><Link className="btn btn-sm btn-primary" to={`/ats/candidates?${list}`}>See these candidates →</Link></div>}
+      {n > 0 && <div style={{ marginTop: 8 }}><Link className="btn btn-sm btn-primary" to={`/candidates?${list}`}>See these candidates →</Link></div>}
     </div>
   );
 }
