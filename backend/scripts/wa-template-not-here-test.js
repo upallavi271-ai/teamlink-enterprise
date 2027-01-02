@@ -43,6 +43,7 @@ const fake = http.createServer((req, res) => {
     if (sub === 'messages') {
       const p = JSON.parse(body); const waba = id === P1 ? W1 : W2;
       posted.push({ id, template: p.template && p.template.name });
+      if (id === P2 && p.template && p.template.name === 'pay_broken') return send(400, { error: { message: '(#131042) Business eligibility payment issue', code: 131042 } });
       if (p.template && (held[waba][p.template.name] !== 'APPROVED' || p.template.name === 'in_both' && p.to.endsWith('999'))) {
         return send(404, { error: { message: '(#132001) Template name does not exist in the translation', code: 132001 } });
       }
@@ -78,6 +79,45 @@ async function stop(code) {
   const rows = await WN.listRows();
   const one = rows.find((r) => r.phoneNumberId === P1).id; const two = rows.find((r) => r.phoneNumberId === P2).id;
   const send = (name, numberId, to) => wa.sendWhatsApp({ to, kind: 'bulk', text: 'x', vars: [], template: { name, language: 'en' }, numberId, automatic: true });
+
+  // THE NUMBER TEAMLINK PICKS BY ITSELF (no numberId): the template goes from the number that has it. "only_in_two" is not on the default number.
+  held[W2].only_in_two = 'APPROVED';
+  const auto = (name, to, extra = {}) => wa.sendWhatsApp({ to, kind: 'bulk', text: 'x', vars: [], template: { name, language: 'en' }, automatic: true, ...extra });
+  let at = posted.length;
+  let a = await auto('only_in_two', '9000000801');
+  check('not on the default number: Meta refuses once, then it goes from the number that has it', a.ok === true && a.numberId === two && a.numberLabel === 'Second desk' && posted.slice(at).map((p) => p.id).join() === `${P1},${P2}`, { a, tried: posted.slice(at) });
+  at = posted.length;
+  a = await auto('only_in_one', '9000000802');
+  check('on the default number: sent from it, once', a.ok === true && a.numberId === one && posted.length === at + 1, a);
+  at = posted.length;
+  a = await auto('never_made', '9000000803');
+  check('no number has it: one try, and the words say so', a.ok === false && a.code === 132001 && /None of your numbers/.test(a.error) && posted.length === at + 1, { a, tried: posted.slice(at) });
+  at = posted.length;
+  a = await wa.sendWhatsApp({ to: '9000000804', kind: 'bulk', text: 'x', vars: [], template: { name: 'only_in_two', language: 'en' }, numberId: one, automatic: true });
+  check('a number somebody chose is never changed', a.ok === false && a.numberId !== two && posted.length === at + 1 && posted[at].id === P1, { a, tried: posted.slice(at) });
+  held[W2].pay_broken = 'APPROVED';
+  at = posted.length;
+  a = await auto('pay_broken', '9000000809');
+  check("the other number cannot send either: the first answer stands, so a caller's own fallback still runs", a.ok === false && a.code === 132001 && a.numberId !== two && posted.slice(at).map((p) => p.id).join() === `${P1},${P2}`, { a, tried: posted.slice(at) });
+  // a PERSON (no numberId): an Admin may use every number, so it switches; an employee with no access to the other number keeps the first answer
+  const plain = await prisma.user.findFirst({ where: { role: 'EMPLOYEE' } });
+  at = posted.length;
+  a = await wa.sendWhatsApp({ to: '9000000805', kind: 'bulk', text: 'x', vars: [], template: { name: 'only_in_two', language: 'en' }, userId: plain.id });
+  check('a person not allowed on that number: it is not used', a.ok === false && a.code === 132001 && posted.slice(at).map((p) => p.id).join() === P1, { a, tried: posted.slice(at) });
+  at = posted.length;
+  a = await wa.sendWhatsApp({ to: '9000000806', kind: 'bulk', text: 'x', vars: [], template: { name: 'only_in_two', language: 'en' }, userId: admin.id });
+  check('an Admin, who may use every number: it goes from the number that has it', a.ok === true && a.numberId === two, { a, tried: posted.slice(at) });
+  // a template TeamLink's own record ties to the other account is stopped BEFORE Meta: the switch works from there too
+  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "OutreachTemplate" ("id" TEXT PRIMARY KEY, "name" TEXT, "waTemplateName" TEXT, "waApprovalStatus" TEXT, "extra" TEXT)');
+  held[W2].tied_to_two = 'APPROVED';
+  await prisma.$executeRawUnsafe('INSERT INTO "OutreachTemplate" ("id","name","waTemplateName","waApprovalStatus","extra") VALUES (?,?,?,?,?)', 'zz1', 'Tied', 'tied_to_two', 'approved', JSON.stringify({ meta: { wabaId: W2 } }));
+  at = posted.length;
+  a = await auto('tied_to_two', '9000000807');
+  check('stopped before Meta on the default number: goes from the other one, one request only', a.ok === true && a.numberId === two && posted.slice(at).map((p) => p.id).join() === P2, { a, tried: posted.slice(at) });
+  at = posted.length;
+  a = await wa.sendWhatsApp({ to: '9000000808', kind: 'bulk', text: 'x', vars: [], template: { name: 'tied_to_two', language: 'en' }, numberId: one, automatic: true });
+  check('the same with a chosen number: stays stopped, nothing reaches Meta', a.ok === false && a.code === 'TEMPLATE_OTHER_ACCOUNT' && posted.length === at, { a, tried: posted.slice(at) });
+  posted.length = 0;
 
   let r = await send('only_in_one', one, '9000000701');
   check('a template the number has: sent as before', r.ok === true, r);

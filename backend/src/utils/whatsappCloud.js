@@ -187,6 +187,27 @@ function noBlankCarrier(kind, own, shape, have, vars) {
   return kind === 'bulk' && !(own && own.name) && !!shape && shape.body === 0 && have > 0 && (vars || []).some((v) => String(v == null ? '' : v).trim());
 }
 
+// THE TEMPLATE GOES FROM THE NUMBER THAT HAS IT (founder 2 Jan 2027: "Avunu, cheyyi"). A template is approved per WhatsApp account. When the number
+// TeamLink picked BY ITSELF cannot send the message's own template, it goes once from another number whose account has it approved (a person may only
+// use a number they are allowed to). A number somebody chose is never changed. -> that send's result, or null (the first answer stands, so a caller's
+// own fallback still runs). A try whose outcome is not known (transient) is returned as it is: a fallback then must not send a second copy.
+async function fromAnotherNumber(opts, cfg, name, tried) {
+  if (opts.numberId || !opts.template || !opts.template.name || simulated(cfg)) return null;
+  try {
+    const list = await require('../outreach/tplWaba').numbersWith(cfg, name); // eslint-disable-line global-require
+    for (const n of list || []) { // eslint-disable-line no-restricted-syntax
+      if (n.id === tried) continue; // eslint-disable-line no-continue
+      const r = await route({ ...opts, numberId: n.id }); // eslint-disable-line no-await-in-loop
+      if (!r.ok || !r.number || r.number.id !== n.id) continue; // eslint-disable-line no-continue
+      const sent = await sendWhatsApp({ ...opts, numberId: n.id }); // eslint-disable-line no-await-in-loop
+      if (sent.ok || sent.transient) return sent;
+      console.error(`[whatsapp] "${name}" from "${n.label}" also failed: ${sent.error}`); // eslint-disable-line no-console
+      return null;
+    }
+  } catch (e) { console.error('[whatsapp] another number for a template:', e && e.message); } // eslint-disable-line no-console
+  return null;
+}
+
 // kind: 'link' | 'otp' | 'bulk'.
 // WHICH NUMBER (utils/waNumbers.js): opts.numberId (the number the sender chose) | opts.user / opts.userId (the person sending) | opts.automatic /
 // opts.department / opts.purpose (system messages). With no numbers added yet none of this matters: the old single connection is used.
@@ -215,7 +236,11 @@ async function sendWhatsApp(opts = {}) {
     || { type: 'text', text: { body: String(text || (vars || []).join(' ')).slice(0, 4096), preview_url: true } };
   if (number && content.type === 'template') {
     const bad = await templateAccountCheck(cfg, content.template.name);
-    if (bad) { SD.release(dupKey); return { ok: false, blocked: true, invalid: true, transient: false, code: 'TEMPLATE_OTHER_ACCOUNT', httpStatus: 409, numberId: number.id, templateName: content.template.name, templateId: bad.templateId, accountState: bad.state, error: bad.reason }; }
+    if (bad) {
+      SD.release(dupKey);
+      const other = await fromAnotherNumber(opts, cfg, content.template.name, number.id);
+      return other || { ok: false, blocked: true, invalid: true, transient: false, code: 'TEMPLATE_OTHER_ACCOUNT', httpStatus: 409, numberId: number.id, templateName: content.template.name, templateId: bad.templateId, accountState: bad.state, error: bad.reason };
+    }
   }
   // the language version Meta approved in THIS account (2026-11-04: #132001 "does not exist in the translation" = right name, other language)
   if (content.type === 'template' && content.template && content.template.language && !simulated(cfg)) {
@@ -275,9 +300,11 @@ async function sendWhatsApp(opts = {}) {
   }
   SD.release(dupKey);
   const f = failure(res);
-  // #132001 IN PLAIN WORDS (2 Jan 2027): "Template name does not exist in the translation" mostly means the sending NUMBER's WhatsApp account has no
-  // approved template of that name. Meta is asked which numbers do have it. Only the words change: the code stays (callers act on it).
+  // #132001 (2 Jan 2027): "Template name does not exist in the translation" mostly means the sending NUMBER's WhatsApp account has no approved
+  // template of that name. Meta refused, so nothing went: another number that has it sends it (above); else the words say who has it, code kept.
   if (Number(f.code) === 132001 && content.type === 'template') {
+    const other = number ? await fromAnotherNumber(opts, cfg, content.template.name, number.id) : null;
+    if (other) return other;
     const why = await require('../outreach/tplWaba').notThereText(cfg, content.template.name, number && number.label).catch(() => null); // eslint-disable-line global-require
     if (why) f.error = why;
   }

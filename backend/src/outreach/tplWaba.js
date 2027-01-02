@@ -358,18 +358,27 @@ async function metaShape(cfg, name, lang) {
   } catch { return null; }
 }
 
-// THE REFUSAL IN PLAIN WORDS (2 Jan 2027, after Meta answered 132001): has this account an approved template of the name at all, and which numbers do?
-// -> the sentence to show, or null (the account has it, or Meta could not be asked: Meta's own words stay).
-async function notThereText(cfg, name, label) {
+// WHO HAS IT (2 Jan 2027): this account has no approved template of the name -> the numbers of OTHER accounts that do, the default number first.
+// null = this account has it, or Meta could not be asked (nothing to say, nothing to change).
+const approvedAtMeta = (live) => !live.error && (live.hits || []).some((d) => String(d.status).toUpperCase() === 'APPROVED');
+async function numbersWith(cfg, name) {
   if (!cfg || !cfg.wabaId || !name) return null;
-  const approved = (live) => !live.error && (live.hits || []).some((d) => String(d.status).toUpperCase() === 'APPROVED');
   const mine = await lookupCached(cfg, name);
-  if (mine.error || approved(mine)) return null;
-  const where = [];
+  if (mine.error || approvedAtMeta(mine)) return null;
+  const found = [];
   for (const g of (await accounts()).accounts) { // eslint-disable-line no-restricted-syntax
     if (!g.cfg || String(g.wabaId) === String(cfg.wabaId)) continue; // eslint-disable-line no-continue
-    if (approved(await lookupCached(g.cfg, name))) where.push(...g.numbers.map((n) => n.label)); // eslint-disable-line no-await-in-loop
+    if (approvedAtMeta(await lookupCached(g.cfg, name))) found.push(...g.numbers.filter((n) => n.usable)); // eslint-disable-line no-await-in-loop
   }
+  const d = await WN().defaultRow().catch(() => null);
+  return found.sort((a, b) => Number(b.id === (d && d.id)) - Number(a.id === (d && d.id)));
+}
+
+// THE REFUSAL IN PLAIN WORDS (after Meta answered 132001). -> the sentence to show, or null (Meta's own words stay).
+async function notThereText(cfg, name, label) {
+  const found = await numbersWith(cfg, name);
+  if (!found) return null;
+  const where = found.map((n) => n.label);
   const who = label ? `the WhatsApp account of "${label}"` : 'this WhatsApp account';
   const next = where.length
     ? `It is approved on: ${where.slice(0, 3).join(', ')}${where.length > 3 ? ` and ${where.length - 3} more` : ''}. Send from one of those numbers, or get it approved for this number too.`
@@ -509,4 +518,4 @@ async function finish(user, id, acc) {
 }
 
 const bust = () => { readyAt = 0; };
-module.exports = { bust, ensure, ready, rowsFor, put, accounts, stateFor, chipsOf, accountsView, decorate, byNumber, guard, approvedNumbers, metaLanguage, metaShape, notThereText, reasonText, aggregate, mirror, resetFor, backfill, submitAll, checkAll, DDL, FIX_SENTENCE };
+module.exports = { bust, ensure, ready, rowsFor, put, accounts, stateFor, chipsOf, accountsView, decorate, byNumber, guard, approvedNumbers, metaLanguage, metaShape, notThereText, numbersWith, reasonText, aggregate, mirror, resetFor, backfill, submitAll, checkAll, DDL, FIX_SENTENCE };
