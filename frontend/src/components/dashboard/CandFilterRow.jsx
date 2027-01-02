@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import CandidateFilterBar from '../ats/CandidateFilterBar.jsx';
 import { FBox } from '../ats/FilterBar.jsx';
 import { FacetSelect, useFacets } from '../ui/ListPageHeader.jsx';
@@ -18,19 +19,24 @@ export const CAND_KEYS = [
   'desig', 'followUp', 'contact', 'salaryFit', 'minMatch', 'rejectedBefore', 'rejSide', 'rejReason', 'contactAge',
 ];
 const FOLLOWUPS = [['Overdue', 'Late'], ['Due Today', 'Due today'], ['Upcoming', 'Upcoming'], ['Not set', 'Not set']];
+// Current / Preferred location and Client are the dashboard's OWN filters (no "c_"; the page already sends them), so this box writes them
+// there. They were in neither list, and picking them did nothing (2027-01-02: "filter apply cheysthe ekkada chudali").
+const DASH_KEYS = ['locCur', 'locPref', 'clientId'];
+const urlKey = (k) => (DASH_KEYS.includes(k) ? k : CAND_KEYS.includes(k) ? CAND_PREFIX + k : '');
 
 export default function CandFilterRow({ sp, setSp, department, clientId, candidateId = '', dash = '' }) {
   const values = useMemo(() => {
     const v = {};
-    CAND_KEYS.forEach((k) => { const x = sp.get(CAND_PREFIX + k); if (x) v[k] = x; });
+    [...CAND_KEYS, ...DASH_KEYS].forEach((k) => { const x = sp.get(urlKey(k)); if (x) v[k] = x; });
     return v;
   }, [sp]);
   const write = (patch) => setSp((prev) => {
     const p = new URLSearchParams(prev);
-    Object.entries(patch).forEach(([k, v]) => { if (!CAND_KEYS.includes(k)) return; if (v) p.set(CAND_PREFIX + k, String(v)); else p.delete(CAND_PREFIX + k); });
+    Object.entries(patch).forEach(([k, v]) => { const key = urlKey(k); if (!key) return; if (v) p.set(key, String(v)); else p.delete(key); });
     return p;
   }, { replace: true });
-  const clear = () => setSp((prev) => { const p = new URLSearchParams(prev); CAND_KEYS.forEach((k) => p.delete(CAND_PREFIX + k)); return p; }, { replace: true });
+  // Clear leaves the client: it is also the Client filter at the top of the page
+  const clear = () => setSp((prev) => { const p = new URLSearchParams(prev); [...CAND_KEYS, 'locCur', 'locPref'].forEach((k) => p.delete(urlKey(k))); return p; }, { replace: true });
   // the counts: the Candidates page's own, for the same choices (and the dashboard's department / client)
   const facetParams = useMemo(() => ({
     view: 'pipeline', sub: 'all', ...values, ...(department ? { department } : {}), ...(clientId ? { clientId } : {}), ...(candidateId ? { candidateId } : {}),
@@ -41,7 +47,9 @@ export default function CandFilterRow({ sp, setSp, department, clientId, candida
     values, set: write, clear, replace: (all) => { clear(); write(all || {}); }, params: values, key: JSON.stringify(values),
   };
   const fo = (k) => facets[k] || [];
-  const n = Object.keys(values).filter((k) => k !== 'skillMode').length;
+  const n = Object.keys(values).filter((k) => k !== 'skillMode' && k !== 'clientId').length;
+  // the people behind the numbers: the Candidates page with the same picks
+  const list = new URLSearchParams({ view: 'pipeline', sub: 'all', ...values, ...(department ? { department } : {}), ...(clientId ? { clientId } : {}) });
   const sel = (key, label, allLabel, options) => (
     <FacetSelect multi label={label} allLabel={allLabel} value={values[key] || ''} onChange={(v) => write({ [key]: v })} options={options} loading={loading} />
   );
@@ -81,6 +89,7 @@ export default function CandFilterRow({ sp, setSp, department, clientId, candida
         moreExtra={more}
         moreExtraCount={moreCount}
       />
+      {n > 0 && <div style={{ marginTop: 8 }}><Link className="btn btn-sm btn-primary" to={`/ats/candidates?${list}`}>See these candidates →</Link></div>}
     </div>
   );
 }

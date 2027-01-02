@@ -462,7 +462,7 @@ export default function AtsHome() {
   };
   const dashAll = dashWithout(() => false);
   const dashForReq = dashWithout((k) => REQ_ROW_KEYS.includes(k)) || '{}';
-  const dashForCand = dashWithout((k) => k.startsWith(CAND_PREFIX));
+  const dashForCand = dashWithout((k) => k.startsWith(CAND_PREFIX) || k === 'locCur' || k === 'locPref'); // the box sends its own location picks
   useEffect(() => {
     let alive = true;
     setLoading(true);
