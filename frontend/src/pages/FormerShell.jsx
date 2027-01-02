@@ -1,6 +1,6 @@
 // THE LIMITED PAGE FOR SOMEONE WHO HAS LEFT (Exited / Relieved).
 // Their login is not closed for good: it opens to this one page, where they can download their own payslips and their offer,
-// joining, appointment, resignation, relieving and service letters (founder 2026-12-14). No menu, no other screen: the server
+// joining, appointment, appraisal, resignation, relieving and service letters (founder 2026-12-14; appraisal and letters made from the record 2027-01-02). No menu, no other screen: the server
 // refuses every other request (backend/src/utils/formerAccess.js), so this page is also all there is to see.
 // Beyond the downloads it offers only a password change and how to reach HR.
 import { useEffect, useState } from 'react';
@@ -13,7 +13,7 @@ const dmy = (d) => (d ? `${String(d).slice(8, 10)}-${String(d).slice(5, 7)}-${St
 const monthName = (m) => (/^\d{4}-\d{2}$/.test(String(m || '')) ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : String(m || ''));
 
 // The letters in the order they are given in a job, joining first.
-const ORDER = ['Offer Letter', 'Joining Letter', 'Appointment Letter', 'Appointment Letter (Team Leader)', 'Resignation Letter', 'Resignation Acceptance Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter'];
+const ORDER = ['Internship Offer Letter', 'Internship Completion Certificate', 'Offer Letter', 'Joining Letter', 'Appointment Letter', 'Appointment Letter (Team Leader)', 'Appraisal Letter', 'Resignation Letter', 'Resignation Acceptance Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter'];
 const inOrder = (list) => [...list].sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label));
 
 // The file comes through the API (it needs the sign-in), so it is fetched as a blob and saved from here.
@@ -106,7 +106,7 @@ export default function FormerShell() {
             <div>
               {letters.map((l) => (
                 <div key={l.id} style={line}>
-                  <span><b>{l.label}</b>{l.uploadedAt ? <><br /><span style={small}>Added on {dmy(String(l.uploadedAt).slice(0, 10))}</span></> : null}</span>
+                  <span><b>{l.label === 'Service Certificate' ? 'Service Certificate (Experience Letter)' : l.label}</b>{l.uploadedAt ? <><br /><span style={small}>Added on {dmy(String(l.uploadedAt).slice(0, 10))}</span></> : null}</span>
                   <Btn k={`l-${l.id}`} primary onClick={() => download(`l-${l.id}`, `/former/letters/${l.id}/file`, l.fileName || `${l.label}.pdf`)}>Download</Btn>
                 </div>
               ))}

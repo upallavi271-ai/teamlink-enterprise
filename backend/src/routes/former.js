@@ -20,6 +20,7 @@ const { logAudit } = require('../utils/audit');
 const former = require('../utils/formerAccess');
 const exitDate = require('../utils/exitDate');
 const attachments = require('../utils/attachments');
+const selfLetters = require('../utils/selfLetters');
 const { renderPayslip } = require('../utils/payslipPdf');
 
 const router = express.Router();
@@ -36,10 +37,15 @@ router.get('/me', async (req, res, next) => {
     const employeeId = req.user.employeeId;
     if (!employeeId) return res.json({ person: await former.sessionPayload(req.user), letters: [], message: former.MESSAGE });
     const docs = await prisma.employeeDocument.findMany({ where: { employeeId, docType: { in: former.LETTER_TYPES } }, orderBy: { uploadedAt: 'desc' } });
+    const filed = docs.filter(former.isLetter);
+    // letters HR never filed but the record is enough for (utils/selfLetters.js); a fault there must not hide the filed ones
+    const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
+    const made = employee ? await selfLetters.readyFor(employee, filed.map((d) => d.docType)).catch((e) => { console.error('[former letters]', e.message); return []; }) : [];
     res.json({
       person: await former.sessionPayload(req.user),
       // the stored type keeps its old short name; the person reads it in full
-      letters: docs.filter(former.isLetter).map((d) => ({ id: d.id, label: d.docType === 'TL Appointment Letter' ? 'Appointment Letter (Team Leader)' : d.docType, fileName: d.fileName, uploadedAt: d.uploadedAt })),
+      letters: filed.map((d) => ({ id: d.id, label: d.docType === 'TL Appointment Letter' ? 'Appointment Letter (Team Leader)' : d.docType, fileName: d.fileName, uploadedAt: d.uploadedAt }))
+        .concat(made.map((m) => ({ id: m.id, label: m.docType, fileName: null, uploadedAt: null }))),
       message: former.MESSAGE,
     });
   } catch (err) { next(err); }
@@ -76,6 +82,18 @@ router.get('/payslips/:id/pdf', async (req, res, next) => {
 router.get('/letters/:docId/file', async (req, res, next) => {
   try {
     if (!isFormer(req) || !req.user.employeeId) return plain(res, 403, former.MESSAGE);
+    if (req.params.docId.startsWith('auto-')) {
+      const employee = await prisma.employee.findUnique({ where: { id: req.user.employeeId } });
+      if (!employee) return plain(res, 404, 'Letter not found');
+      const made = await selfLetters.make(employee, req.params.docId.slice(5), req.user);
+      if (made.error) return plain(res, made.status, made.error);
+      res.setHeader('Content-Type', made.mime || 'application/pdf');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="${attachments.safeDisplayName(made.fileName)}"`);
+      await logAudit({ userId: req.user.id, action: 'Letter downloaded (former employee)', entity: 'Employee', entityId: employee.id, toValue: made.docType });
+      return res.send(made.pdf);
+    }
     const doc = await prisma.employeeDocument.findUnique({ where: { id: req.params.docId } });
     if (!doc || doc.employeeId !== req.user.employeeId || !former.isLetter(doc)) return plain(res, 404, 'Letter not found');
     const full = attachments.resolveStored(doc.file);

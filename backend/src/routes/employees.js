@@ -355,7 +355,13 @@ async function myExitLetters(employee) {
   if (!rec && !docs.length) return null;
   const detail = rec ? await prisma.resignationDetail.findUnique({ where: { recordId: rec.id } }) : null;
   const lwd = rec ? exitDate.dateOf(rec, detail) : null;
-  const letters = EXIT_LETTER_TYPES.map((label) => { const d = docs.find((x) => x.docType === label); return { label, docId: d ? d.id : null, fileName: d ? d.fileName : null }; });
+  // ready on the record but not filed by HR: the person can make it themselves (utils/selfLetters.js)
+  const own = rec ? await require('../utils/selfLetters').readyExit(employee, docs.map((d) => d.docType)).catch(() => []) : []; // eslint-disable-line global-require
+  const letters = EXIT_LETTER_TYPES.map((label) => {
+    const d = docs.find((x) => x.docType === label);
+    const a = own.find((x) => x.docType === label);
+    return { label, docId: d ? d.id : (a ? a.id : null), fileName: d ? d.fileName : null };
+  });
   const dmy = lwd ? `${lwd.slice(8, 10)}-${lwd.slice(5, 7)}-${lwd.slice(0, 4)}` : null;
   const note = letters.some((l) => l.docId && l.label !== 'Resignation Acceptance Letter') ? null : (dmy ? `HR issues your relieving letter and service certificate on your last working day, ${dmy}. They will appear here.` : 'HR issues your relieving letter and service certificate on your last working day. They will appear here.');
   return { lastWorkingDate: lwd, letters, note };
@@ -384,6 +390,23 @@ async function myAppointmentLetter(employee) {
   if (own.why) return { ok: false, why: /salary/i.test(own.why) ? 'Your salary is not on record yet. HR will add it.' : own.why };
   return { ok: true };
 }
+
+// an exit letter with no filed copy yet, asked for by the employee from My Profile
+router.get('/me/exit-letters/:key/file', async (req, res, next) => {
+  try {
+    const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+    const selfLetters = require('../utils/selfLetters'); // eslint-disable-line global-require
+    if (!selfLetters.EXIT_KEYS.includes(req.params.key)) return res.status(404).json({ error: 'Letter not found' });
+    const made = await selfLetters.make(employee, req.params.key, req.user);
+    if (made.error) return res.status(made.status).json({ error: made.error });
+    await logAudit({ userId: req.user.id, action: 'Exit letter downloaded by the employee', entity: 'Employee', entityId: employee.id, toValue: `${employee.name} (${employee.employeeCode}): ${made.docType}` });
+    res.setHeader('Content-Type', made.mime || 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${String(made.fileName).replace(/[^\w .()-]/g, '_')}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(made.pdf);
+  } catch (err) { return next(err); }
+});
 
 router.get('/me/appointment-letter/pdf', async (req, res, next) => {
   try {

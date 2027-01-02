@@ -433,11 +433,12 @@ const payLetterHidden = (access, doc) => !!doc && doc.docName === GENERATED && P
 // THE EMPLOYEE'S OWN APPOINTMENT LETTER (founder 2026-12-11: every employee sees it in their own login, like the offer letter).
 // It is about the day of joining: dated that day, with the first pay Payroll holds, so a later raise does not rewrite it.
 // HR's own Preview / Send are unchanged. -> { why } (cannot be made) | { facts }
-async function ownAppointment(employeeId) {
+// evenIfLeft: their own copy after they have left (utils/selfLetters.js); HR's screen still makes none for a leaver.
+async function ownAppointment(employeeId, { evenIfLeft = false } = {}) {
   const f = await factsFor(employeeId);
   if (!f) return { why: 'Employee not found.' };
   const first = [...f.versions].reverse().find((v) => Number(v.ctc) > 0 || Number(v.stipend) > 0);
-  const facts = { ...f, salary: first || f.salary, letterDate: f.joined };
+  const facts = { ...f, salary: first || f.salary, letterDate: f.joined, left: evenIfLeft ? false : f.left };
   const why = recordBlocker('appointment', facts);
   return why ? { why } : { facts };
 }

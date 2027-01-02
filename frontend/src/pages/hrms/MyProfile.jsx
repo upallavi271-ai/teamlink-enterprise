@@ -107,7 +107,10 @@ export default function MyProfile() {
   async function downloadExitLetter(l) {
     setXlBusy(l.docId); setXlError('');
     try {
-      const res = await api.get(`/employees/${employee.id}/documents/${l.docId}/file`, { params: { disposition: 'attachment' }, responseType: 'blob' });
+      // "auto-..." = no copy filed yet: it is made from their record when they ask for it
+      const res = l.docId.startsWith('auto-')
+        ? await api.get(`/employees/me/exit-letters/${l.docId.slice(5)}/file`, { responseType: 'blob' })
+        : await api.get(`/employees/${employee.id}/documents/${l.docId}/file`, { params: { disposition: 'attachment' }, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;

@@ -41,7 +41,7 @@ check('Experience Letter (the service letter HR sends)', FA.isLetter({ docType: 
 const { DOC_TYPES } = require('../src/utils/employeeDocTypes');
 check('every letter they can download is a type HR can file', FA.LETTER_TYPES.every((t) => DOC_TYPES.includes(t)), FA.LETTER_TYPES.filter((t) => !DOC_TYPES.includes(t)));
 check('the access message names payslips and the letters, not attendance or leave', /payslips/.test(FA.MESSAGE) && /relieving/.test(FA.MESSAGE) && !/attendance|leave/i.test(FA.MESSAGE), FA.MESSAGE);
-check('Appraisal and internship letters are not offered', !['Appraisal Letter', 'Internship Offer Letter', 'Internship Completion Certificate'].some((t) => FA.isLetter({ docType: t })));
+check('their own appraisal and internship letters are offered', ['Appraisal Letter', 'Internship Offer Letter', 'Internship Completion Certificate'].every((t) => FA.isLetter({ docType: t })));
 check('Experience Certificate is not offered', !FA.isLetter({ docType: 'Experience Certificate' }));
 check('"Other Documents" named like a letter is not offered', !FA.isLetter({ docType: 'Other Documents', docName: 'Warning letter', fileName: 'warning-letter.pdf' }));
 check('Aadhaar / PAN / Bank / Photo are not offered', ['Aadhaar', 'PAN', 'Bank Document', 'Photo', 'Passport'].every((t) => !FA.isLetter({ docType: t })));

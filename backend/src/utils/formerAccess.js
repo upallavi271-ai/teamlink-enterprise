@@ -28,6 +28,8 @@ const leftLogin = require('./leftLogin');
 
 // Exited and Relieved get this limited login; Terminated stays closed. The allow-list below is the whole of it.
 // WHAT IS OPEN (founder 2026-12-14): own payslips and own offer, joining, appointment, resignation, relieving and service letters.
+// Own appraisal and internship letters too, and the letters made from the record when HR filed none (owner 2027-01-02,
+// utils/selfLetters.js).
 // Attendance and leave records, open from 2026-11-14, are no longer offered.
 const ELIGIBLE = ['Exited', 'Relieved'];
 
@@ -38,13 +40,14 @@ const LIMITS = [
   { months: 24, label: '2 years after the last working day' },
   { months: 36, label: '3 years after the last working day' },
 ];
-const MESSAGE = 'Your access has ended. You can only download your payslips and your offer, joining, appointment, resignation, relieving and service letters.';
+const MESSAGE = 'Your access has ended. You can only download your payslips and your offer, joining, appointment, appraisal, resignation, relieving and service letters.';
 const ENDED_MESSAGE = 'Your access has ended. Please contact HR if you think this is a mistake.';
 // Only these kinds of file, by the type HR filed them under. No guessing from the file's name (a "letter" could be a warning).
 // A letter shows only when a copy is on file: HR sends or uploads it on the employee's Documents, or issues it on the resignation screen.
 const LETTER_TYPES = [
   'Offer Letter', 'Joining Letter', 'Appointment Letter', 'TL Appointment Letter',
   'Resignation Letter', 'Resignation Acceptance Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter',
+  'Appraisal Letter', 'Internship Offer Letter', 'Internship Completion Certificate',
 ];
 const iso = (v) => { try { return v ? new Date(v).toISOString().slice(0, 10) : null; } catch { return null; } };
 
