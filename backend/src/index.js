@@ -425,6 +425,7 @@ app.use('/api/accounts-import', require('./routes/accountsImport'));
 app.use('/api/gst-paid-govt', require('./routes/otherIncomeGst').make('accounts.gst-paid-govt', 'GST paid to government')); // typed GST already paid to the government (2026-12-19)
 app.use('/api/other-income-gst', require('./routes/otherIncomeGst')); // typed GST on other incomes (2026-12-18)
 app.use('/api/dashboard-notes', require('./routes/dashboardNotes')); // Accounts Dashboard notebook (2026-12-18)
+app.use('/api/monthly-payments', require('./routes/monthlyPayments')); // rent, salaries, PF...: every month (2027-01-02)
 // The new Job Portal's door in: GET /config and the portal's application push.
 // Ahead of publicRoutes, which keeps the classic careers pages and feeds.
 app.use('/api/public/job-portal', require('./routes/jobPortalBridge'));
