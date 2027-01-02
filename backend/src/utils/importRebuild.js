@@ -156,6 +156,10 @@ async function batchTable(user, kind, entries) {
 // ---- the follow-up lines of a college or one person, from before 2 Jan 2027 ------------
 // They left one audit row per client. Nothing is added to this list any more (the file is kept now), so it is read once an hour for everybody.
 const LINES = ['Client follow-ups imported', 'Candidate follow-ups imported'];
+const preOf = (g) => (g.entity === 'Client' ? 'clientlog' : 'candlog');
+// is this line one this import wrote? (the loads done by hand noted no user id on the line)
+const wrote = (e, g) => e.source === 'sheet' && e.sheet === g.file && (!e.byId || e.byId === g.userId || e.byName === g.by)
+  && new Date(e.createdAt) >= new Date(g.from - 10 * 60000) && new Date(e.createdAt) <= new Date(+g.to + 60000);
 let linesCache = null;
 function lineImports() {
   if (linesCache && Date.now() - linesCache.at < 3600000) return linesCache.list;
@@ -167,12 +171,18 @@ function lineImports() {
     const groups = [];
     const last = new Map();
     rows.forEach((r) => {
-      const file = ((/^From (.+?\.(?:xlsx|xlsm|xls|csv|ods))/i.exec(r.reason || '') || [])[1] || String(r.reason || '').replace(/^From /, '')).trim();
-      const k = `${r.userId}|${file}`;
+      // "From a.xlsx (College)", "follow-up lines from a.xlsx (College)", "November 2026 lines from a.xlsx": the file is what follows "from"
+      const file = ((/^(?:.*?\bfrom )?(.+?\.(?:xlsx|xlsm|xls|csv|ods))/i.exec(r.reason || '') || [])[1] || String(r.reason || '').replace(/^From /, '')).trim();
+      const k = `${r.userId}|${r.entity}|${file}`;
       let g = last.get(k);
       if (!g || r.createdAt - g.to > 5 * 60000) { g = { id: `fl-${r.id}`, userId: r.userId, by: r.actorName, file, entity: r.entity, from: r.createdAt, ids: [], lines: 0 }; groups.push(g); last.set(k, g); }
       g.to = r.createdAt; g.ids.push(r.entityId); g.lines += parseInt(r.toValue, 10) || 0;
     });
+    // how many of its lines are still there: a later sheet may have replaced them
+    const there = new Map();
+    (await prisma.appSetting.findMany({ where: { OR: [{ key: { startsWith: 'clientlog.' } }, { key: { startsWith: 'candlog.' } }], value: { contains: '"source":"sheet"' } }, select: { key: true, value: true } }))
+      .forEach((s) => { const k = s.key.slice(0, s.key.lastIndexOf('.')); if (!there.has(k)) there.set(k, []); there.get(k).push(json(s.value)); });
+    groups.forEach((g) => { g.left = uniq(g.ids).reduce((n, id) => n + (there.get(`${preOf(g)}.${id}`) || []).filter((e) => wrote(e, g)).length, 0); });
     return groups;
   })();
   linesCache = { at: Date.now(), list };
@@ -187,9 +197,9 @@ async function linesTable(user, g) {
   }))).map((x) => [x.id, x.name]));
   const rows = [];
   for (const id of names.keys()) {
-    const pre = `${client ? 'clientlog' : 'candlog'}.${id}.`;
+    const pre = `${preOf(g)}.${id}.`;
     const set = await prisma.appSetting.findMany({ where: { key: { startsWith: pre } }, select: { value: true } }); // eslint-disable-line no-await-in-loop
-    set.map((s) => json(s.value)).filter((e) => e.source === 'sheet' && e.sheet === g.file && e.byId === g.userId && new Date(e.createdAt) >= new Date(g.from - 10 * 60000) && new Date(e.createdAt) <= new Date(+g.to + 60000))
+    set.map((s) => json(s.value)).filter((e) => wrote(e, g))
       .forEach((e) => rows.push({ ...e, name: names.get(id) }));
   }
   rows.sort((a, b) => a.name.localeCompare(b.name) || String(a.onDate).localeCompare(String(b.onDate)));
@@ -256,7 +266,7 @@ async function open(user, id) {
 const kept = (batchId) => /^(fib|df-)/.test(batchId) || (/^b-/.test(batchId) && store.has('batches', batchId));
 async function others(user, all) {
   const out = (await lineImports()).filter((g) => all || g.userId === user.id)
-    .map((g) => ({ id: g.id, userId: g.userId, by: g.by, file: g.file, label: 'Follow-ups', at: g.from, created: g.lines }));
+    .map((g) => ({ id: g.id, userId: g.userId, by: g.by, file: g.file, label: 'Follow-ups', at: g.from, created: g.lines, removed: !g.left }));
   const lists = await prisma.$queryRawUnsafe(`SELECT "id", "name", "fileName", "total", "createdAt", "createdById", "createdByName" FROM "CallList"${all ? '' : ' WHERE "createdById" = ?'} ORDER BY "createdAt" DESC LIMIT 500`, ...(all ? [] : [user.id])).catch(() => []);
   lists.forEach((l) => out.push({ id: l.id, userId: l.createdById, by: l.createdByName, file: l.fileName || l.name, label: 'Call list', at: new Date(l.createdAt), created: Number(l.total) }));
   return out;

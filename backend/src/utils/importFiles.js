@@ -150,7 +150,7 @@ async function history(user, { limit = 200 } = {}) {
   (await rebuild.others(user, all)).forEach((o) => {
     if (have.has(o.id) || (/^(fl-|cl_)/.test(o.id) && same.has(`${o.userId}|${cleanName(o.file)}`) && files.some((r) => r.fromValue === cleanName(o.file) && Math.abs(r.createdAt - o.at) < 10 * 60000))) return;
     out.push({
-      key: o.id, at: o.at, label: o.label, file: cleanName(o.file), by: o.by, mine: o.userId === user.id, fileId: o.id, rebuilt: true, size: 0, list: false,
+      key: o.id, at: o.at, label: o.label, file: cleanName(o.file), by: o.by, mine: o.userId === user.id, fileId: o.removed ? null : o.id, rebuilt: !o.removed, removed: !!o.removed, size: 0, list: false,
       created: o.created, updated: 0, duplicates: null, errors: null, batchId: null, records: 0, canUndo: false, undone: false,
     });
   });

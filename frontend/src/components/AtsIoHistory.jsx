@@ -159,7 +159,7 @@ export default function AtsIoHistory({ approver = false, onClose, onChanged }) {
                         <span className="atsio-acts">
                           {b.fileId && <button type="button" className="btn btn-sm" onClick={() => setOpenRow(b)}>Open</button>}
                           {b.fileId && !b.list && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => getFile(b)}>Download</button>}
-                          {!b.fileId && !b.undone && <span className="small-muted">File not kept</span>}
+                          {!b.fileId && !b.undone && <span className="small-muted">{b.removed ? 'Records removed' : 'File not kept'}</span>}
                           {b.canUndo && !b.undone && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => undo(b)}>Undo</button>}
                         </span>
                       </td>
