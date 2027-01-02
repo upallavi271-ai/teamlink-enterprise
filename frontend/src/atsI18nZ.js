@@ -39,7 +39,7 @@ export const ATS_TE = {
   Branches: 'శాఖలు', 'Seats and plan': 'సీట్లు మరియు ప్లాన్', Currencies: 'కరెన్సీలు', Languages: 'భాషలు', 'Phone app': 'ఫోన్ యాప్', Calendars: 'క్యాలెండర్లు', Contacts: 'కాంటాక్ట్‌లు', 'Vendor connectors': 'వెండర్ కనెక్టర్లు',
   Onboarding: 'ఆన్‌బోర్డింగ్', Feedback: 'అభిప్రాయం', Offers: 'ఆఫర్లు', Joining: 'చేరిక',
   // ---- buttons
-  Import: 'దిగుమతి', Export: 'ఎగుమతి', 'Exporting…': 'ఎగుమతి అవుతోంది…', Template: 'టెంప్లేట్', History: 'చరిత్ర', 'Approvals & history': 'ఆమోదాలు & చరిత్ర', 'Import (needs approval)': 'దిగుమతి (ఆమోదం అవసరం)',
+  Import: 'దిగుమతి', Export: 'ఎగుమతి', 'Exporting…': 'ఎగుమతి అవుతోంది…', Template: 'టెంప్లేట్', History: 'చరిత్ర', 'Import history': 'దిగుమతి చరిత్ర', 'Approvals & history': 'ఆమోదాలు & చరిత్ర', 'Import (needs approval)': 'దిగుమతి (ఆమోదం అవసరం)',
   '+ Add candidate': '+ అభ్యర్థిని జోడించు', '+ Add Requirement': '+ అవసరాన్ని జోడించు', '+ Add requirement': '+ అవసరాన్ని జోడించు', '+ Add client': '+ క్లయింట్‌ను జోడించు', '+ Request requirement': '+ అవసరాన్ని అభ్యర్థించు',
   '+ New internal opening': '+ కొత్త అంతర్గత ఖాళీ', 'Draft from a note': 'నోట్ నుండి డ్రాఫ్ట్', Filters: 'ఫిల్టర్లు', 'More filters': 'మరిన్ని ఫిల్టర్లు', Sort: 'క్రమం', 'Clear all': 'అన్నీ తీసివేయి', 'Filters:': 'ఫిల్టర్లు:',
   'Search…': 'వెతుకు…', View: 'చూడు', 'View all': 'అన్నీ చూడు', Download: 'డౌన్‌లోడ్', 'Set up': 'సెటప్', Refresh: 'రిఫ్రెష్', Apply: 'వర్తింపజేయి', 'Assign recruiter': 'రిక్రూటర్‌ను కేటాయించు', 'Add to requirement': 'అవసరానికి జోడించు',
@@ -83,7 +83,7 @@ export const ATS_HI = {
   'App catalogue': 'ऐप कैटलॉग', 'Single sign-on': 'सिंगल साइन-ऑन', 'Checks & tests': 'जाँच और टेस्ट', 'Job boards': 'जॉब बोर्ड', 'Google / Microsoft 365': 'Google / Microsoft 365', 'Identity check': 'पहचान जाँच',
   Branches: 'शाखाएँ', 'Seats and plan': 'सीटें और प्लान', Currencies: 'मुद्राएँ', Languages: 'भाषाएँ', 'Phone app': 'फ़ोन ऐप', Calendars: 'कैलेंडर', Contacts: 'संपर्क', 'Vendor connectors': 'वेंडर कनेक्टर',
   Onboarding: 'ऑनबोर्डिंग', Feedback: 'फ़ीडबैक', Offers: 'ऑफ़र', Joining: 'जॉइनिंग',
-  Import: 'आयात', Export: 'निर्यात', 'Exporting…': 'निर्यात हो रहा है…', Template: 'टेम्पलेट', History: 'इतिहास', 'Approvals & history': 'मंज़ूरी और इतिहास', 'Import (needs approval)': 'आयात (मंज़ूरी ज़रूरी)',
+  Import: 'आयात', Export: 'निर्यात', 'Exporting…': 'निर्यात हो रहा है…', Template: 'टेम्पलेट', History: 'इतिहास', 'Import history': 'आयात इतिहास', 'Approvals & history': 'मंज़ूरी और इतिहास', 'Import (needs approval)': 'आयात (मंज़ूरी ज़रूरी)',
   '+ Add candidate': '+ उम्मीदवार जोड़ें', '+ Add Requirement': '+ आवश्यकता जोड़ें', '+ Add requirement': '+ आवश्यकता जोड़ें', '+ Add client': '+ क्लाइंट जोड़ें', '+ Request requirement': '+ आवश्यकता का अनुरोध',
   '+ New internal opening': '+ नई आंतरिक रिक्ति', 'Draft from a note': 'नोट से ड्राफ़्ट', Filters: 'फ़िल्टर', 'More filters': 'और फ़िल्टर', Sort: 'क्रम', 'Clear all': 'सब हटाएँ', 'Filters:': 'फ़िल्टर:',
   'Search…': 'खोजें…', View: 'देखें', 'View all': 'सब देखें', Download: 'डाउनलोड', 'Set up': 'सेट करें', Refresh: 'ताज़ा करें', Apply: 'लागू करें', 'Assign recruiter': 'रिक्रूटर दें', 'Add to requirement': 'आवश्यकता में जोड़ें',

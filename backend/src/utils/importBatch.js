@@ -302,5 +302,5 @@ function addFileToBatch(batchId, storedName) {
 }
 
 module.exports = {
-  UNDO_WINDOW_MS, ENTITY, TRACKED, runInBatch, recordCreate, listBatches, undoBatch, addFileToBatch, rowHash,
+  view, UNDO_WINDOW_MS, ENTITY, TRACKED, runInBatch, recordCreate, listBatches, undoBatch, addFileToBatch, rowHash,
 };

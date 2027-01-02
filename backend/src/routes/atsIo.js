@@ -65,6 +65,7 @@ const { hiringTypeOf, INTERNAL_HIRE } = require('../utils/joining');
 // bulk resume upload.
 const { ioAccessFor, mayApproveImport, roleOf } = require('../utils/ioAccess');
 const batches = require('../utils/importBatch');
+const importFiles = require('../utils/importFiles'); // the files a person imported, kept for their History
 const exportJobs = require('../utils/exportJobs');
 const { facetsFor } = require('../utils/atsFacets');
 const ioStore = require('../utils/atsIoStore');
@@ -2004,6 +2005,9 @@ router.post('/import/date-fix/apply', guarded(async (req, res) => {
   if (String(f.fields.confirm || '') !== 'true') throw new HttpError(400, { error: 'Please confirm first. Nothing was changed.' });
   if (f.missing.length) throw new HttpError(400, { error: `The sheet needs ${f.missing.join(' and ')}. Nothing was changed.` });
   const done = await DATES.apply(f.planRows, req.user, { overwrite: f.overwrite, fileName: f.file.filename });
+  await importFiles.keep({
+    user: req.user, data: f.file.data, filename: f.file.filename, kind: 'date-fix', label: 'Came-on dates', batchId: done.batchId, counts: { create: 0, update: done.changed },
+  });
   await logAudit({
     userId: req.user.id,
     actorName: req.user.name,
@@ -2080,7 +2084,7 @@ function inOrder(kind, fn) {
 // One committed import: dry run first, then the real run as a BATCH.
 function commitImport(req, kindId, prepared, filename, opts) { return inOrder(kindId, () => commitImportNow(req, kindId, prepared, filename, opts)); }
 async function commitImportNow(req, kindId, prepared, filename, {
-  updateExisting, partial, requestId = null, requestedBy = null, dates = null,
+  updateExisting, partial, requestId = null, requestedBy = null, dates = null, data = null, sender = null,
 }) {
   // CHECK FIRST, ALWAYS — the same rule as Data Import: a file with errors
   // writes nothing unless the user chose "import the valid rows, skip the rest".
@@ -2099,23 +2103,27 @@ async function commitImportNow(req, kindId, prepared, filename, {
   await heldRows.save(run.held, { user: req.user, filename });
   delete run.held;
   const t = run.totals;
+  const fileId = await importFiles.keep({
+    user: sender || req.user, data, filename, kind: kindId, label: KINDS[kindId].label, batchId: batch ? batch.id : null, counts: t,
+    approvedBy: sender ? req.user.name || req.user.email : null,
+  });
   await logAudit({
     userId: req.user.id,
     actorName: req.user.name,
     action: `ATS import — ${KINDS[kindId].label}: ${t.create} created, ${t.update} updated, ${t.duplicate} duplicate(s), ${t.skip} skipped, ${t.error} error(s)${t.withDate !== undefined ? `, ${t.withDate} with their own date` : ''}${requestedBy ? ` (request by ${requestedBy})` : ''}`,
     entity: 'AtsImport',
     entityId: kindId,
-    toValue: JSON.stringify({ file: filename, sheet: prepared.sheet, ...t, batchId: batch ? batch.id : null, scope: scopeLabel(req.user, 'ats') }),
+    toValue: JSON.stringify({ file: filename, sheet: prepared.sheet, ...t, batchId: batch ? batch.id : null, fileId, scope: scopeLabel(req.user, 'ats') }),
   });
   return { run, batch };
 }
 
 router.post('/import/:kind/commit', guarded(async (req, res) => {
   const kindId = req.params.kind;
-  const { prepared, filename, fields, updateExisting, dates } = await importRequest(req, kindId, { want: 'direct' });
+  const { prepared, filename, file, fields, updateExisting, dates } = await importRequest(req, kindId, { want: 'direct' });
   const partial = String(fields.partial || req.query.partial || '') === 'true';
   return importWait.answerOrLater(req, res, async () => {
-    const { run, batch } = await commitImport(req, kindId, prepared, filename, { updateExisting, partial, dates });
+    const { run, batch } = await commitImport(req, kindId, prepared, filename, { updateExisting, partial, dates, data: file.data });
     return { ...reportOf(kindId, prepared, run, filename), committed: true, batch };
   });
 }));
@@ -2233,7 +2241,7 @@ router.post('/import/requests/:id/approve', express.json(), guarded(async (req, 
       mapping: p.mapping || null, sheet: p.sheet, onlyRows: new Set(p.okRows || []),
     });
     const { run, batch } = await commitImport(req, kindId, prepared, p.fileName, {
-      updateExisting: !!p.updateExisting, partial: true, requestId: row.id, requestedBy: row.actorName,
+      updateExisting: !!p.updateExisting, partial: true, requestId: row.id, requestedBy: row.actorName, data: buf, sender: row.userId ? { id: row.userId, name: row.actorName } : null,
     });
     await prisma.auditLog.update({
       where: { id: row.id },
@@ -2319,6 +2327,35 @@ router.post('/held-rows/:id/resolve', express.json(), guarded(async (req, res) =
     if (e instanceof HttpError) throw e;
     return res.status(422).json({ error: e.message });
   }
+}));
+
+// ---- MY IMPORTED FILES: name, Open, Download (user, 2027-01-02) ---------------------
+router.get('/import/history', guarded(async (req, res) => {
+  res.json({ ...(await importFiles.history(req.user, { limit: req.query.limit })), undoHours: batches.UNDO_WINDOW_MS / 3600000 });
+}));
+async function keptFile(req) {
+  const f = await importFiles.fileFor(req.user, req.params.id);
+  if (!f) throw new HttpError(404, { error: 'That file was not found.' });
+  if (!f.data && !f.list) throw new HttpError(410, { error: 'That file is no longer on the server.' });
+  return f;
+}
+router.get('/import/files/:id/view', guarded(async (req, res) => {
+  const f = await keptFile(req);
+  let out;
+  try { out = importFiles.view(f, req.query.sheet ? String(req.query.sheet) : null); } catch { throw new HttpError(422, { error: 'This file cannot be shown here. Download it instead.' }); }
+  if (f.ownerId !== req.user.id) await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Imported file opened', entity: 'ImportFileAccess', entityId: f.id, toValue: f.name });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(out);
+}));
+router.get('/import/files/:id', guarded(async (req, res) => {
+  const f = await keptFile(req);
+  if (!f.data) throw new HttpError(404, { error: 'These were separate files. Open the list instead.' });
+  await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Imported file downloaded', entity: 'ImportFileAccess', entityId: f.id, toValue: f.name });
+  res.setHeader('Content-Type', 'application/octet-stream'); // always a download, never a page
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Disposition', `attachment; filename="${f.name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+  return res.send(f.data);
 }));
 
 // ---- BATCHES: list + Undo import (24 h) -----------------------------------------
@@ -2611,11 +2648,16 @@ async function commitResumes(req, b) {
     rows: results.length, create: count('create'), update: count('update'), duplicate: count('duplicate'), error: count('error'), skip: count('skip'),
     withDate: uploadCame ? count('create') : items.filter((it) => it.cameOn && !it.skip).length,
   };
+  const fileId = await importFiles.keep({
+    user: req.user, kind: 'resumes', label: 'Resumes', batchId: batch ? batch.id : null, counts: totals,
+    filename: results.length === 1 ? results[0].fileName : `${results.length} resume files`,
+    files: results.map((r) => ({ file: r.fileName || '', action: r.action, candidateId: r.candidateId || null })),
+  });
   await logAudit({
     userId: req.user.id, actorName: req.user.name,
     action: `ATS import — Resumes: ${totals.create} created, ${totals.update} updated, ${totals.duplicate} duplicate(s), ${totals.error} error(s), ${totals.withDate} with their own date`,
     entity: 'AtsImport', entityId: 'resumes',
-    toValue: JSON.stringify({ ...totals, batchId: batch ? batch.id : null, requirement: reqCode || null }),
+    toValue: JSON.stringify({ ...totals, batchId: batch ? batch.id : null, fileId, requirement: reqCode || null }),
   });
   return { totals, results, batch };
 }

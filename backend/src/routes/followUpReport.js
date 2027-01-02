@@ -84,6 +84,7 @@ router.get('/export', async (req, res, next) => {
 const FI = require('../utils/followUpImport');
 const { logAudit } = require('../utils/audit');
 const attachments = require('../utils/attachments');
+const importFiles = require('../utils/importFiles'); // the sheet, kept for the person's import history
 
 const guard = (fn) => async (req, res, next) => {
   try { return await fn(req, res); } catch (e) {
@@ -112,11 +113,14 @@ router.post('/import/preview', guard(async (req, res) => {
   if (!file || !file.data || !file.data.length) throw new FI.ImportError(400, 'Choose the sheet to import.');
   let mapping = null;
   if (fields.mapping) { try { mapping = JSON.parse(fields.mapping); } catch { mapping = null; } }
-  return res.json(await FI.preview(req.user, file, { mapping, sheet: fields.sheet || null }));
+  const seen = await FI.preview(req.user, file, { mapping, sheet: fields.sheet || null });
+  if (seen.batchId) importFiles.stage(seen.batchId, file.data, file.filename);
+  return res.json(seen);
 }));
 router.post('/import/check', guard(async (req, res) => res.json(await FI.check(req.user, (req.body || {}).batchId, (req.body || {}).choices))));
 router.post('/import/apply', guard(async (req, res) => {
   const out = await FI.apply(req.user, (req.body || {}).batchId, (req.body || {}).choices);
+  await importFiles.keepStaged(out.batchId, { user: req.user, kind: 'follow-ups', label: 'Follow-ups', batchId: out.batchId, counts: { create: out.created, update: 0, skip: out.skipped.length } });
   await logAudit({
     userId: req.user.id, actorName: req.user.name, action: `Follow-ups imported from a sheet: ${out.created} (batch ${out.batchId})`, entity: 'FollowUpImport', entityId: out.batchId,
     toValue: JSON.stringify({ file: out.fileName, created: out.created, skipped: out.skipped.length, people: out.people, days: out.days }).slice(0, 900),

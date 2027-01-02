@@ -41,6 +41,26 @@
 .atsio-choice.on{border-color:var(--brand);background:var(--brand-tint);box-shadow:inset 0 0 0 1px var(--brand)}
 .atsio-note{font-size:12px;color:var(--ink-soft);margin:0}
 .atsio-hist td{font-size:12.5px;vertical-align:top}
+/* My imported files: name, Open, Download */
+.atsio-find{width:100%;max-width:280px;margin-bottom:8px}
+.atsio-acts{display:inline-flex;gap:6px;flex-wrap:wrap}
+.atsio-file{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--brand-ink);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.atsio-file:hover,.atsio-file:focus-visible{text-decoration:underline}
+.atsio-filebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.atsio-filebar b{overflow-wrap:anywhere}
+.atsio-sheets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.atsio-sheets .on{border-color:var(--brand);color:var(--brand-ink);font-weight:600}
+.atsio-sheet{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.atsio-sheet th{position:sticky;top:0;background:var(--paper-raised);z-index:1;text-align:left;white-space:nowrap}
+.atsio-sheet td{white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+/* a phone: one block per file, its buttons in view */
+@media (max-width:640px){
+  .atsio-mine thead{display:none}
+  .atsio-mine table,.atsio-mine tbody{display:block;min-width:0;width:100%}
+  .atsio-mine tr{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .atsio-mine td{display:block;padding:0;border:0}
+  .atsio-mine td:nth-child(2){order:-1}
+}
 
 /* The import dialog */
 .atsio-dlg .atsio-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}

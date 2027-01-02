@@ -27,7 +27,7 @@ async function answerOrLater(req, res, work) {
       if (err && err.status && err.body) job.outcome = { status: err.status, body: err.body };
       else {
         console.error('[import-job]', err);
-        job.outcome = { status: 500, body: { error: 'The import stopped part way. Open Approvals & history to see what was saved before trying again.' } };
+        job.outcome = { status: 500, body: { error: 'The import stopped part way. Open Import history to see what was saved before trying again.' } };
       }
     },
   ).finally(() => { setTimeout(() => jobs.delete(id), KEEP_MS).unref(); });
@@ -38,7 +38,7 @@ async function answerOrLater(req, res, work) {
 function status(req, res) {
   const job = jobs.get(req.params.id);
   if (!job || job.userId !== req.user.id) {
-    return res.status(404).json({ error: 'TeamLink restarted while working on this file. Open Approvals & history to see whether it was saved before importing again.' });
+    return res.status(404).json({ error: 'TeamLink restarted while working on this file. Open Import history to see whether it was saved before importing again.' });
   }
   if (!job.outcome) return res.json({ running: true });
   return res.status(job.outcome.status).json(job.outcome.body);

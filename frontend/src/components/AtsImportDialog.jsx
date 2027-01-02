@@ -55,7 +55,7 @@ const DUP_RULE = {
 };
 
 export default function AtsImportDialog({
-  kinds, labels = {}, info = {}, onClose, onDone, mode = 'direct', undoHours = 24, onFixDates = null,
+  kinds, labels = {}, info = {}, onClose, onDone, mode = 'direct', undoHours = 24, onFixDates = null, onHistory = null,
 }) {
   const [kind, setKind] = useState(kinds[0]);
   const [file, setFile] = useState(null);
@@ -179,7 +179,7 @@ export default function AtsImportDialog({
     }
     const t = result.totals;
     return (
-      <Modal title="Import finished" onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Done</button>}>
+      <Modal title="Import finished" onClose={onClose} footer={<>{onHistory && <button className="btn" onClick={onHistory}>My imported files</button>}<button className="btn btn-primary" onClick={onClose}>Done</button></>}>
         <div className="atsio-dlg">
           <div className="notice">
             <span>
@@ -191,7 +191,7 @@ export default function AtsImportDialog({
           </div>
           {result.batch ? (
             <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="small-muted">{`Batch ${result.batch.id} · can be undone for ${undoHours} hours (History button).`}</span>
+              <span className="small-muted">{`Batch ${result.batch.id} · can be undone for ${undoHours} hours.`}</span>
               <button type="button" className="btn btn-sm" disabled={busy || (undo && undo.ok)} onClick={() => undoBatch(result.batch.id)}>Undo this import</button>
             </div>
           ) : <div className="small-muted" style={{ marginTop: 8 }}>Nothing was written, so there is nothing to undo.</div>}
@@ -215,6 +215,7 @@ export default function AtsImportDialog({
       onClose={onClose}
       footer={(
         <>
+          {onHistory && !file && <button className="btn" onClick={onHistory}>My imported files</button>}
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || !writable} onClick={commit}>
             {busy ? 'Working…' : !writable ? 'Confirm' : mode === 'request' ? `Send ${t.valid} row${t.valid === 1 ? '' : 's'} for approval` : t.valid === 0 ? `Confirm — list ${toCorrect} row${toCorrect === 1 ? '' : 's'} for correction` : `Confirm — import ${t.valid} row${t.valid === 1 ? '' : 's'}`}

@@ -242,8 +242,8 @@ export default function AtsDataTools({
         </button>
       )}
       {want('history') && !(historyInExport && mayExport) && (
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog('history')} title="Past imports and exports — undo an import within 24 hours">
-          {tr(approver ? 'Approvals & history' : 'History')}
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog('history')} title="The files you imported: open or download them">
+          {tr(approver ? 'Approvals & history' : 'Import history')}
         </button>
       )}
       {msg && dialog !== 'export' && (
@@ -320,8 +320,8 @@ export default function AtsDataTools({
             <p className="atsio-note">Very big lists (over 10,000 rows) are prepared in the background — the file then appears under History. Your column choice is remembered for this screen.</p>
             {msg && !msg.ok && <p className="atsio-err">{msg.text}</p>}
             {historyInExport && (
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog('history')} title="Past imports and exports — undo an import within 24 hours">
-                {approver ? 'Approvals & history' : 'History'}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDialog('history')} title="The files you imported: open or download them">
+                {approver ? 'Approvals & history' : 'Import history'}
               </button>
             )}
           </div>
@@ -337,11 +337,12 @@ export default function AtsDataTools({
           onClose={() => setDialog(null)}
           onDone={() => { if (onImported) onImported(); }}
           onFixDates={mayFixDates ? () => setDialog('datefix') : null}
+          onHistory={() => setDialog('history')}
         />
       )}
       {dialog === 'datefix' && <DateFixDialog onClose={() => setDialog(null)} onDone={() => { if (onImported) onImported(); }} />}
       {dialog && dialog.startsWith('pick:') && (
-        <Modal title="Import" onClose={() => setDialog(null)} footer={<button className="btn" onClick={() => setDialog(null)}>Cancel</button>}>
+        <Modal title="Import" onClose={() => setDialog(null)} footer={<><button className="btn" onClick={() => setDialog('history')}>My imported files</button><button className="btn" onClick={() => setDialog(null)}>Cancel</button></>}>
           <div className="atsio-exp">
             <div className="atsio-q">What do you want to add?</div>
             <div className="atsio-choices">

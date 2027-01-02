@@ -14,6 +14,7 @@
 const express = require('express');
 const { requireAuth, requireProduct } = require('../middleware/auth');
 const FL = require('../utils/clientFollowLog');
+const importFiles = require('../utils/importFiles');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -76,15 +77,28 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try { return send(res, await FL.remove(req.user, req.params.id, req.query || {})); } catch (e) { return next(e); }
 });
+// The sheet itself is kept for the person's import history once they confirm (utils/importFiles.js); until then it waits under the preview's token.
+function held(out, buf, name) {
+  if (out.status === 200 && out.body && out.body.token) importFiles.stage(out.body.token, Buffer.isBuffer(buf) ? buf : null, name);
+  return out;
+}
+async function kept(req, out) {
+  if (out.status === 200) {
+    await importFiles.keepStaged((req.body || {}).token, {
+      user: req.user, kind: 'client-follow-ups', label: 'Follow-ups', counts: { create: out.body.added, update: 0, duplicate: out.body.duplicates || 0 },
+    });
+  }
+  return out;
+}
 // The file comes as raw bytes (not JSON), so the site-wide 100 kB JSON limit does not apply.
 router.post('/import/preview', express.raw({ type: () => true, limit: '20mb' }), async (req, res, next) => {
   try {
     const name = decodeURIComponent(String(req.get('X-File-Name') || 'sheet.xlsx'));
-    return send(res, await FL.importPreview(req.user, Buffer.isBuffer(req.body) ? req.body : null, name));
+    return send(res, held(await FL.importPreview(req.user, Buffer.isBuffer(req.body) ? req.body : null, name), req.body, name));
   } catch (e) { return next(e); }
 });
 router.post('/import/commit', async (req, res, next) => {
-  try { return send(res, await FL.importCommit(req.user, req.body || {})); } catch (e) { return next(e); }
+  try { return send(res, await kept(req, await FL.importCommit(req.user, req.body || {}))); } catch (e) { return next(e); }
 });
 
 // The Follow-ups tab: Export / Import of that one log (founder 2026-11-04: "ikkada kuda export import button vundali").
@@ -104,11 +118,11 @@ router.get('/export', async (req, res, next) => {
 router.post('/log-import/preview', express.raw({ type: () => true, limit: '10mb' }), async (req, res, next) => {
   try {
     const name = decodeURIComponent(String(req.get('X-File-Name') || 'sheet.xlsx'));
-    return send(res, await FL.simplePreview(req.user, req.query || {}, Buffer.isBuffer(req.body) ? req.body : null, name));
+    return send(res, held(await FL.simplePreview(req.user, req.query || {}, Buffer.isBuffer(req.body) ? req.body : null, name), req.body, name));
   } catch (e) { return next(e); }
 });
 router.post('/log-import/commit', async (req, res, next) => {
-  try { return send(res, await FL.simpleCommit(req.user, req.body || {})); } catch (e) { return next(e); }
+  try { return send(res, await kept(req, await FL.simpleCommit(req.user, req.body || {}))); } catch (e) { return next(e); }
 });
 
 module.exports = router;

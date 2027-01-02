@@ -7,6 +7,8 @@
 //   requests/<id>.bin     the file a BDE sent for approval (import REQUEST)
 //   exports/<id>.<fmt>    a big export produced in the background
 //   resumes/<token>.*     resumes uploaded for a bulk upload, until confirmed
+//   imports/<id>.bin      the file of every import, kept for its History (utils/importFiles.js)
+//   import-staging/       a file between its preview and the confirm; gone after a day
 //
 // OUTSIDE THE REPOSITORY and outside every static folder: nothing here is
 // ever served by express.static. Files are read back only through the
@@ -22,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = process.env.ATS_IO_DIR || path.join(os.homedir() || os.tmpdir(), '.teamlink-data', 'ats-io');
-const KINDS = ['batches', 'requests', 'exports', 'resumes'];
+const KINDS = ['batches', 'requests', 'exports', 'resumes', 'imports', 'import-staging'];
 
 function dir(kind) {
   if (!KINDS.includes(kind)) throw new Error(`atsIoStore: unknown folder ${kind}`);

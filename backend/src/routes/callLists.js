@@ -14,6 +14,7 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const CL = require('../calllist/service');
+const importFiles = require('../utils/importFiles'); // the sheet, kept for the person's import history
 
 const router = express.Router();
 router.use(requireAuth);
@@ -24,10 +25,18 @@ const rawUpload = express.raw({ type: () => true, limit: '10mb' }); // the Excel
 
 router.get('/', wrap((req) => CL.lists(req.user, req.query || {})));
 router.get('/recruiters', wrap((req) => CL.recruiterPick(req.user)));
-router.post('/import', rawUpload, wrap((req) => CL.importList(req.user, Buffer.isBuffer(req.body) ? req.body : null, {
-  fileName: String(req.query.name || ''), listName: String(req.query.listName || ''), dryRun: String(req.query.dryRun || '') === '1',
-  recruiterIds: String(req.query.recruiters || '').split(',').map((x) => x.trim()).filter(Boolean),
-})));
+router.post('/import', rawUpload, wrap(async (req) => {
+  const dryRun = String(req.query.dryRun || '') === '1';
+  const data = Buffer.isBuffer(req.body) ? req.body : null;
+  const out = await CL.importList(req.user, data, {
+    fileName: String(req.query.name || ''), listName: String(req.query.listName || ''), dryRun,
+    recruiterIds: String(req.query.recruiters || '').split(',').map((x) => x.trim()).filter(Boolean),
+  });
+  if (!dryRun && out.status < 300) {
+    await importFiles.keep({ user: req.user, data, filename: String(req.query.name || 'call sheet'), kind: 'call-list', label: 'Call list', counts: { create: out.body.usable || 0, update: 0, duplicate: out.body.duplicate || 0 } });
+  }
+  return out;
+}));
 router.post('/rows/:rowId/call', wrap((req) => CL.logCall(req.user, req.params.rowId, req.body || {})));
 router.get('/:id', wrap((req) => CL.detail(req.user, req.params.id)));
 router.get('/:id/rows', wrap((req) => CL.rows(req.user, req.params.id, req.query || {})));
