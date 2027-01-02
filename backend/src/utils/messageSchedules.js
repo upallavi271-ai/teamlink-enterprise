@@ -1725,7 +1725,9 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
   if (mode === 'custom') { const ids = list(b.candidateIds); if (!ids.length) return { status: 200, eligible: [], excluded: [], total: 0, note: 'Add the candidates.' }; and.push({ candidateId: { in: ids } }); }
   const stages = list(b.stages);
   if (stages.length) and.push({ stage: { in: stages } });
-  else and.push({ stage: { notIn: ['REJECTED', 'JOINED', 'HIRED'] } }); // by default the people still in process
+  // by default the people still in process. Someone picked BY NAME is never dropped for their step: a rejected or joined person used to
+  // vanish with no reason, and the screen only said "Nobody is eligible" (2027-01-02: "schedule cheysthe vellatledu").
+  else if (mode !== 'custom') and.push({ stage: { notIn: ['REJECTED', 'JOINED', 'HIRED'] } });
   if (b.clientId) and.push({ requirement: { clientId: String(b.clientId) } });
   if (b.location) and.push({ requirement: { location: { contains: String(b.location).trim() } } });
   if (validDay(b.addedFrom)) and.push({ createdAt: { gte: new Date(`${b.addedFrom}T00:00:00+05:30`) } });
@@ -1736,6 +1738,23 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
   });
   const seen = new Set();
   const people = apps.filter((a) => a.candidate && !seen.has(a.candidateId) && seen.add(a.candidateId));
+  // picked by name but on no job yet (only in the candidate list): still gets it, unless a job filter was chosen
+  const narrowed = !!(stages.length || b.clientId || b.location || validDay(b.addedFrom) || validDay(b.addedTo));
+  if (mode === 'custom' && !narrowed) {
+    const rest = list(b.candidateIds).filter((id) => !seen.has(id));
+    if (rest.length) {
+      const { candidateWhere } = require('./scope'); // eslint-disable-line global-require
+      const more = await prisma.candidate.findMany({ where: { AND: [candidateWhere(user), { id: { in: rest } }] }, select: { id: true, name: true, phone: true, email: true, doNotContact: true, consentStatus: true } });
+      more.forEach((c) => people.push({ id: null, stage: null, candidateId: c.id, requirement: null, candidate: c }));
+    }
+  }
+  // nobody at all: say why, instead of an empty list with no reason
+  let note;
+  if (!people.length) {
+    if (narrowed) note = 'No candidate matches the filters: clear or change them under "Filters".';
+    else if (mode !== 'custom') note = 'Nobody here is still in process (rejected and joined people are left out). To include them, pick the step under "Filters".';
+    else note = 'The picked candidates were not found in your list.';
+  }
   const channel = CHANNELS.includes(b.channel) ? b.channel : 'WhatsApp';
   const settings = await SR.loadSettings();
   const body = String(b.body || 'Hi {name}').slice(0, SM.MAX_BODY);
@@ -1755,7 +1774,7 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
     eligible.push(row);
   }
   const over = Math.max(0, eligible.length - MAX_BULK);
-  return { status: 200, mode, channel, total: people.length, eligible: eligible.slice(0, MAX_BULK), excluded, over, max: MAX_BULK };
+  return { status: 200, mode, channel, total: people.length, eligible: eligible.slice(0, MAX_BULK), excluded, over, max: MAX_BULK, ...(note ? { note } : {}) };
 }
 // A TEST before the real send: to the number or email typed in the test box at that moment, never one read from a staff record
 // (founder 2026-12-07: "employees & recruiters yokka personal numbers ni dheyniki use cheyyoddhu"); the words filled with a sample candidate
