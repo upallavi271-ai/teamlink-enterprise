@@ -255,7 +255,7 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     } else {
       creditKnown = false;
     }
-    let running = 0;
+    let running = every && every.carried ? round2(every.carried) : 0; // a closing balance handed over opens the year
     const released = !!(own && own.lapsed && ['casual', 'sick'].includes(require('./policy2027').kindOf(t.name))); // eslint-disable-line global-require
     const rows = months.map((k) => {
       // before the month a monthly release started there is no balance to show: only what was taken

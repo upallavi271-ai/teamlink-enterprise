@@ -1497,7 +1497,7 @@ async function monthlyData(employees, year) {
       ...(earned && earned.monthly.size && Number(year) >= earned.ledgerYear ? {
         typed: new Map([...earned.monthly].map(([name, entries]) => {
           const list = accrual.releasedMonths(entries, e.dateOfJoining, Number(year), earned, gaps.get(e.id) || [], (exits.get(e.id) || {}).date || null);
-          return [name, { start: MR.firstFrom(entries), months: Object.fromEntries(list.map((m) => [m.key, m.days])) }];
+          return [name, { start: MR.firstFrom(entries), months: Object.fromEntries(list.map((m) => [m.key, m.days])), carried: MR.carryFor(earned.carried, name, e.id, Number(year)) }];
         })),
       } : {}),
       ...(sick ? { portionsOf: (r) => sickFirst.byMonth(r, sick), moves: moved.filter((m) => inList.has(m.id)), sickType: sick.sick } : {}),

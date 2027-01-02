@@ -41,8 +41,9 @@ async function context(now = Date.now()) {
   if (!types.length && !monthly.size) return null;
   const { cycle } = await require('./leaveMonths').load(); // eslint-disable-line global-require
   const month = PC.monthOfDate(todayIst(now), cycle).month;
+  const carried = monthly.size ? await MR.carry() : new Map(); // days handed over as a closing balance, added on top of the monthly release
   return {
-    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear), policy, monthly, typed,
+    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear), policy, monthly, typed, carried,
     // under the policy the yearly limit of the years BEFORE it stays 12, whatever the types are set to from now on
     types: new Map(types.map((t) => { const cap = t.unit === 'month' ? Number(t.cap) * 12 : Number(t.cap); return [t.name, policy ? Math.max(cap, 12) : cap]; })),
   };
@@ -203,7 +204,8 @@ async function applyMonthly(rows, c, year, month = null) {
     const every = MR.daysFor(entries, readTo(year, c, month));
     if (set.has(b.id)) return { ...b, every };
     const months = releasedMonths(entries, joined.get(b.employeeId), year, c, gaps.get(b.employeeId) || [], (exits.get(b.employeeId) || {}).date || null, month);
-    return { ...b, total: r2(months.reduce((n, m) => n + m.days, 0)), taken: taken.get(`${b.employeeId}|${b.type}`) || 0, every };
+    const carried = MR.carryFor(c.carried, b.type, b.employeeId, year); // a closing balance handed over, on top of the monthly release
+    return { ...b, total: r2(months.reduce((n, m) => n + m.days, 0) + carried), taken: taken.get(`${b.employeeId}|${b.type}`) || 0, every, ...(carried ? { carried } : {}) };
   });
 }
 
@@ -245,6 +247,8 @@ const NOTE = 'Casual and Sick Leave are added 1 each pay month, from the joining
 
 const noteFor = (ctx) => {
   const lines = [...((ctx && ctx.typed) || new Map())].map(([name, list]) => { const n = MR.daysFor(list, ctx.month); return n == null ? null : `${name}: ${n} released every month (${r2(n * 12)} a year).`; }).filter(Boolean);
+  // a closing balance handed over for this leave year: shown once, so the total on the screen is understood
+  [...((ctx && ctx.carried) || new Map())].forEach(([name, c]) => { if (c.year === ctx.year && ctx.monthly.has(name)) lines.push(`${name}: the closing balance handed over is added on top of the monthly release until the leave year ends.`); });
   if (ctx && ctx.policy && ctx.year >= P27.FIRST_YEAR) return [P27.NOTE, ...(lines.length ? ['Set in Leave Types since:', ...lines] : [])].join(' ');
   if (ctx && ctx.types.size) lines.unshift(NOTE);
   else if (lines.length) lines.push('Days not used are saved until the leave year ends.');

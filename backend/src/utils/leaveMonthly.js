@@ -45,4 +45,38 @@ async function save(type, days, month, { keepPast = false } = {}) {
   return now[type] || [];
 }
 
-module.exports = { KEY, MAX, all, rules, daysFor, firstFrom, save };
+// ---------------------------------------------------------------------------
+// DAYS CARRIED IN (founder 2027-01-02, NISH: "this month everyone has the month's 1, and besides that add the leave balances in the Excel I
+// gave"). A closing balance the company hands over is ADDED to what the monthly release gives; it does not replace it, and the monthly
+// release keeps adding every month after. Valid for one leave year (`year`), then it lapses like any unused day.
+// Setting: AppSetting `leave.carryIn` { [leave type name]: { year: 2027, note, days: { [employee id]: n } } }. READ-TIME ONLY.
+// ---------------------------------------------------------------------------
+const CARRY_KEY = 'leave.carryIn';
+
+async function carryAll() {
+  const row = await prisma.appSetting.findUnique({ where: { key: CARRY_KEY } }).catch(() => null);
+  try { const v = row ? JSON.parse(row.value) : {}; return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+// Map(type name -> { year, note, days: Map(employee id -> n) }) - only what has a year and at least one person
+async function carry() {
+  return new Map(Object.entries(await carryAll())
+    .filter(([, v]) => v && Number.isInteger(v.year) && v.days && typeof v.days === 'object')
+    .map(([name, v]) => [name, { year: v.year, note: v.note || '', days: new Map(Object.entries(v.days).map(([id, n]) => [id, r2(n)]).filter(([, n]) => n > 0)) }])
+    .filter(([, v]) => v.days.size));
+}
+// The days carried in to one person for one leave type in one leave year (0 when none, or when the year is another one).
+function carryFor(map, type, employeeId, year) {
+  const c = map && map.get(type);
+  return c && c.year === Number(year) ? (c.days.get(employeeId) || 0) : 0;
+}
+// Replace the carried-in days of a type. days: { [employee id]: n }. Returns the setting as it was before (for an undo file).
+async function saveCarry(type, year, days, note = '') {
+  const now = await carryAll();
+  const before = now[type] || null;
+  now[type] = { year: Number(year), note: String(note || ''), days: Object.fromEntries(Object.entries(days).map(([id, n]) => [id, r2(n)])) };
+  const value = JSON.stringify(now);
+  await prisma.appSetting.upsert({ where: { key: CARRY_KEY }, update: { value }, create: { key: CARRY_KEY, value } });
+  return before;
+}
+
+module.exports = { KEY, MAX, all, rules, daysFor, firstFrom, save, CARRY_KEY, carry, carryFor, saveCarry };
