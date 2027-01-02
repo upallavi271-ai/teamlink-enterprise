@@ -129,8 +129,8 @@ export default function CreateSchedule() {
     const t = setInterval(loadTyped, 10000);
     return () => clearInterval(t);
   }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
-  function pickTyped() { // today, a few minutes from now: a test is meant to be seen soon
-    const soon = new Date(Date.now() + (5.5 * 60 + 7) * 60000).toISOString();
+  function pickTyped() { // today, 2 minutes from now: a test is meant to be seen soon
+    const soon = new Date(Date.now() + (5.5 * 60 + 2) * 60000).toISOString();
     set({ mode: 'typed', repeat: 'once', startDate: soon.slice(0, 10), startTime: soon.slice(11, 16) });
   }
   async function scheduleTyped() {
@@ -155,7 +155,7 @@ export default function CreateSchedule() {
     !typedName.trim() && 'Type the name.',
     typedTo.replace(/\D/g, '').length < 10 && 'Type the 10 digit mobile number.',
     !tplApproved && 'Pick a template marked "Meta approved".',
-    pv.error && pv.error,
+    // no "at least 5 minutes ahead" here (that rule is for candidate schedules): the server refuses a past time or one outside the sending hours
   ] : [
     !f.name.trim() && 'Give the schedule a name.',
     f.channel === 'SMS' && !f.viaPhone && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
@@ -455,8 +455,8 @@ export default function CreateSchedule() {
               <label className="csx-f"><span className="csx-lab"><span>to</span></span><input type="time" value={f.windowEnd} onChange={(e) => set({ windowEnd: e.target.value })} /></label>
             </div>
             <p className="csx-help">{`The Admin's sending hours are ${opt.hours.windowStart}-${opt.hours.windowEnd}; a time outside them is refused before anything is saved.`}</p>
-            {pv.error && <div className="csx-err" style={{ marginTop: 6 }}>{pv.error}</div>}
-            {pv.error && <EarliestButton earliest={pv.earliest} onUse={(e) => set({ startDate: e.date, startTime: e.time })} />}
+            {!typed && pv.error && <div className="csx-err" style={{ marginTop: 6 }}>{pv.error}</div>}
+            {!typed && pv.error && <EarliestButton earliest={pv.earliest} onUse={(e) => set({ startDate: e.date, startTime: e.time })} />}
           </section>
 
           {/* 4 ADVANCED */}
@@ -490,7 +490,7 @@ export default function CreateSchedule() {
             <dl className="csx-sum">
               <dt>Recipients</dt><dd>{typed ? (typedName.trim() || 'Not typed yet') : who ? `${who.eligible.length} candidates${who.excluded.length ? ` (${who.excluded.length} left out)` : ''}` : 'Not found yet'}</dd>
               <dt>Channel</dt><dd>{f.channel}</dd>
-              <dt>First message</dt><dd>{pv.summary ? when(pv.summary.first) : '—'}</dd>
+              <dt>First message</dt><dd>{typed && f.startDate && f.startTime ? when(`${f.startDate}T${f.startTime}:00+05:30`) : pv.summary ? when(pv.summary.first) : '—'}</dd>
               <dt>Repeat</dt><dd>{pv.summary ? pv.summary.label : REPEATS.find(([k]) => k === f.repeat)[1]}</dd>
               <dt>Per person</dt><dd>{pv.summary && pv.summary.total ? `${pv.summary.total} message(s)` : '—'}</dd>
               <dt>Type</dt><dd>{f.messageType}</dd>
