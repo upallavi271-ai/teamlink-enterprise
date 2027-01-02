@@ -1459,6 +1459,13 @@ export function teamlinkFrontRouter({ root, express }) {
    *   POST /api/integrations/teamlink/login-check  { find }  ->  { users: [...], candidates: [{ ..., invites: [...] }] }
    */
   //   GET /api/integrations/teamlink/forgot-log  ->  { entries: [...newest first], email: { configured, host, from } }   (see forgotLog above)
+  /* did the portal's mails and SMS go? the same counts the portal's Admin sees (job_portal-main/api/src/notify/mail-report.js), addresses masked */
+  r.get('/api/integrations/teamlink/mail-report', wrap(async (_req, res) => {
+    await portal();
+    const M = await import(pathToFileURL(join(ROOT, 'api', 'src', 'notify', 'mail-report.js')).href);
+    res.json(await M.mailReport());
+  }));
+
   r.get('/api/integrations/teamlink/forgot-log', wrap(async (_req, res) => {
     res.json({ entries: forgotLogEntries(), email: await emailInfo().catch(() => null) });
   }));
