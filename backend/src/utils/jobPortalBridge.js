@@ -449,6 +449,11 @@ async function ingestOne(payload) {
       open: `/candidates/${candidate.id}`,
     });
   } catch { /* the application is in; a bell that did not ring is not a failure */ }
+  // ... and a mail saying who applied for what; not awaited, so a slow mail server never holds up the apply
+  if (!p.viaMail) {
+    require('./portalApplyMail').mailApplied({ candidate, requirement, applicationId: application.id }) // eslint-disable-line global-require
+      .catch((err) => console.error(`[job-portal] apply mail failed for ${application.id}: ${err.message}`));
+  }
   return {
     status: 201,
     body: {
