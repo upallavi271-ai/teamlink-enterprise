@@ -49,6 +49,75 @@ ALIASES.Warangal = ['warangal', 'hanamkonda', 'hanumakonda', 'kazipet'];
 ALIASES.Kadapa = ['kadapa', 'cuddapah', 'ysr kadapa'];
 ALIASES.Thiruvananthapuram = ['thiruvananthapuram', 'trivandrum'];
 TOWNS.forEach((t) => { if (!ALIASES[t]) ALIASES[t] = [t.toLowerCase()]; });
+// Spellings and Hyderabad areas found on the live list (2027-01-02): each was showing as a place of its own.
+const MORE_SPELLINGS = {
+  Hyderabad: [
+  'hyedrabadh', 'hydarabad', 'hydera ad', 'hyderaabad', 'hyerabad', 'secuendrabad', 'secunderbad', 'securendrabad', 'secuenderabad', 'securenbad', 'ammerpet', 'ameerapeta',
+  'ameerepet', 'amirpeta', 'amreepet', 'amberpet', 'amberept', 'adibatla', 'adipatla', 'adikmet', 'ameenpur', 'bandlaguda', 'bandlaguda jagir', 'bahadurapally', 'bahadhurpally',
+  'bhadhurpally', 'budvel', 'chandrayan gutta', 'chandrayanagutta', 'chandhanagar', 'chengicherla', 'cherlapally', 'cherelapally', 'chevella', 'chikadpally', 'chikadpalli',
+  'chikkadapally', 'chikkadpally', 'chakadpally', 'chinthal', 'dammaiguda', 'dilshuknagar', 'dilsuknagar', 'dilushuknagar', 'dilusthnagar', 'doolaplly', 'dullapally', 'dundigal',
+  'durgam cheruvu', 'film nagar', 'filmnagar', 'gandi maisamma', 'gandimaisama', 'gandimaisamma', 'gacchibowli', 'gachhibowli', 'hafispet', 'hasthinapuram', 'himayat nagar',
+  'himayathnagar', 'hubsiguda', 'hitechcity', 'idpl', 'idpl colony', 'isnapur', 'jagathgiri gutta', 'jagathgirigutta', 'jagadgirigutta', 'jagadheergutta', 'jagatgiri gutta',
+  'jagatgirigutta', 'jagathgirri gutta', 'jagthgirigutta', 'karmanghat', 'kbhb', 'kphd', 'kpbh', 'hphb', 'kukatapally', 'kukkatpally', 'kukutpalli', 'kukutaplly', 'kutakpally',
+  'lbnagar', 'mallakpet', 'mallampet', 'masab tank', 'mastab tank', 'musab tank', 'mustab tank', 'medchel', 'medhipatnam', 'mehadipatnam', 'mehandipatanam', 'mehedhipatnam',
+  'mehedipatam', 'mehidhipatnam', 'medipally', 'meerpet', 'meerpt', 'musheerabad', 'nanakramguda', 'nanakram guda', 'narayanaguda', 'panjagutta', 'punjagutta', 'raidurg',
+  'ramanthapur', 'ramathhapur', 'rtc cross roads', 'rtc crossroads', 'rtc x road', 'sainik puri', 'sanathnagar', 'sanath nagar', 'santhoshnagar', 'shapur nagar', 'suraram',
+  'tellapur', 'tharnaka', 'thukkuguda', 'tukkuguda', 'yusafguda', 'yusefguda', 'yousafguda', 'yousfguda', 'moula ali', 'mouali', 'shamshiguda', 'langar houz', 'laungerhouse',
+  'nallakunta', 'khairatabad', 'khairthabad', 'khajaguda', 'khajagudha', 'kacheguda', 'kavadiguda', 'golconda', 'golkonda', 'golnaka', 'falaknuma', 'falknama', 'borbanda',
+  'bownpally', 'bengumpet', 'beeramgudha', 'beerumguda', 'berramguda', 'berumguda', 'bhanjara hills', 'gagillapur', 'gatkesar', 'ghatesakar', 'ghateskar', 'erradaga', 'ferozguda',
+  'bachpally', 'balanager', 'domadugu', 'jublee hills', 'jubliee hills', 'jublieehills', 'nijampet', 'narapally', 'narapalli', 'pashamylaram', 'pasa mylaram', 'pantancheruvu',
+  'patanchervu', 'saidabad', 'sayeedabad', 'shameerpet', 'shamirpet', 'shamirpur', 'serilinganpally', 'serlingampally', 'ligampalliy', 'madhinaguda', 'madhinguda', 'madinagunda',
+  'maniconda', 'marredpally', 'mosapeta', 'mossapet', 'moospet', 'nagol', 'vanasthalipur', 'sr nagra', 'sr negar', 'uppuguda', 'yapral', 'hydernagar', 'rc puram', 'aramghar',
+  'asrao nagar', 'kandlakoya', 'kandalkoya',
+  ],
+  Bengaluru: ['bangulore', 'bengalore', 'bengalur', 'benglore', 'bengalaru'],
+  Visakhapatnam: ['visakapatanam', 'visakhapatam', 'vishakapatanam', 'viskapatam', 'viskhapatnam'],
+  Vijayawada: ['vijaywada', 'vijawada', 'viyawada', 'vja'],
+  Gurugram: ['gurgon', 'gurrugram'],
+  Kolkata: ['kolkatha', 'kokalta'],
+  Chennai: ['cheenai'],
+  Mangaluru: ['mangalour', 'manglore'],
+  Puducherry: ['pandicherry', 'panducherry', 'pondicheery', 'pudicherry'],
+  Rajahmundry: ['rajamendry', 'rajhamundry', 'rajmundry', 'rajumandry'],
+  Warangal: ['warangel', 'wrangal', 'hanmakonda'],
+  Adilabad: ['adhilabad'],
+  Ahmedabad: ['ahemdabad', 'ahmadhabad'],
+  Anantapur: ['ananthapur', 'anantpur', 'ananthapuram', 'ananthpur', 'anatapur', 'anathpur', 'anthapur'],
+  Chittoor: ['chittor'],
+  Tirupati: ['thirupathi', 'tirupathi', 'thirupati', 'trupati', 'tirpupati'],
+  Madurai: ['madhurai'],
+  Nandyal: ['nandhyala', 'nandyala', 'nandhayla'],
+  Nizamabad: ['nizambad', 'nizzamabad'],
+  Tumakuru: ['tumkur'],
+  Bhubaneswar: ['bhuvaneshwar', 'buvaneshwar'],
+  Dehradun: ['dehradhun'],
+  Lucknow: ['luknow'],
+  Mahabubnagar: ['mahaboobnagar', 'mahaboobnager', 'mahabub nagar'],
+  Mancherial: ['mancheiryala'],
+  Shivamogga: ['shimoga', 'shivamoga'],
+  Karimnagar: ['karim nagar', 'karimangar', 'karminagar'],
+  Sangareddy: ['sanga reddy'],
+  Siddipet: ['siddipeta', 'sidhipet', 'sidhipeta'],
+  Suryapet: ['surya pet'],
+  Eluru: ['elluru'],
+  Salem: ['selem'],
+  Tirunelveli: ['thirunelveli'],
+  Nashik: ['nasik'],
+  Thrissur: ['thrisur'],
+  Kozhikode: ['calicut'],
+  Vadodara: ['vadodra'],
+  Vizianagaram: ['vijayanagaram'],
+  Anakapalle: ['anakapalle', 'anakapalli', 'anakapally'],
+  Tiruppur: ['tiruppur', 'tirupur'],
+  Kanyakumari: ['kanyakumari', 'kanniyakumari'],
+  Jalandhar: ['jalandhar', 'jalandha'],
+  Ahmednagar: ['ahmednagar', 'ahmadnagar'],
+  Kodad: ['kodad', 'kodada', 'kodhad', 'kodhada'],
+  Jagtial: ['jagtial', 'jagitial'],
+  Villupuram: ['villupuram', 'viluppuram', 'vilupuram'],
+  Madanapalle: ['madanapalle', 'madhanapalli', 'madhanapally', 'madhanpally'],
+};
+Object.entries(MORE_SPELLINGS).forEach(([city, list]) => { ALIASES[city] = [...new Set([...(ALIASES[city] || [city.toLowerCase()]), ...list])]; });
 // state / region names: a value that is only one of these names no city
 const STATES = new Set(['andhra pradesh', 'ap', 'telangana', 'ts', 'tg', 'karnataka', 'tamil nadu', 'tamilnadu', 'kerala', 'maharashtra', 'maharastra', 'gujarat',
   'rajasthan', 'west bengal', 'westbengal', 'wb', 'odisha', 'orissa', 'bihar', 'jharkhand', 'uttar pradesh', 'up', 'madhya pradesh', 'mp', 'punjab', 'haryana',
@@ -88,7 +157,7 @@ function cityOf(text) {
   return out;
 }
 
-const STATE_SAME = { uttarpradesh: 'Uttar Pradesh', andhrapradesh: 'Andhra Pradesh', madhyapradesh: 'Madhya Pradesh', maharastra: 'Maharashtra', tamilnadu: 'Tamil Nadu', westbengal: 'West Bengal', orissa: 'Odisha', ap: 'Andhra Pradesh', ts: 'Telangana', tg: 'Telangana', up: 'Uttar Pradesh', mp: 'Madhya Pradesh', wb: 'West Bengal' };
+const STATE_SAME = { andrapradhesh: 'Andhra Pradesh', andrapradesh: 'Andhra Pradesh', 'andra pradesh': 'Andhra Pradesh', 'anfhra pradesh': 'Andhra Pradesh', 'utter pradesh': 'Uttar Pradesh', jarkhand: 'Jharkhand', jarkand: 'Jharkhand', jharkand: 'Jharkhand', odisa: 'Odisha', odissa: 'Odisha', karntaka: 'Karnataka', chattisgarh: 'Chhattisgarh', uttrakhand: 'Uttarakhand', 'uttar khand': 'Uttarakhand', 'west bangal': 'West Bengal', mahasthra: 'Maharashtra', mahasthara: 'Maharashtra', gujarath: 'Gujarat', gijarat: 'Gujarat', hariyana: 'Haryana', tamilinadu: 'Tamil Nadu', madyapradesh: 'Madhya Pradesh', uttarpradesh: 'Uttar Pradesh', andhrapradesh: 'Andhra Pradesh', madhyapradesh: 'Madhya Pradesh', maharastra: 'Maharashtra', tamilnadu: 'Tamil Nadu', westbengal: 'West Bengal', orissa: 'Odisha', ap: 'Andhra Pradesh', ts: 'Telangana', tg: 'Telangana', up: 'Uttar Pradesh', mp: 'Madhya Pradesh', wb: 'West Bengal' };
 const placeOf = (text) => STATE_SAME[norm(text)] || cityOf(text) || null;
 
 module.exports = { cityOf, placeOf };
