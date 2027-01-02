@@ -275,6 +275,12 @@ async function sendWhatsApp(opts = {}) {
   }
   SD.release(dupKey);
   const f = failure(res);
+  // #132001 IN PLAIN WORDS (2 Jan 2027): "Template name does not exist in the translation" mostly means the sending NUMBER's WhatsApp account has no
+  // approved template of that name. Meta is asked which numbers do have it. Only the words change: the code stays (callers act on it).
+  if (Number(f.code) === 132001 && content.type === 'template') {
+    const why = await require('../outreach/tplWaba').notThereText(cfg, content.template.name, number && number.label).catch(() => null); // eslint-disable-line global-require
+    if (why) f.error = why;
+  }
   if (number) await require('./waNumbers').noteSendFailure(number.id, f).catch(() => {}); // eslint-disable-line global-require
   return { ...f, ...through };
 }

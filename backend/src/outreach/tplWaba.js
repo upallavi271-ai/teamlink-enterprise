@@ -358,6 +358,25 @@ async function metaShape(cfg, name, lang) {
   } catch { return null; }
 }
 
+// THE REFUSAL IN PLAIN WORDS (2 Jan 2027, after Meta answered 132001): has this account an approved template of the name at all, and which numbers do?
+// -> the sentence to show, or null (the account has it, or Meta could not be asked: Meta's own words stay).
+async function notThereText(cfg, name, label) {
+  if (!cfg || !cfg.wabaId || !name) return null;
+  const approved = (live) => !live.error && (live.hits || []).some((d) => String(d.status).toUpperCase() === 'APPROVED');
+  const mine = await lookupCached(cfg, name);
+  if (mine.error || approved(mine)) return null;
+  const where = [];
+  for (const g of (await accounts()).accounts) { // eslint-disable-line no-restricted-syntax
+    if (!g.cfg || String(g.wabaId) === String(cfg.wabaId)) continue; // eslint-disable-line no-continue
+    if (approved(await lookupCached(g.cfg, name))) where.push(...g.numbers.map((n) => n.label)); // eslint-disable-line no-await-in-loop
+  }
+  const who = label ? `the WhatsApp account of "${label}"` : 'this WhatsApp account';
+  const next = where.length
+    ? `It is approved on: ${where.slice(0, 3).join(', ')}${where.length > 3 ? ` and ${where.length - 3} more` : ''}. Send from one of those numbers, or get it approved for this number too.`
+    : 'None of your numbers has an approved template of this name: check the template name in Administration > Message templates, or create it at Meta and wait for approval.';
+  return `WhatsApp template "${name}" is not approved on ${who}, so the message was not sent. ${next} (Meta error 132001)`;
+}
+
 // THE LANGUAGE META APPROVED (founder 2026-11-04: "Template name does not exist in the translation" (#132001) - the name was right but
 // TeamLink sent another language code, e.g. en_US for a template Meta has as en). -> the code to send instead, or null to keep `wanted`.
 // Same base language first (en <-> en_US), else the only approved version. Meta not reachable: null (send as before).
@@ -490,4 +509,4 @@ async function finish(user, id, acc) {
 }
 
 const bust = () => { readyAt = 0; };
-module.exports = { bust, ensure, ready, rowsFor, put, accounts, stateFor, chipsOf, accountsView, decorate, byNumber, guard, approvedNumbers, metaLanguage, metaShape, reasonText, aggregate, mirror, resetFor, backfill, submitAll, checkAll, DDL, FIX_SENTENCE };
+module.exports = { bust, ensure, ready, rowsFor, put, accounts, stateFor, chipsOf, accountsView, decorate, byNumber, guard, approvedNumbers, metaLanguage, metaShape, notThereText, reasonText, aggregate, mirror, resetFor, backfill, submitAll, checkAll, DDL, FIX_SENTENCE };
