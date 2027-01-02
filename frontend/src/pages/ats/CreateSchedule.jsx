@@ -55,6 +55,10 @@ export default function CreateSchedule() {
   const [found, setFound] = useState([]);
   const [picked, setPicked] = useState([]); // custom: [{ id, name }]
   const [testTo, setTestTo] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [typedName, setTypedName] = useState(''); // "Type a number": one name and mobile, sent at the set time
+  const [typedTo, setTypedTo] = useState('');
+  const [typedRows, setTypedRows] = useState([]);
   const [msg, setMsg] = useState(null); // { ok, text }
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -117,10 +121,42 @@ export default function CreateSchedule() {
       setDraftId(r.data.id); setMsg({ ok: true, text: r.data.message });
     } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The draft did not save.' }); }
   }
-  async function sendTest() {
-    try { const r = await api.post('/ats/scheduled-messages/test', { channel: f.channel, templateKey: tplKeyOf(f.template), to: testTo, subject: f.subject, body: f.body, requirement: sampleCtx.requirement, client: sampleCtx.client }); setMsg({ ok: true, text: r.data.message }); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The test was not sent.' }); }
+  const typed = f.mode === 'typed';
+  const loadTyped = () => api.get('/ats/scheduled-messages/typed').then((r) => setTypedRows(r.data.rows || [])).catch(() => {});
+  useEffect(() => {
+    if (!typed) return undefined;
+    loadTyped();
+    const t = setInterval(loadTyped, 10000);
+    return () => clearInterval(t);
+  }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
+  function pickTyped() { // today, a few minutes from now: a test is meant to be seen soon
+    const soon = new Date(Date.now() + (5.5 * 60 + 7) * 60000).toISOString();
+    set({ mode: 'typed', repeat: 'once', startDate: soon.slice(0, 10), startTime: soon.slice(11, 16) });
   }
-  const problems = [
+  async function scheduleTyped() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.post('/ats/scheduled-messages/typed', { name: typedName, to: typedTo, templateKey: tplKeyOf(f.template), date: f.startDate, time: f.startTime });
+      setMsg({ ok: true, text: r.data.message }); loadTyped();
+    } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'Could not schedule. Please try again.' }); } finally { setBusy(false); }
+  }
+  async function cancelTyped(id) {
+    try { await api.post(`/ats/scheduled-messages/typed/${id}/cancel`); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'Could not cancel.' }); }
+    loadTyped();
+  }
+  async function sendTest() {
+    if (testBusy) return;
+    setTestBusy(true);
+    try { const r = await api.post('/ats/scheduled-messages/test', { channel: f.channel, templateKey: tplKeyOf(f.template), to: testTo, subject: f.subject, body: f.body, requirement: sampleCtx.requirement, client: sampleCtx.client }); setMsg({ ok: true, text: r.data.message }); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The test was not sent.' }); } finally { setTestBusy(false); }
+  }
+  const tplApproved = !!(opt && opt.templates.find((x) => x.key === f.template && x.waApproved));
+  const problems = (typed ? [
+    f.channel !== 'WhatsApp' && 'A typed number works for WhatsApp only.',
+    !typedName.trim() && 'Type the name.',
+    typedTo.replace(/\D/g, '').length < 10 && 'Type the 10 digit mobile number.',
+    !tplApproved && 'Pick a template marked "Meta approved".',
+    pv.error && pv.error,
+  ] : [
     !f.name.trim() && 'Give the schedule a name.',
     f.channel === 'SMS' && !f.viaPhone && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
     f.channel === 'SMS' && f.viaPhone && who && who.eligible.length > 1 && 'From your phone: pick one candidate only.',
@@ -130,7 +166,7 @@ export default function CreateSchedule() {
     !who && 'Press "Find recipients" to see who gets it.',
     who && !who.eligible.length && 'Nobody is eligible: change the recipients.',
     pv.error && pv.error,
-  ].filter(Boolean);
+  ]).filter(Boolean);
   async function schedule() {
     setBusy(true); setMsg(null);
     try {
@@ -152,6 +188,7 @@ export default function CreateSchedule() {
     const p = who && who.eligible[0];
     return { ...SAMPLE, fullName: p ? String(p.name || '') : 'Ravi Kumar', name: p ? String(p.name || '').split(/\s+/)[0] : SAMPLE.name, requirement: p && p.requirement ? p.requirement : SAMPLE.requirement, client: p && p.client ? p.client : SAMPLE.client };
   }, [who]);
+  const shownCtx = typed && typedName.trim() ? { ...sampleCtx, fullName: typedName.trim(), name: typedName.trim().split(/\s+/)[0] } : sampleCtx;
   if (loadErr) return <div className="page"><div className="error-text">{loadErr}</div></div>;
   if (!opt || !pk) return <div className="page"><div className="small-muted">Opening the scheduler…</div></div>;
   const types = (pk && pk.messageTypes) || [];
@@ -195,7 +232,7 @@ export default function CreateSchedule() {
       ? (tpl.waApproved ? 'Approved by Meta: to a candidate who has not written in the last 24 hours, this template goes. Inside the 24 hours the words below go.' : `Not approved by Meta (${tpl.waStatus || 'None'}): to a candidate who has not written in the last 24 hours, the general approved template goes instead.`)
       : '';
   const fillFor = isMt ? fillTemplate : fill;
-  const filled = fillFor(f.body, sampleCtx);
+  const filled = fillFor(f.body, shownCtx);
   const max = opt.maxLength || 1000;
 
   if (result) {
@@ -309,7 +346,7 @@ export default function CreateSchedule() {
           {/* 2 RECIPIENTS */}
           <section className="csx-sec">
             <h3><span className="csx-n">2</span>Recipients</h3>
-            <div className="csx-seg" role="tablist">{MODES.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={f.mode === k} className={f.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}</div>
+            <div className="csx-seg" role="tablist">{MODES.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={f.mode === k} className={f.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}{f.channel === 'WhatsApp' && <button type="button" role="tab" aria-selected={typed} className={typed ? 'on' : ''} onClick={pickTyped}>Type a number</button>}</div>
             {f.mode === 'requirement' && (
               <label className="csx-f"><span className="csx-lab"><span>Requirements <i>*</i></span></span>
                 <select multiple size={Math.min(6, Math.max(3, pk.requirements.length))} value={f.requirementIds} onChange={(e) => set({ requirementIds: [...e.target.selectedOptions].map((o) => o.value) })}>
@@ -337,6 +374,27 @@ export default function CreateSchedule() {
               </div>
             )}
             {f.mode === 'all' && <p className="csx-help">Every candidate in your area who is still in process (narrow it with the filters below).</p>}
+            {typed && (
+              <>
+                <div className="csx-row2">
+                  <label className="csx-f"><span className="csx-lab"><span>Name <i>*</i></span></span><input value={typedName} maxLength={60} onChange={(e) => setTypedName(e.target.value)} /></label>
+                  <label className="csx-f"><span className="csx-lab"><span>Mobile number <i>*</i></span></span><input type="tel" inputMode="tel" value={typedTo} maxLength={16} onChange={(e) => setTypedTo(e.target.value)} /></label>
+                </div>
+                {typedRows.length > 0 && (
+                  <div className="csx-list">
+                    <table className="rem-table">
+                      <thead><tr><th>Name</th><th>Mobile</th><th>Time</th><th>Status</th><th /></tr></thead>
+                      <tbody>{typedRows.map((r) => (
+                        <tr key={r.id}><td><b>{r.name}</b></td><td className="small-muted">{r.phone}</td><td className="small-muted">{when(r.sendAt)}</td>
+                          <td>{r.status === 'planned' ? 'Waiting' : r.status === 'sending' ? 'Sending' : r.status === 'sent' ? 'Sent' : r.status === 'cancelled' ? 'Cancelled' : 'Failed'}{r.status === 'failed' && r.detail ? <div className="csx-err">{r.detail}</div> : null}</td>
+                          <td>{r.status === 'planned' && <button type="button" className="link-btn" onClick={() => cancelTyped(r.id)}>Cancel</button>}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+            {!typed && (<>
             <details className="csx-more"><summary>Filters (optional): step, client, place, day added</summary>
               <div className="csx-f"><span className="csx-lab"><span>Candidate step</span></span><div className="rem-quick">{pk.stages.map((s) => <button key={s.code} type="button" className={`btn btn-sm${f.stages.includes(s.code) ? ' btn-primary' : ' btn-ghost sm-chip'}`} onClick={() => multi('stages', s.code)}>{`${stageLabel(s.code)} (${s.people})`}</button>)}</div><small>None picked = everyone still in process.</small></div>
               <div className="csx-row2">
@@ -371,6 +429,7 @@ export default function CreateSchedule() {
                 </table>
               </div>
             )}
+            </>)}
           </section>
 
           {/* 3 SCHEDULE */}
@@ -418,18 +477,18 @@ export default function CreateSchedule() {
         <aside className="csx-side">
           <section className="csx-card" ref={previewRef}>
             <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
-            <PhonePreview channel={f.channel} words={filled} subject={fillFor(f.subject, sampleCtx)} time={f.startTime} to={sampleCtx.name} />
+            <PhonePreview channel={f.channel} words={filled} subject={fillFor(f.subject, shownCtx)} time={f.startTime} to={shownCtx.name} />
             {!byPhone && (
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
-              <button type="button" className="btn btn-sm" disabled={!testTo.trim() || !f.body.trim()} onClick={sendTest}>Send test</button>
+              <button type="button" className="btn btn-sm" disabled={testBusy || !testTo.trim() || !f.body.trim()} onClick={sendTest}>{testBusy ? 'Sending…' : 'Send test'}</button>
             </div>
             )}
           </section>
           <section className="csx-card">
             <div className="csx-cardhead"><h2>Schedule summary</h2></div>
             <dl className="csx-sum">
-              <dt>Recipients</dt><dd>{who ? `${who.eligible.length} candidates${who.excluded.length ? ` (${who.excluded.length} left out)` : ''}` : 'Not found yet'}</dd>
+              <dt>Recipients</dt><dd>{typed ? (typedName.trim() || 'Not typed yet') : who ? `${who.eligible.length} candidates${who.excluded.length ? ` (${who.excluded.length} left out)` : ''}` : 'Not found yet'}</dd>
               <dt>Channel</dt><dd>{f.channel}</dd>
               <dt>First message</dt><dd>{pv.summary ? when(pv.summary.first) : '—'}</dd>
               <dt>Repeat</dt><dd>{pv.summary ? pv.summary.label : REPEATS.find(([k]) => k === f.repeat)[1]}</dd>
@@ -445,7 +504,7 @@ export default function CreateSchedule() {
         <button type="button" className="btn" onClick={back}>Cancel</button>
         <button type="button" className="btn" onClick={saveDraft}>Save draft</button>
         <button type="button" className="btn" onClick={() => previewRef.current && previewRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Preview</button>
-        <button type="button" className="btn btn-primary" disabled={problems.length > 0 || over} onClick={() => setConfirm(true)}>Schedule message</button>
+        <button type="button" className="btn btn-primary" disabled={busy || problems.length > 0 || over} onClick={() => (typed ? scheduleTyped() : setConfirm(true))}>Schedule message</button>
       </div>
 
       {confirm && (

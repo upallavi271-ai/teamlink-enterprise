@@ -56,6 +56,14 @@ router.get('/find-candidates', wrap(async (req, res) => reply(res, await MS.find
 router.get('/pickers', wrap(async (req, res) => reply(res, await MS.pickers(req.user))));
 router.post('/recipients', wrap(async (req, res) => reply(res, await MS.recipients(req.user, req.body || {}))));
 router.post('/test', wrap(async (req, res) => reply(res, await MS.sendTest(req.user, req.body || {}))));
+// a name and a number the person types, sent at the set time (utils/typedSchedules.js). Before '/:id', which would take the word as an id.
+const typed = () => require('../utils/typedSchedules'); // eslint-disable-line global-require
+router.get('/typed', wrap(async (req, res) => reply(res, await typed().list(req.user))));
+router.post('/typed', wrap(async (req, res) => {
+  const acc = await MS.scopeOf(req.user);
+  return reply(res, acc.error ? acc : await typed().create(req.user, req.body || {}, { mayCreate: !!acc.canCreate }));
+}));
+router.post('/typed/:id/cancel', wrap(async (req, res) => reply(res, await typed().cancel(req.user, req.params.id))));
 router.get('/drafts', wrap(async (req, res) => reply(res, await MS.listDrafts(req.user))));
 router.post('/drafts', wrap(async (req, res) => reply(res, await MS.saveDraft(req.user, req.body || {}))));
 router.delete('/drafts/:id', wrap(async (req, res) => reply(res, await MS.deleteDraft(req.user, req.params.id))));

@@ -1803,7 +1803,11 @@ async function sendTest(user, b = {}) {
   if (channel === 'SMS' && pk.t && TP.blanksOf(pk.t.body) && !blankVals) return { status: 400, error: `Fill every blank of the SMS template "${pk.t.name}" first (at most 30 characters each).` };
   const words = pk.t ? TP.render(channel === 'SMS' ? (blankVals ? String(b.body) : pk.t.body) : String(b.body || ''), tk) : String(b.body || '');
   const text = channel === 'SMS' ? words.trim().slice(0, 1500) : `[TEST] ${SM.fill(words, sample)}`.slice(0, 1500);
-  const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk, blankVals); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })() : {};
+  // an approved WhatsApp template goes AS that template with its blanks filled, the way a scheduled send does it (2 Jan 2027: without this every
+  // test of an approved template was refused by Meta, "number of parameters does not match")
+  const wa = channel === 'WhatsApp' && pk.t ? TP.waSpec(pk.t, tk) : null;
+  const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk, blankVals); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })()
+    : wa ? { kind: 'bulk', vars: wa.vars, template: { name: wa.name, language: wa.language } } : {};
   const subj = pk.t ? TP.render(b.subject || 'A message from TeamLink', tk) : (b.subject || 'A message from TeamLink');
   const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${subj}`, text, ...extra, meta: { audience: 'test', ...(pk.t ? { template: pk.t.name } : {}) } }); // eslint-disable-line global-require
   await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message test sent', entity: 'User', entityId: user.id, toValue: `${channel} to a typed address: ${r.ok ? 'sent' : r.error || 'not sent'}` }).catch(() => {});
@@ -1908,7 +1912,7 @@ async function requestSmsWording(user, b = {}) {
 }
 
 module.exports = { phoneTasks, sentFromPhone, isPhone, PHONE_OPEN_MS, failedTasks, markHandled, tooLate,
-  READ_ONLY_MSG,
+  READ_ONLY_MSG, scopeOf,
   recipients, sendTest, saveDraft, listDrafts, deleteDraft, requestSmsWording, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,

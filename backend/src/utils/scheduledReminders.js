@@ -1650,6 +1650,7 @@ function autoSyncMiddleware(req, res, next) {
 let TIMER = null;
 function startSweep() {
   if (sandboxOn() || TIMER) return;
+  require('./typedSchedules').start(); // messages to a typed number, looked at every 30 seconds
   const ms = Number(process.env.REMINDER_SWEEP_MS || 5 * MIN);
   if (!ms) return;
   const tick = () => run().then((r) => { if (r.sent || r.failed) console.log(`[scheduled-reminders] ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped`); }).catch((e) => console.error('[scheduled-reminders]', e.message)); // eslint-disable-line no-console
