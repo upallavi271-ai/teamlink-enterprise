@@ -30,7 +30,9 @@
       + '<iframe title="Templates and campaigns" src="' + src + '" style="flex:1;border:0;width:100%"></iframe>'
       + '<div style="padding:6px 14px;font-size:11px;color:#6b7280;border-top:1px solid #e5e7eb">Asked to sign in? Open TeamLink in this browser once and sign in, then open this again.</div></div>';
     /* WhatsApp takes the whole screen, so the inbox has room for the chat list and the conversation side by side */
-    if (src === INBOX) { m.style.padding = '0'; m.firstChild.style.width = '100%'; m.firstChild.style.height = '100%'; m.firstChild.style.borderRadius = '0'; }
+    var chat = title === 'WhatsApp';
+    if (chat) { m.setAttribute('aria-label', 'WhatsApp'); m.querySelector('iframe').title = 'WhatsApp'; }
+    if (chat) { m.style.padding = '0'; m.firstChild.style.width = '100%'; m.firstChild.style.height = '100%'; m.firstChild.style.borderRadius = '0'; }
     document.body.appendChild(m);
     document.getElementById('tlOmniX').onclick = close;
     document.getElementById('tlOmniOwn').onclick = function () { close(); if (ownFn) ownFn(); };
@@ -38,27 +40,33 @@
     document.addEventListener('keydown', onKey);
   }
 
-  /* The WhatsApp button opens Green Start's WhatsApp page (the one Omni-Channel uses: "WhatsApp Web", chats assigned to you) in a new tab, signed in with the
-     same one-click ticket TeamLink's own Omni-Channel entry uses (POST /api/omni-gs/session, /api/omni-gs/sso-ticket). Green Start is never framed. If the login
-     may not open Green Start (or anything fails) the tab is closed and the bare Omni-Channel WhatsApp inbox opens in a window instead. */
+  /* The WhatsApp button shows the Omni-Channel WhatsApp inbox INSIDE the portal, in a full-screen window (2027-01-02: "Open inside portal"). A login that has
+     Green Start (Admin, Manager, TL, HR) gets Green Start's inbox, signed in with the same one-click ticket as TeamLink's own Omni-Channel entry; everyone else
+     (recruiter, BDE) gets the Omni-Channel inbox, which masks numbers. "Open in a new tab" stays for Green Start's Connect buttons, which refuse a frame. */
   var GS_URL = 'https://greenstart.teamlinks.in';
   function tlToken() { try { return localStorage.getItem('tl_token') || ''; } catch (e) { return ''; } }
   function post(path) {
     return fetch(path, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tlToken() }, body: '{}' })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j && j.error || String(r.status)); return j; }); });
   }
-  function openGreenStartWhatsApp(fallback) {
-    if (!tlToken()) { fallback(); return; }
-    var tab = null;
-    try { tab = window.open('about:blank', '_blank'); } catch (e) { tab = null; }
-    if (tab) { try { tab.document.title = 'WhatsApp'; tab.document.body.innerHTML = '<p style="font-family:system-ui,sans-serif;padding:24px">Opening WhatsApp...</p>'; } catch (e) { /* blank is fine */ } }
-    var bail = function () { if (tab) { try { tab.close(); } catch (e) { /* gone */ } } fallback(); };
-    post('/api/omni-gs/session').then(function () { return post('/api/omni-gs/sso-ticket'); }).then(function (t) {
-      if (!t || t.blocked || !t.ticket) return bail();
-      var dest = GS_URL + '/auth/teamlink#ticket=' + encodeURIComponent(t.ticket) + '&next=' + encodeURIComponent('/app/inbox');
-      if (tab && !tab.closed) { try { tab.opener = null; } catch (e) { /* ignore */ } tab.location.href = dest; } else window.location.assign(dest);
-      return undefined;
-    }).catch(bail);
+  function greenStartAddress() {
+    return post('/api/omni-gs/session').then(function () { return post('/api/omni-gs/sso-ticket'); }).then(function (t) {
+      if (!t || t.blocked || !t.ticket) throw new Error('no Green Start for this login');
+      return GS_URL + '/auth/teamlink#ticket=' + encodeURIComponent(t.ticket) + '&next=' + encodeURIComponent('/app/inbox');
+    });
+  }
+  function openWhatsApp() {
+    var plain = function () { open('WhatsApp', INBOX, ownInbox); };
+    if (!tlToken()) { plain(); return; }
+    greenStartAddress().then(function (dest) {
+      open('WhatsApp', dest, ownInbox);
+      var own = document.getElementById('tlOmniOwn');
+      own.textContent = 'Open in a new tab';
+      own.onclick = function () {
+        var tab = window.open('about:blank', '_blank');
+        greenStartAddress().then(function (d) { if (tab) { tab.opener = null; tab.location.href = d; close(); } }).catch(function () { if (tab) tab.close(); });
+      };
+    }).catch(plain);
   }
 
   var tries = 0;
@@ -72,7 +80,7 @@
     /* the WhatsApp button: the chats of the Omni-Channel WhatsApp number(s), where the replies to every campaign arrive */
     if (typeof window.tlWhatsAppInbox === 'function' && !window.tlWhatsAppInbox.__tlOmni) {
       ownInbox = window.tlWhatsAppInbox;
-      window.tlWhatsAppInbox = function () { openGreenStartWhatsApp(function () { open('WhatsApp (Omni-Channel inbox)', INBOX, ownInbox); }); };
+      window.tlWhatsAppInbox = function () { openWhatsApp(); };
       window.tlWhatsAppInbox.__tlOmni = true;
     } else if (!window.tlWhatsAppInbox || !window.tlWhatsAppInbox.__tlOmni) done = false;
     if (done || ++tries > 120) clearInterval(iv);
