@@ -130,7 +130,8 @@ function cityOf(v) {
   const known = require('./cityNames').placeOf(v); // eslint-disable-line global-require
   if (known) return known;
   const first = tidy(String(v || '').split(/[,;/|(]/)[0]);
-  return first ? titleCase(first).slice(0, 40) : null;
+  // a value with no letter in it (a salary, a row number, a phone number typed into the box) names no place
+  return first && /\p{L}/u.test(first) ? titleCase(first).slice(0, 40) : null;
 }
 function citiesOf(v) {
   const out = [];
