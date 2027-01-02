@@ -112,6 +112,8 @@ const MORE_SPELLINGS = {
   Kanyakumari: ['kanyakumari', 'kanniyakumari'],
   Jalandhar: ['jalandhar', 'jalandha'],
   Ahmednagar: ['ahmednagar', 'ahmadnagar'],
+  // there is one in Telangana and one in Andhra Pradesh: kept under its own name, under neither Hyderabad nor Vijayawada
+  Ibrahimpatnam: ['ibrahimpatnam', 'ibrahim patnam', 'ibbrahim patnam', 'ibbrahaimpatnam'],
   Kodad: ['kodad', 'kodada', 'kodhad', 'kodhada'],
   Jagtial: ['jagtial', 'jagitial'],
   Villupuram: ['villupuram', 'viluppuram', 'vilupuram'],
