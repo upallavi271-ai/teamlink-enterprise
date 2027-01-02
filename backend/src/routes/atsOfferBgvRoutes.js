@@ -49,9 +49,10 @@ module.exports = function atsOfferBgvRoutes(router, { loadScoped }) {
       bgvStates: X.BGV_STATES,
       can: {
         tick: true,
-        bgv: can(user, 'ats', 'interviews', 'Offers', 'edit'),
-        counter: can(user, 'ats', 'interviews', 'Offers', 'edit'),
-        decide: can(user, 'ats', 'interviews', 'Offers', 'approve'),
+        // can() is async: without await the screen got {} (truthy) and showed these buttons to people who cannot save.
+        bgv: await can(user, 'ats', 'interviews', 'Offers', 'edit'),
+        counter: await can(user, 'ats', 'interviews', 'Offers', 'edit'),
+        decide: await can(user, 'ats', 'interviews', 'Offers', 'approve'),
       },
     };
   }

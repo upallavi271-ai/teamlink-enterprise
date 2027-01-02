@@ -39,6 +39,7 @@ import {
 import StillFits, { forgetStillFits } from '../rejections/StillFits.jsx';
 import { ctcAsk, CtcAsk, CtcAskButtons } from '../CtcConfirm.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { can } from '../../permissions';
 import { mayEditProfile } from './EditCandidateProfile.jsx'; // adding a salary is an edit: Recruiter / Super Admin (2026-10-29)
 import { SalaryFitBox, AddSalaryDialog } from '../SalaryFit.jsx'; // Salary fit + "Add salary" before the person goes to the client
 import TellCandidate from '../ats/TellCandidate.jsx';
@@ -217,6 +218,9 @@ function ReviewDialog({
   const { user } = useAuth();
   const tl = who === 'tl';
   const bdeTl = who === 'bdetl'; // the BDE TL check (2026-10-29): the BDE's approval comes here, the BDE TL sends to the client
+  // Sending a TL check back to the recruiter is a direct step move. A login that only approves (the STL) is refused by
+  // the server, so the choice is not offered to it (founder, 2027-01-02).
+  const mayReturn = !tl || can(user, 'ats', 'candidates', 'Pipeline Stages', 'edit');
   const [pick, setPick] = useState('approve');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -283,7 +287,7 @@ function ReviewDialog({
       {bdeTl && pick === 'approve' && <ShareChecklistBox chk={chk} />}
       <div className="stp-choices">
         <Choice on={pick === 'approve'} onClick={() => setPick('approve')} tone="green" title="Approve" text={tl ? 'Good profile. It goes to the client manager (BDE).' : who === 'bde' ? 'Good profile. It goes to the BDE TL, who sends it to the client.' : 'Good profile. It is shared with the client now.'} />
-        <Choice on={pick === 'back'} onClick={() => setPick('back')} tone="red" title="Send back" text={tl ? 'Back to the recruiter, with your reason.' : bdeTl ? 'Back to the BDE, with your reason.' : 'Back to the team lead, with your reason.'} />
+        {mayReturn && <Choice on={pick === 'back'} onClick={() => setPick('back')} tone="red" title="Send back" text={tl ? 'Back to the recruiter, with your reason.' : bdeTl ? 'Back to the BDE, with your reason.' : 'Back to the team lead, with your reason.'} />}
       </div>
       {pick === 'back' && (
         <label className="field" style={{ marginTop: 8 }}>
