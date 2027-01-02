@@ -158,6 +158,7 @@ async function requirementFacets(user, q0) {
     group('title', ['title']), // Designation = the requirement's role title (2026-11-17)
   ]);
   const specLabels = await require('./specialisations').labelsFor(); // eslint-disable-line global-require
+  const SPF = require('./specFilter'); // eslint-disable-line global-require
   // THE DASHBOARD'S QUALIFICATION LIST, NEAT (founder 2026-12-10: "ekkada kuda clumsy ga undakudadhu"): 125 typed lines ("BSC", "B.Sc", "Bsc or
   // Msc", "M.Tech" three times ...) read as M.Tech, B.Sc, MBBS ... - a requirement asking for two is under both (utils/reqQuals.js)
   let qualList = null;
@@ -207,7 +208,8 @@ async function requirementFacets(user, q0) {
       type: finish(type, (v) => (v === 'internal' ? 'Internal' : 'Client'), q.type),
       deadline,
       qualificationId: qualList ? finish(qualList, qualWord, q.qualificationId) : finish(noneKey(qualF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.qual(v) || 'Unknown'), q.qualificationId),
-      specialisationId: finish(noneKey(specF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.spec(v) || 'Unknown'), q.specialisationId),
+      // one line per name, typed and Master List together (utils/specFilter.js)
+      specialisationId: finish(SPF.merge(specF, specLabels.spec, q.specialisationId), (v) => SPF.label(v, specLabels.spec), q.specialisationId),
       // a follow-up note imported into the title column ("2-9-25 Client said no requirements ...") is not a designation
       title: finish(new Map([...titleF.entries()].filter(([k]) => k === q.title || !require('./candidateFields').isNoteTitle(k))), null, q.title), // eslint-disable-line global-require
     },

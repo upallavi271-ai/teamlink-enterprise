@@ -713,7 +713,7 @@ async function listWhere(req) {
     if (others.length) { const a = await typedArm('qualificationId', 'education', others.join(','), null); if (a) arms.push(a); }
     if (arms.length) and.push(arms.length === 1 ? arms[0] : { OR: arms });
   }
-  if (q.specialisationId) { const a = await typedArm('specialisationId', 'specialisation', q.specialisationId, (v) => require('../utils/specCanon').canon(v) || String(v).trim()); if (a) and.push(a); } // eslint-disable-line global-require
+  if (q.specialisationId) { const a = await require('../utils/specFilter').where(q.specialisationId); if (a) and.push(a); } // eslint-disable-line global-require
   if (q.title) and.push({ title: { in: MP.parseMulti(q.title) } }); // the Designation filter (2026-11-17)
   // ?type=client | internal — the Client | Internal split of the actual
   // workflow (internal hiring is not a separate module; it is this filter).

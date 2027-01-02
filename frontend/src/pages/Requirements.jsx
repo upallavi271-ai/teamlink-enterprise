@@ -581,7 +581,8 @@ export default function Requirements() {
     { key: 'deadline', label: 'Deadline', value: DEADLINE_LABEL[filters.deadline] || '', onRemove: () => removeFilter({ deadline: '' }) },
     { key: 'dstatus', label: 'Status', value: filters.dstatus ? (jobStatusByKey(filters.dstatus)?.label || filters.dstatus) : '', onRemove: () => removeFilter({ dstatus: '' }) },
     { key: 'qualificationId', label: 'Qualification', value: filters.qualificationId === 'none' ? 'Not mapped yet' : (filters.qualificationId ? qualName(specTree, filters.qualificationId) || 'Selected' : ''), onRemove: () => removeFilter({ qualificationId: '' }) },
-    { key: 'specialisationId', label: 'Specialization', value: filters.specialisationId === 'none' ? 'Not mapped yet' : (filters.specialisationId ? specName(specTree, filters.specialisationId) || 'Selected' : ''), onRemove: () => removeFilter({ specialisationId: '' }) },
+    // "s:<name>" / "t:<text>" carry their own name; a list id is looked up (utils/specFilter.js)
+    { key: 'specialisationId', label: 'Specialization', value: filters.specialisationId ? String(filters.specialisationId).split(/,(?!\s)/).map((v) => (v === 'none' ? 'Not given' : /^[st]:/.test(v) ? v.slice(2) : specName(specTree, v) || 'Selected')).join(', ') : '', onRemove: () => removeFilter({ specialisationId: '' }) },
   ];
 
   // SAVED VIEWS: the whole screen state, per user. §8.5 presets: Urgent,
