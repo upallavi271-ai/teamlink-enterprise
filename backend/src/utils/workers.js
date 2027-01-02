@@ -600,7 +600,9 @@ async function attributedApplications(user, q, { scope, dir } = {}) {
     people[role] = (await Promise.all(MPW.parseMulti(want[role]).map((v) => resolvePersonValue(v, d)))).filter(Boolean);
   }
   const and = [scope || applicationWhere(user)];
-  roles.forEach((role) => and.push(people[role].length ? { OR: people[role].map((p) => attributionWhere(role, p)) } : attributionWhere(role, null)));
+  // The database narrowing must never drop a row the rule below would give the person. A Team Lead also comes from the seat of the work
+  // (Education teams, the adder's own lead), which no stored column says, so a named TL is decided by the rule alone (2027-01-02).
+  roles.forEach((role) => { if (role === 'TL' && people[role].length) return; and.push(people[role].length ? { OR: people[role].map((p) => attributionWhere(role, p)) } : attributionWhere(role, null)); });
   if (want.positionCode) and.push(seatWhere(want.positionCode));
   const rows = await prisma.application.findMany({ where: { AND: and }, select: ATTR_SELECT });
   const SN = require('./sameName'); // eslint-disable-line global-require
@@ -613,6 +615,29 @@ async function attributedApplications(user, q, { scope, dir } = {}) {
     return true;
   }).map((a) => ({ id: a.id, candidateId: a.candidateId, requirementId: a.requirementId, stage: a.stage }));
   return { ids: new Set(apps.map((a) => a.id)), apps, people };
+}
+
+// WHO EACH APPLICATION IS CREDITED TO, by the person filters' own rule, for all of them at once: a filter's number is then counted the way
+// its list is made (2027-01-02: a name showed 2333 and listed 845). Kept for a minute; an older copy answers while a new one is built.
+const CREDITED = { map: null, at: 0, job: null };
+async function creditedPeople() {
+  const age = Date.now() - CREDITED.at;
+  if (CREDITED.map && age < 60 * 1000) return CREDITED.map;
+  if (!CREDITED.job) {
+    CREDITED.job = (async () => {
+      const d = await loadDirectory();
+      const rows = await prisma.application.findMany({ select: ATTR_SELECT });
+      const map = new Map();
+      rows.forEach((a) => {
+        const at = attribute(a.requirement, a.followUps, a.stageEvents, d.person);
+        map.set(a.id, { recruiter: at.recruiter && at.recruiter.label, tl: at.tl && at.tl.label, bde: at.bde && at.bde.label });
+      });
+      CREDITED.map = map; CREDITED.at = Date.now();
+      return map;
+    })().finally(() => { CREDITED.job = null; });
+    CREDITED.job.catch(() => {});
+  }
+  return CREDITED.map && age < 10 * 60 * 1000 ? CREDITED.map : CREDITED.job;
 }
 
 // Historical counts per person (Recruiter & BDE "Show former"): the
@@ -909,7 +934,7 @@ module.exports = {
   EDU_SEAT_TEAMS, eduTeamOfSeat,
   ROLES, ROLE_LABEL, LEFT_STATUSES, REAL_EVENT, ATTR_SELECT,
   clean, nameKey, seatRole, roleOfLabel, realActor,
-  makeResolver, loadDirectory, resolvePersonValue, nameVariantsFor, shortFormFits, shortFormOf, partOfName,
+  makeResolver, loadDirectory, resolvePersonValue, nameVariantsFor, shortFormFits, shortFormOf, partOfName, creditedPeople,
   attribute, creditAt, joinCredit, joinCreditTime, teamLeadOf, selectedAt, sourcedBy, stepAt, attributionWhere, seatWhere, seatCodes, personQuery, hasPersonQuery,
   attributedApplications, attributedCounts, listWorkers,
 };

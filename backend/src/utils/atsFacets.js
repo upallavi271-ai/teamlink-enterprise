@@ -24,7 +24,7 @@
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const { requirementStatusLabel } = require('./atsVocab');
-const { hasPersonQuery, attributedApplications } = require('./workers');
+const { hasPersonQuery, attributedApplications, creditedPeople } = require('./workers');
 const { labelBdeOptions } = require('./bdeSeats');
 
 const without = (q, keys) => {
@@ -309,19 +309,24 @@ async function candidateFacets(user, q0) {
   };
   const facets = {};
   const fxDefs = FX.facetDefs(user);
+  // (if that ever fails the panel still opens, with the names the rows show)
+  const credited = FX.rightsOf(user).internal ? await creditedPeople().catch((e) => { console.error('[facets] credited people:', e.message); return null; }) : null;
   for (const f of CAND_FACETS) {
     // eslint-disable-next-line no-await-in-loop
     const hit = await hitsWithout(f.key === 'recruiter' ? ['recruiter', 'positionCode'] : [f.key]);
     const counts = new Map();
     const labels = new Map();
-    const seen = f.perPerson ? new Set() : null;
+    // Recruiter / TL / BDE: counted by the rule that lists them (who the work is credited to), not by the name the row shows today
+    const byCredit = f.person && credited;
+    const seen = f.perPerson || (byCredit && q.view === 'master') ? new Set() : null;
     hit.forEach((r) => {
-      const got = f.get(r);
+      const who = byCredit ? (credited.get(r.id) || {})[f.key] : null;
+      const got = byCredit ? (who ? `name:${who}` : null) : f.get(r);
       (Array.isArray(got) ? got : [got]).forEach((v) => {
         if (v === null || v === undefined || v === '') return;
         if (seen) { const k = `${v}|${r.candidateId}`; if (seen.has(k)) return; seen.add(k); }
         counts.set(v, (counts.get(v) || 0) + 1);
-        if (f.label && !labels.has(v)) labels.set(v, f.label(r) || String(v));
+        if (f.label && !labels.has(v)) labels.set(v, byCredit ? who : f.label(r) || String(v));
       });
     });
     // Source takes several values (?source=a,b): each chosen one stays listed, so it can be seen and unticked.
