@@ -28,6 +28,7 @@ import LopBreakdown, { LopLink } from './LopBreakdown.jsx';
 import SalaryBreakdown from './SalaryBreakdown.jsx';
 // The payslip of the row, opened from the row itself (founder 2026-12-15: no separate Payslips tab for the payroll desk)
 import PayslipView from './PayslipView.jsx';
+import PayslipMail from './PayslipMail.jsx';
 
 // Paise are shown when there are any (pay-register months are worked out to the paisa, 2026-10-28).
 const inr0 = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`; };
@@ -169,6 +170,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
   const [histId, setHistId] = useState(null); // the history drawer
   const [lopId, setLopId] = useState(null); // the LOP dates drawer
   const [slipId, setSlipId] = useState(null); // the payslip window
+  const [mailOpen, setMailOpen] = useState(false); // Email payslips
   const [changesKey, setChangesKey] = useState(0);
 
   function load() {
@@ -281,6 +283,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
       <Panel style={{ marginTop: 16 }}>
         <PanelHead title={`Salaries — ${monthHeading(month)}`}>
           {a.prepare && <button className="btn btn-sm btn-primary" disabled={!!busy} title={entries.length ? 'Work out the month again from the salary structures and attendance (records already submitted stay as they are)' : 'Work out every salary for this month'} onClick={recalc}>{busy === 'Calculate' ? 'Calculating…' : 'Calculate'}</button>}
+          {a.edit && ['APPROVED', 'SYNCED_TO_ACCOUNTS', 'PAID'].some((s) => count(s)) && <button className="btn btn-sm" disabled={!!busy} title="Send each person their own approved payslip by email (PDF)" onClick={() => setMailOpen(true)}>Email payslips</button>}
           {a.export && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} onClick={() => exportAs('xlsx')}>Export Excel</button>}
           {a.export && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} onClick={() => exportAs('csv')}>Export CSV</button>}
           {a.export && a.post && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} title="The bank upload sheet (.xls). Pick a salary date below to get only those people." onClick={bankFile}>Bank file</button>}
@@ -428,6 +431,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
       <ChangesInRun month={month} reloadKey={reloadKey + changesKey + (data ? data.entries.length : 0)} />
       {detail && <EntryDetail id={detail} onClose={() => setDetail(null)} />}
       {slipId && <PayslipView payslipId={slipId} onClose={() => setSlipId(null)} />}
+      {mailOpen && <PayslipMail month={month} monthText={monthHeading(month)} preselect={chosen.map((e) => e.employeeId)} onClose={() => setMailOpen(false)} />}
       {editId && (
         <PayrollEditor
           entryId={editId} canAdjust={!!a.edit}

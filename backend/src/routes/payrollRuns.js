@@ -54,6 +54,7 @@ const { logAudit } = require('../utils/audit');
 const { monthLabel } = require('../utils/attendanceMath');
 const { NOT_SYSTEM_EMPLOYEE } = require('../utils/systemAccounts');
 const E = require('../utils/payrollEngine');
+const PSM = require('../utils/payslipMail');
 const PC = require('../utils/payrollCycle');
 const S = require('../utils/payrollSync');
 // S3 (2026-10-05): ONE journal per payroll month (utils/payrollPosting.js).
@@ -85,7 +86,7 @@ function sendTable(res, format, filename, headers, rows, sheet) {
   return res.send(toCsv(headers, rows));
 }
 
-module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) {
+module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere, payslipPayload }) {
   async function accessOf(req) {
     if (req.payrollAccess) return req.payrollAccess;
     const u = req.user;
@@ -262,6 +263,28 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     res.setHeader('X-Bank-People', String(rows.length));
     res.setHeader('X-Bank-Missing', String(rows.filter((r) => !r[1] || !r[6]).length));
     return res.send(BANK.uploadXls(rows));
+  });
+
+  // PAYSLIPS BY EMAIL (utils/payslipMail.js). The Payroll edit right: the people who can already open every payslip in their scope.
+  router.get('/runs/:month/payslip-mail', need('edit'), async (req, res) => {
+    const month = req.params.month;
+    if (!E.isMonth(month)) return res.status(400).json({ error: 'month is required (YYYY-MM)' });
+    const cfg = await require('../utils/mailer').emailConfig();
+    return res.json({ ...(await PSM.list(month, payrollEmployeeWhere(req))), mail: { ready: cfg.configured, reason: cfg.configured ? null : cfg.reason } });
+  });
+
+  router.post('/runs/:month/payslip-mail', need('edit'), async (req, res) => {
+    const month = req.params.month;
+    if (!E.isMonth(month)) return res.status(400).json({ error: 'month is required (YYYY-MM)' });
+    const cfg = await require('../utils/mailer').emailConfig();
+    if (!cfg.configured) return res.status(400).json({ error: `Email is not set up: ${cfg.reason}` });
+    const asked = new Set(Array.isArray(req.body && req.body.employeeIds) ? req.body.employeeIds.map(String) : []);
+    const ids = (await PSM.list(month, payrollEmployeeWhere(req))).people.filter((p) => asked.has(p.employeeId) && p.email).map((p) => p.employeeId);
+    if (!ids.length) return res.status(400).json({ error: 'Tick at least one person who has an approved payslip and an email address.' });
+    const job = PSM.start(month, ids, actor(req), payslipPayload);
+    if (!job) return res.status(409).json({ error: 'Payslips of this month are being sent right now. Wait until that finishes.' });
+    await logAudit({ userId: req.user.id, action: 'Payslip emails started', entity: 'EmployeePayrollRun', toValue: `${month} - ${ids.length} person(s)` });
+    return res.status(202).json({ job });
   });
 
   router.get('/runs/:month/export', need('export'), async (req, res) => {

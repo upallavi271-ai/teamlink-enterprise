@@ -1009,7 +1009,7 @@ router.get('/payslips/:id/pdf', async (req, res) => {
 // SPEC B — per-employee payroll records, attendance input, approval, sync to
 // Accounts, mark paid and the compliance report (routes/payrollRuns.js).
 require('./payrollCycle')(router, { payrollEmployeeWhere });
-require('./payrollRuns')(router, { payrollEmployeeWhere });
+require('./payrollRuns')(router, { payrollEmployeeWhere, payslipPayload }); // payslipPayload: the emailed payslip is the downloaded one
 
 module.exports = router;
 module.exports.payslipPayload = payslipPayload;
