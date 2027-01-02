@@ -33,7 +33,7 @@ router.post('/import', rawUpload, wrap(async (req) => {
     recruiterIds: String(req.query.recruiters || '').split(',').map((x) => x.trim()).filter(Boolean),
   });
   if (!dryRun && out.status < 300) {
-    await importFiles.keep({ user: req.user, data, filename: String(req.query.name || 'call sheet'), kind: 'call-list', label: 'Call list', counts: { create: out.body.usable || 0, update: 0, duplicate: out.body.duplicate || 0 } });
+    await importFiles.keep({ user: req.user, data, filename: String(req.query.name || 'call sheet'), kind: 'call-list', label: 'Call list', batchId: out.body.id, counts: { create: out.body.usable || 0, update: 0, duplicate: out.body.duplicate || 0 } });
   }
   return out;
 }));

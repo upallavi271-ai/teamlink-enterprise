@@ -2336,7 +2336,8 @@ router.get('/import/history', guarded(async (req, res) => {
 async function keptFile(req) {
   const f = await importFiles.fileFor(req.user, req.params.id);
   if (!f) throw new HttpError(404, { error: 'That file was not found.' });
-  if (!f.data && !f.list) throw new HttpError(410, { error: 'That file is no longer on the server.' });
+  if (f.empty) throw new HttpError(410, { error: 'The records of this import were deleted, or are not in your area now.' });
+  if (!f.data && !f.list && !f.table) throw new HttpError(410, { error: 'That file is no longer on the server.' });
   return f;
 }
 router.get('/import/files/:id/view', guarded(async (req, res) => {
@@ -2349,13 +2350,14 @@ router.get('/import/files/:id/view', guarded(async (req, res) => {
 }));
 router.get('/import/files/:id', guarded(async (req, res) => {
   const f = await keptFile(req);
-  if (!f.data) throw new HttpError(404, { error: 'These were separate files. Open the list instead.' });
-  await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Imported file downloaded', entity: 'ImportFileAccess', entityId: f.id, toValue: f.name });
+  if (f.list) throw new HttpError(404, { error: 'These were separate files. Open the list instead.' });
+  const out = importFiles.download(f);
+  await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Imported file downloaded', entity: 'ImportFileAccess', entityId: f.id, toValue: out.name });
   res.setHeader('Content-Type', 'application/octet-stream'); // always a download, never a page
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Disposition', `attachment; filename="${f.name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
-  return res.send(f.data);
+  res.setHeader('Content-Disposition', `attachment; filename="${out.name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(out.name)}`);
+  return res.send(out.data);
 }));
 
 // ---- BATCHES: list + Undo import (24 h) -----------------------------------------

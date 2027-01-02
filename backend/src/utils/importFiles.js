@@ -12,6 +12,8 @@
 //   fileFor()    one file, for the person who imported it, the one who approved it, or an Admin / Super Admin. Anybody else: not found.
 //   view()       its first rows as plain text, for "Open".
 //
+// An import from before this day has no file: what it wrote is made into a sheet again (utils/importRebuild.js), and is marked so.
+//
 // WHERE. No schema change: one AuditLog row per file (entity 'ImportFile', entityId = the file's id, field = the import batch it made), the bytes in
 // utils/atsIoStore.js imports/<id>.bin - a private folder, in the nightly backup, never served as a static file.
 // ---------------------------------------------------------------------------
@@ -19,6 +21,7 @@ const XLSX = require('xlsx');
 const prisma = require('../db');
 const store = require('./atsIoStore');
 const { logAudit } = require('./audit');
+const rebuild = require('./importRebuild');
 
 const ENTITY = 'ImportFile';
 const VIEW_ROWS = 500;
@@ -112,12 +115,14 @@ async function history(user, { limit = 200 } = {}) {
 
   const out = [];
   const seen = new Set(); // batch ids and file ids already shown
-  const add = (r, { label, file, counts, batchId, fileId = null, size = 0, list = false }) => {
+  const add = (r, { label, file, counts, batchId, fileId: id = null, size = 0, list = false }) => {
     const b = batchId ? batchRow.get(batchId) : null;
     const v = b ? batches.view(b) : null;
+    const gone = !!(v && v.undone); // undone: what it added was deleted again
+    const fileId = id || (batchId && !gone && rebuild.kept(batchId) ? batchId : null);
     const mayUndo = !!v && v.canUndo && (isAdminLike(user) || v.byId === user.id);
     out.push({
-      key: fileId || batchId || r.id, at: r.createdAt, label, file: cleanName(file), by: r.actorName, mine: r.userId === user.id, fileId, size, list,
+      key: fileId || batchId || r.id, at: r.createdAt, label, file: cleanName(file), by: r.actorName, mine: r.userId === user.id, fileId, rebuilt: !!fileId && !id, size, list,
       created: counts ? counts.create : v && v.created, updated: counts ? counts.update : v && v.updated, duplicates: counts ? counts.duplicate : null,
       errors: counts ? counts.error : null, batchId: v ? v.id : null, records: v ? v.records : 0, canUndo: mayUndo,
       undone: !!(v && v.undone) || (!!batchId && undone.has(batchId)),
@@ -140,6 +145,15 @@ async function history(user, { limit = 200 } = {}) {
   });
   // a batch with no import row of its own (a row somebody corrected by hand)
   batchRow.forEach((r, id) => { if (!seen.has(id) && (all || r.userId === user.id)) add(r, { label: json(r.toValue).label, file: r.fromValue, counts: null, batchId: id }); });
+  // call sheets and follow-up lines from before this day left no row of their own in the log
+  const same = new Set(files.map((r) => `${r.userId}|${r.fromValue}`));
+  (await rebuild.others(user, all)).forEach((o) => {
+    if (have.has(o.id) || (/^(fl-|cl_)/.test(o.id) && same.has(`${o.userId}|${cleanName(o.file)}`) && files.some((r) => r.fromValue === cleanName(o.file) && Math.abs(r.createdAt - o.at) < 10 * 60000))) return;
+    out.push({
+      key: o.id, at: o.at, label: o.label, file: cleanName(o.file), by: o.by, mine: o.userId === user.id, fileId: o.id, rebuilt: true, size: 0, list: false,
+      created: o.created, updated: 0, duplicates: null, errors: null, batchId: null, records: 0, canUndo: false, undone: false,
+    });
+  });
   out.sort((a, b) => new Date(b.at) - new Date(a.at));
   return { all, imports: out.slice(0, take), more: out.length > take };
 }
@@ -147,7 +161,7 @@ async function history(user, { limit = 200 } = {}) {
 // ---- one file ---------------------------------------------------------------------
 async function fileFor(user, id) {
   const row = id ? await prisma.auditLog.findFirst({ where: { entity: ENTITY, entityId: String(id) } }) : null;
-  if (!row) return null;
+  if (!row) return rebuild.open(user, id);
   let may = row.userId === user.id || isAdminLike(user);
   if (!may && row.field) may = !!(await prisma.auditLog.findFirst({ where: { entity: 'ImportBatch', entityId: row.field, userId: user.id }, select: { id: true } }));
   if (!may) return null;
@@ -162,6 +176,13 @@ async function fileFor(user, id) {
 // The first rows as text. Only what is shown is read, so a big sheet does not hold the server.
 function view(file, asked) {
   if (file.list) return { name: file.name, files: file.list };
+  if (file.table) {
+    const t = file.table;
+    return {
+      name: file.name, rebuilt: true, hidden: t.hidden || 0, gone: t.gone || 0, sheets: [t.name], sheet: t.name, more: t.rows.length > VIEW_ROWS,
+      rows: [t.head, ...t.rows.slice(0, VIEW_ROWS)].map((r) => r.map((v) => String(v).slice(0, 300))),
+    };
+  }
   const buf = file.data;
   const binary = buf.slice(0, 2).toString('latin1') === 'PK' || buf.slice(0, 4).toString('hex') === 'd0cf11e0';
   const opts = { sheetRows: VIEW_ROWS + 2, cellDates: false };
@@ -178,4 +199,12 @@ function view(file, asked) {
   };
 }
 
-module.exports = { ENTITY, keep, stage, keepStaged, history, fileFor, view, cleanName };
+// What Download gives: the file as it was, or the sheet made again from the records.
+function download(file) {
+  if (file.data) return { name: file.name, data: file.data };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([file.table.head, ...file.table.rows]), file.table.name);
+  return { name: `${cleanName(file.name).replace(/\.(xlsx|xlsm|xls|csv|ods)$/i, '')} - records.xlsx`, data: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) };
+}
+
+module.exports = { ENTITY, download, keep, stage, keepStaged, history, fileFor, view, cleanName };

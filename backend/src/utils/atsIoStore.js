@@ -70,6 +70,8 @@ function readBin(kind, name) {
   return fs.readFileSync(f);
 }
 
+const has = (kind, id) => { const f = fileOf(kind, `${id}.json`); return !!f && fs.existsSync(f); };
+
 function remove(kind, name) {
   const f = fileOf(kind, name);
   if (f && fs.existsSync(f)) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
@@ -88,5 +90,5 @@ function sweep(kind, maxAgeMs) {
 }
 
 module.exports = {
-  ROOT, dir, newId, fileOf, writeJson, readJson, writeBin, readBin, remove, sweep,
+  ROOT, dir, newId, fileOf, writeJson, readJson, has, writeBin, readBin, remove, sweep,
 };

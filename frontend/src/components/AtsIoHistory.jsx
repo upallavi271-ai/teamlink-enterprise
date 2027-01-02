@@ -43,6 +43,11 @@ function FileView({ row, onBack, onDownload, busy }) {
           {d.sheets.map((n) => <button key={n} type="button" className={`atsio-fmt${n === d.sheet ? ' on' : ''}`} aria-pressed={n === d.sheet} onClick={() => open(n)}>{n}</button>)}
         </div>
       )}
+      {d && d.rebuilt && (
+        <div className="small-muted" style={{ marginBottom: 6 }}>
+          {['Original file was not saved. These are its records, as they are today.', d.hidden > 0 && `${d.hidden} not in your area now.`, d.gone > 0 && `${d.gone} deleted.`].filter(Boolean).join(' ')}
+        </div>
+      )}
       {d && d.rows && (rows.length === 0 && !head ? <div className="small-muted">This sheet is empty.</div> : (
         <div className="atsio-sheet"><table>
           <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>{/* eslint-disable-line react/no-array-index-key */}
@@ -95,7 +100,8 @@ export default function AtsIoHistory({ approver = false, onClose, onChanged }) {
   async function act(key, fn, okText) {
     setBusy(key); setMsg(null);
     try { const r = await fn(); setMsg({ ok: true, text: okText(r) }); load(); if (onChanged) onChanged(); } catch (e) {
-      const d = e.response?.data || {};
+      let d = e.response?.data || {};
+      if (d instanceof Blob) { try { d = JSON.parse(await d.text()); } catch { d = {}; } } // a download that was refused
       setMsg({ ok: false, text: `${d.error || 'That did not work.'}${d.changed ? ` (${d.changed.slice(0, 3).map((c) => `${c.name || c.model}: ${c.why}`).join('; ')})` : ''}` });
     } finally { setBusy(''); }
   }
@@ -106,7 +112,8 @@ export default function AtsIoHistory({ approver = false, onClose, onChanged }) {
   };
   const getFile = (b) => act(`f-${b.fileId}`, async () => {
     const res = await api.get(`/ats-io/import/files/${b.fileId}`, { responseType: 'blob' });
-    saveBlob({ data: res.data }, b.file); // the name as the person wrote it
+    const name = b.rebuilt ? `${b.file.replace(/\.(xlsx|xlsm|xls|csv|ods)$/i, '')} - records.xlsx` : b.file; // the name as the person wrote it
+    saveBlob({ data: res.data }, name);
   }, () => `Downloaded ${b.file}.`);
   const approve = (q) => act(`a-${q.id}`, () => api.post(`/ats-io/import/requests/${q.id}/approve`, {}), (r) => `Approved — ${r.data.totals.create} created, ${r.data.totals.update} updated.`);
   const reject = (q) => {
@@ -144,7 +151,7 @@ export default function AtsIoHistory({ approver = false, onClose, onChanged }) {
                       <td style={{ whiteSpace: 'nowrap' }}>{whenYear(b.at)}</td>
                       <td>
                         {b.fileId ? <button type="button" className="atsio-file" onClick={() => setOpenRow(b)}>{b.file}</button> : b.file}
-                        <div className="small-muted" style={{ fontSize: 11 }}>{b.label}</div>
+                        <div className="small-muted" style={{ fontSize: 11 }}>{b.rebuilt ? `${b.label} · from records` : b.label}</div>
                       </td>
                       {data.history.all && <td>{b.by}</td>}
                       <td>{b.undone ? <span className="small-muted">Undone</span> : resultOf(b)}</td>
@@ -152,7 +159,7 @@ export default function AtsIoHistory({ approver = false, onClose, onChanged }) {
                         <span className="atsio-acts">
                           {b.fileId && <button type="button" className="btn btn-sm" onClick={() => setOpenRow(b)}>Open</button>}
                           {b.fileId && !b.list && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => getFile(b)}>Download</button>}
-                          {!b.fileId && <span className="small-muted">File not kept</span>}
+                          {!b.fileId && !b.undone && <span className="small-muted">File not kept</span>}
                           {b.canUndo && !b.undone && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => undo(b)}>Undo</button>}
                         </span>
                       </td>
