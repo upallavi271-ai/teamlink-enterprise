@@ -1647,15 +1647,35 @@ function autoSyncMiddleware(req, res, next) {
   return next();
 }
 
+const DUE_LOOK_MS = 30 * 1000;
+// has a message's time arrived since the last pass? (10 seconds back: one saved while that pass was starting)
+async function anyNewlyDue(since, now = Date.now()) {
+  await ensure();
+  const [r] = await q('SELECT COUNT(*) AS n FROM "ScheduledReminder" WHERE "status" = \'planned\' AND "sendAt" > ? AND "sendAt" <= ?', new Date(since - 10 * 1000).toISOString(), new Date(now).toISOString());
+  return Number(r.n) > 0;
+}
+
 let TIMER = null;
 function startSweep() {
   if (sandboxOn() || TIMER) return;
   require('./typedSchedules').start(); // messages to a typed number, looked at every 30 seconds
   const ms = Number(process.env.REMINDER_SWEEP_MS || 5 * MIN);
   if (!ms) return;
-  const tick = () => run().then((r) => { if (r.sent || r.failed) console.log(`[scheduled-reminders] ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped`); }).catch((e) => console.error('[scheduled-reminders]', e.message)); // eslint-disable-line no-console
+  // ON THE CHOSEN TIME (2 Jan 2027: a message set for 10:02 went with the next 5-minute pass, up to 5 minutes late). Every 30 seconds a one-line look
+  // asks whether something has just become due; only then is a pass made early. The 5-minute pass stays as it was (retries, waiting ones, planning).
+  let passing = 0; // passes running now: the early look never starts a second one beside them
+  let seenTo = Date.now(); // messages due up to here have been looked at by a pass
+  const tick = () => {
+    if (passing && Date.now() - seenTo < ms) return null; // one pass at a time (a pass stuck for a whole round no longer holds the next one back)
+    passing += 1; seenTo = Date.now();
+    return run().then((r) => { if (r.sent || r.failed) console.log(`[scheduled-reminders] ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped`); }).catch((e) => console.error('[scheduled-reminders]', e.message)).finally(() => { passing -= 1; }); // eslint-disable-line no-console
+  };
   setTimeout(tick, 120000).unref?.();
   TIMER = setInterval(tick, ms);
+  const look = setInterval(() => {
+    if (!passing) anyNewlyDue(seenTo).then((due) => { if (due && !passing) tick(); }).catch((e) => console.error('[scheduled-reminders] due look:', e.message)); // eslint-disable-line no-console
+  }, DUE_LOOK_MS);
+  look.unref?.();
   if (TIMER.unref) TIMER.unref();
 }
 
@@ -1664,7 +1684,7 @@ module.exports = {
   SETTINGS_KEY, TEMPLATES_KEY, KINDS, CHANNELS, LANGS, TOKENS, TEMPLATE_KEYS, DEFAULTS, DEFAULT_STEPS, MAX_STEPS, MAX_TRIES, QUICK, UTILITY_TPL,
   loadSettings, saveSettings, loadTemplates, saveTemplates, computePlan, labelFor, buildMessage, channelsFor, languageOf, modeOf, eventOf,
   sync, panel, listForCandidate, suggest, previewOne, patchRow, addRow, cancelAll, saveDetails, sendNow, sendTest, run, digestBells, applyDeliveryStatus, upcoming, forInterview,
-  coversInterview, startSweep, autoSyncMiddleware, summaryOf, rowsOf, infoOf, saveInfo, ensure, accessOf, cleanInfo, stepKeyOf, istDay,
+  coversInterview, startSweep, anyNewlyDue, autoSyncMiddleware, summaryOf, rowsOf, infoOf, saveInfo, ensure, accessOf, cleanInfo, stepKeyOf, istDay,
   // for utils/scheduledMessages.js (the person's own scheduled messages share this table and this worker)
   emailInstead,
   internals: {
