@@ -405,7 +405,7 @@ async function reportDrop(recordId, body, actor, { from, ctx = {} } = {}) {
   await ready();
   const rec = await get(recordId);
   if (!rec) throw new Bad('That joining record was not found.', 404);
-  if (rec.hiringType === 'TeamLink Internal Hire') throw new Bad('An internal hire who leaves is an HRMS exit (resignation), not a client drop. Use the exit steps in HRMS.', 409);
+  if (rec.hiringType === 'TeamLink Internal Hire') throw new Bad('An internal hire who leaves is an HRMS exit (resignation), not a client drop. Do the exit in HRMS: ATS then shows Dropped by itself within a few minutes.', 409);
   if (rec.status === 'Dropped') throw new Bad('A drop is already recorded for this candidate. Use "Correct the drop details" to change it.', 409);
   const b = body || {};
   const f = checkDropInput(rec, b);
