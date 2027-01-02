@@ -47,7 +47,7 @@ import '../components/jobs/jobs.css';
 import '../components/jobs/reqrole.css';
 import { ClientPausedBadge } from '../components/clients/ClientLifecycle.jsx';
 import {
-  StatusTabs, ListToolbar, FacetSelect, PanelField, useFacets,
+  StatusTabs, ListToolbar, FacetSelect, PanelField, useFacets, clientAndInternal,
 } from '../components/ui/ListPageHeader.jsx';
 import { deadlineInfo, DEADLINE_LABEL } from '../components/jobs/deadline.js';
 import { useSpecTree, specName, qualName } from '../utils/specMaster'; // spec D
@@ -1089,7 +1089,7 @@ export default function Requirements() {
       {role !== 'accounts' && <FacetSelect multi stacked label="Specialization" allLabel="All specializations" value={filters.specialisationId} options={fo('specialisationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ specialisationId: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="Qualification" allLabel="All qualifications" value={filters.qualificationId} options={fo('qualificationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ qualificationId: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="Designation" allLabel="All designations" value={filters.title} options={fo('title')} loading={facetsLoading} onChange={(v) => setDraftFilter({ title: v })} />}
-      {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
+      {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={clientAndInternal(facets.type)} hideZero={false} onChange={(v) => setDraftFilter({ type: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
       <FacetSelect multi stacked label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
       {role !== 'accounts' && <FacetSelect multi stacked label="Job's own location" allLabel="All, as typed on the job" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}

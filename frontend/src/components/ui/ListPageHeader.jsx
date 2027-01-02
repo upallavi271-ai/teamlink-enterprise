@@ -158,16 +158,21 @@ export function ListFooter({
   );
 }
 
+// "Client / Internal" always offers BOTH, the empty one with 0 (owner 2027-01-02: "Internal 0 ani pettu"). Used with hideZero={false};
+// [] until the counts have arrived, so nothing false is shown while loading.
+export const clientAndInternal = (list) => (list ? [['client', 'Client'], ['internal', 'Internal']]
+  .map(([value, label]) => list.find((o) => String(o.value) === value) || { value, label, count: 0 }) : []);
+
 // A select whose options carry counts — "Orbit Software (12)". Options with
 // 0 are never offered (except the chosen one, so it can be seen and removed);
 // with nothing to choose the control is not drawn at all.
 // "All specializations (1,234)" (2026-11-18): the first option carries the OVERALL count - the counts of every option added up (or `total`
 // when the page passes the server's own total) - so every department / specialization / designation / qualification list shows it.
 export function FacetSelect({
-  label, value, onChange, options, allLabel, loading = false, style, title, total, multi = false, stacked = false, totalLine = '', parts = null,
+  label, value, onChange, options, allLabel, loading = false, style, title, total, multi = false, stacked = false, totalLine = '', parts = null, hideZero = true,
 }) {
   // several values at once (founder 2026-11-20): a list whose server takes a comma list of values passes `multi`
-  if (multi) return <MultiSelect label={label} value={value} onChange={onChange} options={options} allLabel={allLabel} loading={loading} title={title} stacked={stacked} totalLine={totalLine} parts={parts} />;
+  if (multi) return <MultiSelect label={label} value={value} onChange={onChange} options={options} allLabel={allLabel} loading={loading} title={title} stacked={stacked} totalLine={totalLine} parts={parts} hideZero={hideZero} />;
   const list = (options || []).filter((o) => Number(o.count) > 0 || String(o.value) === String(value || ''));
   if (!list.length && !value) return loading ? <span className="lph-facet lph-facet-loading">{label}…</span> : null;
   const counted = list.some((o) => o.count !== undefined && o.count !== null);

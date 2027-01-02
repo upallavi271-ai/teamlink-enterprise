@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FacetSelect, PanelField, useFacets } from '../ui/ListPageHeader.jsx';
+import { clientAndInternal, FacetSelect, PanelField, useFacets } from '../ui/ListPageHeader.jsx';
 import Combo from '../Combo.jsx';
 import { priorityLabel } from '../jobs/reqFormat.jsx';
 
@@ -62,7 +62,7 @@ export default function ReqFilterRow({
       <FacetSelect multi stacked label="Specialization" allLabel="All specializations" value={val('specialisationId')} options={fo('specialisationId')} loading={loading} onChange={(v) => set('specialisationId', v)} />
       <FacetSelect multi stacked label="Qualification" allLabel="All qualifications" value={val('qualificationId')} options={fo('qualificationId')} loading={loading} onChange={(v) => set('qualificationId', v)} />
       <FacetSelect multi stacked label="Designation" allLabel="All designations" value={val('title')} options={fo('title')} loading={loading} onChange={(v) => set('title', v)} />
-      {showHiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={val('hiring')} options={fo('type')} onChange={(v) => set('hiring', v)} />}
+      {showHiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={val('hiring')} options={clientAndInternal(facets.type)} hideZero={false} onChange={(v) => set('hiring', v)} />}
       <FacetSelect multi stacked label="Status" allLabel="All status" value={val('reqStatus')} options={fo('status')} onChange={(v) => set('reqStatus', v)} />
       <FacetSelect multi stacked label="Priority" allLabel="All priority" value={val('priority')} options={priorityOptions} onChange={(v) => set('priority', v)} />
       <FacetSelect multi stacked label="State" allLabel="All states" value={val('clientState')} options={fo('clientState')} onChange={(v) => set('clientState', v)} />
