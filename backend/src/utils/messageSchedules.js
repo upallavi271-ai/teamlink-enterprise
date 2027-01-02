@@ -1806,12 +1806,16 @@ async function sendTest(user, b = {}) {
   // an approved WhatsApp template goes AS that template with its blanks filled, the way a scheduled send does it (2 Jan 2027: without this every
   // test of an approved template was refused by Meta, "number of parameters does not match")
   const wa = channel === 'WhatsApp' && pk.t ? TP.waSpec(pk.t, tk) : null;
+  // own words to a number that has not written to us today: inside the approved general-purpose template (utils/ownWords.js), or Meta drops them
+  const own = channel === 'WhatsApp' && !pk.t && !(await require('./waNumbers').windowOpenSystem(to).catch(() => false)) // eslint-disable-line global-require
+    ? await require('./ownWords').carrier(text) : null; // eslint-disable-line global-require
   const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk, blankVals); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })()
-    : wa ? { kind: 'bulk', vars: wa.vars, template: { name: wa.name, language: wa.language } } : {};
+    : wa ? { kind: 'bulk', vars: wa.vars, template: { name: wa.name, language: wa.language } }
+      : own ? { kind: 'bulk', vars: own.vars, template: { name: own.name, language: own.language } } : {};
   const subj = pk.t ? TP.render(b.subject || 'A message from TeamLink', tk) : (b.subject || 'A message from TeamLink');
   const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${subj}`, text, ...extra, meta: { audience: 'test', ...(pk.t ? { template: pk.t.name } : {}) } }); // eslint-disable-line global-require
   await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message test sent', entity: 'User', entityId: user.id, toValue: `${channel} to a typed address: ${r.ok ? 'sent' : r.error || 'not sent'}` }).catch(() => {});
-  return r.ok ? { status: 200, ok: true, message: `Test sent on ${channel}.${channel === 'WhatsApp' ? ' (WhatsApp delivers a plain message only to a number that wrote to the company number in the last 24 hours.)' : ''}` } : { status: 502, error: `The test was not sent: ${r.error || 'the provider refused it'}.` };
+  return r.ok ? { status: 200, ok: true, message: `Test sent on ${channel}.${own ? ' It starts with "Hello from TeamLink Consultants."' : channel === 'WhatsApp' && !wa ? ' (WhatsApp delivers a plain message only to a number that wrote to the company number in the last 24 hours.)' : ''}` } : { status: 502, error: `The test was not sent: ${r.error || 'the provider refused it'}.` };
 }
 // THE PICKERS of the create screen: the requirements, recruiters, teams and clients of the people this login may see, with counts
 async function pickers(user) {

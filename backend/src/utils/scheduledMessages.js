@@ -554,7 +554,7 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   // the provider is about to be called: from here a crash means "it may have gone", and it is never sent again by itself
   await x('UPDATE "ScheduledReminder" SET "providerCallAt" = ? WHERE "id" = ?', nowIso(), r.id);
   try {
-    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : utilityFor(g, ctx), sys);
+    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : utilityFor(g, ctx) || (sys ? null : await require('./ownWords').carrier(text)), sys); // eslint-disable-line global-require
     else if (r.channel === 'SMS') {
       const proven = await I.smsProven();
       const to = core.normalizeMobile(cand.phone);

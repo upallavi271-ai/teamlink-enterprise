@@ -136,7 +136,7 @@ export default function CreateSchedule() {
   async function scheduleTyped() {
     setBusy(true); setMsg(null);
     try {
-      const r = await api.post('/ats/scheduled-messages/typed', { name: typedName, to: typedTo, templateKey: tplKeyOf(f.template), date: f.startDate, time: f.startTime });
+      const r = await api.post('/ats/scheduled-messages/typed', { name: typedName, to: typedTo, templateKey: tplKeyOf(f.template), body: f.body, date: f.startDate, time: f.startTime });
       setMsg({ ok: true, text: r.data.message }); loadTyped();
     } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'Could not schedule. Please try again.' }); } finally { setBusy(false); }
   }
@@ -154,7 +154,9 @@ export default function CreateSchedule() {
     f.channel !== 'WhatsApp' && 'A typed number works for WhatsApp only.',
     !typedName.trim() && 'Type the name.',
     typedTo.replace(/\D/g, '').length < 10 && 'Type the 10 digit mobile number.',
-    !tplApproved && 'Pick a template marked "Meta approved".',
+    tplKeyOf(f.template) && !tplApproved && 'Pick a template marked "Meta approved".',
+    !tplKeyOf(f.template) && !f.body.trim() && 'Type the message.',
+    !tplKeyOf(f.template) && f.body.trim().length > 900 && 'Keep the message under 900 characters.',
     // no "at least 5 minutes ahead" here (that rule is for candidate schedules): the server refuses a past time or one outside the sending hours
   ] : [
     !f.name.trim() && 'Give the schedule a name.',
@@ -478,6 +480,9 @@ export default function CreateSchedule() {
           <section className="csx-card" ref={previewRef}>
             <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
             <PhonePreview channel={f.channel} words={filled} subject={fillFor(f.subject, shownCtx)} time={f.startTime} to={shownCtx.name} />
+            {f.channel === 'WhatsApp' && !tplKeyOf(f.template) && !!f.body.trim() && (
+              <p className="csx-help">If they have not messaged us today, it starts with “Hello from TeamLink Consultants.” and ends with “Reply STOP to stop these messages.”</p>
+            )}
             {!byPhone && (
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
