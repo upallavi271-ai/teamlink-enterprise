@@ -677,7 +677,13 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   });
 
   // The attribution filters: the exact match.
-  const keyIs = (p, want) => !!p && (Array.isArray(want) ? want.includes(p.key) : p.key === want);
+  // one person per name (utils/sameName.js): "A. Jagadeesh" and "A.Jagadeesh" were two rows and two lines
+  const SN = require('../utils/sameName'); // eslint-disable-line global-require
+  const swapped = SN.onePerName([...apps, ...reqMap.values()], ['recruiter', 'tl', 'stl', 'bde'], (x) => x);
+  const askedName = (w) => (w.startsWith('n:') ? w.slice(2) : ((w.startsWith('u:') && userById.get(w.slice(2))) || {}).name);
+  // the picked key, the key it was folded into, or the same name written another way (never another login)
+  const keyIs = (p, want) => !!p && [].concat(want).some((w) => p.key === w || p.key === swapped.get(w)
+    || (!(p.userId && w.startsWith('u:')) && !!askedName(w) && SN.key(askedName(w)) === SN.key(p.label)));
   let list = apps;
   if (f.recruiter) list = list.filter((x) => keyIs(x.recruiter, f.recruiter));
   if (f.tl) list = list.filter((x) => keyIs(x.tl, f.tl));
@@ -2622,6 +2628,7 @@ router.get('/options', VIEW, guarded(async (req, res) => {
   appSources.forEach((g) => addSource(sourceOf(g)));
   candSources.forEach((g) => addSource(sourceOf({ candidate: g })));
   const listOf = (m) => [...m.entries()].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+  const peopleOf = (m) => listOf(require('../utils/sameName').onePerLine(m)); // eslint-disable-line global-require -- one line per name
 
   res.json({
     departments: [...new Set(allReqs.map((r) => r.department).filter(Boolean))].sort(),
@@ -2630,10 +2637,10 @@ router.get('/options', VIEW, guarded(async (req, res) => {
       id: r.id, label: `${r.reqCode ? `${r.reqCode} · ` : ''}${r.title}${r.internal ? '' : ` — ${(r.client && r.client.name) || ''}`}`,
     })).sort((a, b) => a.label.localeCompare(b.label)),
     // A recruiter is offered themselves and nobody else (utils/ownOnly.js).
-    recruiters: OWN.isOwnOnly(req.user) ? OWN.onlySelf(req.user, listOf(recruiters), (o) => o.id) : isBdeTeam(req.user) ? [] : listOf(recruiters),
-    tls: OWN.isOwnOnly(req.user) || isBdeTeam(req.user) ? [] : listOf(tls),
-    stls: OWN.isOwnOnly(req.user) || isBdeTeam(req.user) ? [] : listOf(stls),
-    bdes: OWN.isOwnOnly(req.user) || (isBdeTeam(req.user) && !require('../utils/scope').isBdeTl(req.user)) ? [] : await require('../utils/bdeSeats').labelBdeOptions(listOf(bdes)), // eslint-disable-line global-require
+    recruiters: OWN.isOwnOnly(req.user) ? OWN.onlySelf(req.user, peopleOf(recruiters), (o) => o.id) : isBdeTeam(req.user) ? [] : peopleOf(recruiters),
+    tls: OWN.isOwnOnly(req.user) || isBdeTeam(req.user) ? [] : peopleOf(tls),
+    stls: OWN.isOwnOnly(req.user) || isBdeTeam(req.user) ? [] : peopleOf(stls),
+    bdes: OWN.isOwnOnly(req.user) || (isBdeTeam(req.user) && !require('../utils/scope').isBdeTl(req.user)) ? [] : await require('../utils/bdeSeats').labelBdeOptions(peopleOf(bdes)), // eslint-disable-line global-require
     locations: [...new Set(reqs.map((r) => r.location).filter((l) => clean(l)))].sort(),
     sources: [...sources.values()].sort((a, b) => a.localeCompare(b)),
     statuses: [

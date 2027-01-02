@@ -580,7 +580,7 @@ export default function Requirements() {
     { key: 'to', label: 'Created to', value: filters.to, onRemove: () => removeFilter({ to: '' }) },
     { key: 'deadline', label: 'Deadline', value: DEADLINE_LABEL[filters.deadline] || '', onRemove: () => removeFilter({ deadline: '' }) },
     { key: 'dstatus', label: 'Status', value: filters.dstatus ? (jobStatusByKey(filters.dstatus)?.label || filters.dstatus) : '', onRemove: () => removeFilter({ dstatus: '' }) },
-    { key: 'qualificationId', label: 'Qualification', value: filters.qualificationId === 'none' ? 'Not mapped yet' : (filters.qualificationId ? qualName(specTree, filters.qualificationId) || 'Selected' : ''), onRemove: () => removeFilter({ qualificationId: '' }) },
+    { key: 'qualificationId', label: 'Qualification', value: filters.qualificationId ? String(filters.qualificationId).split(/,(?!\s)/).map((v) => (v === 'none' ? 'Not given' : /^[qt]:/.test(v) ? v.slice(2) : qualName(specTree, v) || 'Selected')).join(', ') : '', onRemove: () => removeFilter({ qualificationId: '' }) },
     // "s:<name>" / "t:<text>" carry their own name; a list id is looked up (utils/specFilter.js)
     { key: 'specialisationId', label: 'Specialization', value: filters.specialisationId ? String(filters.specialisationId).split(/,(?!\s)/).map((v) => (v === 'none' ? 'Not given' : /^[st]:/.test(v) ? v.slice(2) : specName(specTree, v) || 'Selected')).join(', ') : '', onRemove: () => removeFilter({ specialisationId: '' }) },
   ];

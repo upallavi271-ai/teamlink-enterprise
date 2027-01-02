@@ -28,12 +28,12 @@ function options(rows, masterName) {
 }
 
 // the ids of the requirements asking for any of these names
-async function idsFor(names) {
+async function idsFor(names, none = false) {
   const prisma = require('../db'); // eslint-disable-line global-require
   const labels = await require('./specialisations').labelsFor(); // eslint-disable-line global-require
   const want = new Set(names);
   const rows = await prisma.requirement.findMany({ select: { id: true, education: true, qualificationId: true } });
-  return rows.filter((r) => namesOf(textOf(r, labels.qual)).some((x) => want.has(x))).map((r) => r.id);
+  return rows.filter((r) => { const got = namesOf(textOf(r, labels.qual)); return got.length ? got.some((x) => want.has(x)) : none; }).map((r) => r.id);
 }
 
 module.exports = { namesOf, options, idsFor };

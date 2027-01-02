@@ -163,7 +163,7 @@ async function requirementFacets(user, q0) {
   // Msc", "M.Tech" three times ...) read as M.Tech, B.Sc, MBBS ... - a requirement asking for two is under both (utils/reqQuals.js)
   let qualList = null;
   const qualWord = (v) => (v === 'none' ? 'Not given' : /^[tq]:/.test(v) ? String(v).slice(2) : specLabels.qual(v) || 'Unknown');
-  if (nar) {
+  { // the Requirements page too (2027-01-02): the typed and the listed "Any Degree" were two lines
     const rows = await prisma.requirement.findMany({ where: await where(['qualificationId']), select: { education: true, qualificationId: true } });
     qualList = require('./reqQuals').options(rows, specLabels.qual); // eslint-disable-line global-require
   }
@@ -201,7 +201,7 @@ async function requirementFacets(user, q0) {
       bdeId: bdeList,
       status: statusList,
       priority: finish(prio, null, q.priority),
-      location: finish(loc, null, q.location),
+      location: require('./sameName').merge(finish(loc, null, q.location), q.location), // eslint-disable-line global-require
       clientState: finish(stateF, null, q.clientState),
       clientDistrict: finish(districtF, null, q.clientDistrict),
       workStatus: finish(deskF, null, q.workStatus),
@@ -211,7 +211,7 @@ async function requirementFacets(user, q0) {
       // one line per name, typed and Master List together (utils/specFilter.js)
       specialisationId: finish(SPF.merge(specF, specLabels.spec, q.specialisationId), (v) => SPF.label(v, specLabels.spec), q.specialisationId),
       // a follow-up note imported into the title column ("2-9-25 Client said no requirements ...") is not a designation
-      title: finish(new Map([...titleF.entries()].filter(([k]) => k === q.title || !require('./candidateFields').isNoteTitle(k))), null, q.title), // eslint-disable-line global-require
+      title: require('./sameName').merge(finish(new Map([...titleF.entries()].filter(([k]) => k === q.title || !require('./candidateFields').isNoteTitle(k))), null, q.title), q.title), // eslint-disable-line global-require
     },
   };
 }
@@ -227,8 +227,8 @@ const CAND_FACETS = [
   { key: 'stage', get: (r) => (r.stageKey ? `st:${r.stageKey}` : null), label: (r) => r.currentStageLabel || r.stageKey },
   // Source: the clean list (utils/candidateSource.js), counted per application; several can be picked (?source=a,b).
   { key: 'source', get: (r) => r.sourceKey },
-  { key: 'location', get: (r) => r.location },
-  { key: 'notice', get: (r) => r.noticePeriod || null },
+  { key: 'location', get: (r) => r.location, same: true },
+  { key: 'notice', get: (r) => r.noticePeriod || null, same: true },
   // ATS layout v3: Status (Active / Hold / Rejected / Joined), cascading.
   { key: 'status', get: (r) => r.pipelineStatus || null },
   { key: 'hiring', get: (r) => (r.internal ? 'internal' : 'client'), label: (r) => (r.internal ? 'Internal' : 'Client') },
@@ -334,6 +334,8 @@ async function candidateFacets(user, q0) {
       continue; // eslint-disable-line no-continue
     }
     facets[f.key] = finish(counts, (v) => labels.get(v) || (f.labelOf ? f.labelOf(v) : String(v)), q[f.key]);
+    // one line per name whatever the capitals, spaces and dots (utils/sameName.js)
+    if (f.same || f.person) facets[f.key] = require('./sameName').merge(facets[f.key], q[f.key], f.person ? (v) => String(v).replace(/^name:/, '') : undefined); // eslint-disable-line global-require
   }
   // The recruiter filters' options, ALL in one pass: the rows that pass every other filter are found once, and each row's failMask says which
   // of the new filters it fails; an option counts the rows that fail nothing but its own filter (utils/candidateFilters.js).
@@ -360,6 +362,7 @@ async function candidateFacets(user, q0) {
     fxDefs.forEach((f) => {
       // every ticked value stays listed, even at 0, so it can be seen and unticked
       let list = finish(maps.get(f.key), (v) => (f.labelOf ? f.labelOf(v) : String(v)), '');
+      if (['locCur', 'locPref', 'locNative', 'skillSet', 'jobTitle'].includes(f.key)) list = require('./sameName').merge(list, q[f.key]); // eslint-disable-line global-require
       list = FX.capOptions(list, f.cap);
       FX.csvOf(q[f.key]).forEach((w) => { if (!list.some((o) => o.value.toLowerCase() === w.toLowerCase())) list.push({ value: w, label: f.labelOf ? f.labelOf(w) : w, count: 0 }); });
       facets[f.key] = list;

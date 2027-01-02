@@ -8,6 +8,7 @@
 const prisma = require('../db');
 const SPCN = require('./specCanon');
 const MP = require('./multiParam');
+const SN = require('./sameName');
 
 // the way a typed value is shown (and was always matched)
 const shown = (v) => SPCN.canon(v) || String(v == null ? '' : v).trim();
@@ -17,7 +18,7 @@ function keyOf(name) {
   const t = String(name == null ? '' : name).trim();
   const m = t.match(/^(.+?)\s*\(([^()]+)\)$/);
   const v = m && shown(m[1]).toLowerCase() === shown(m[2]).toLowerCase() ? m[2] : t;
-  return shown(v).toLowerCase();
+  return SN.key(shown(v)); // "Sales &Marketing" is "Sales & Marketing"
 }
 
 // counts by (list id | "t:<text>" | null) -> counts by "s:<name>". The name is the most used spelling. A value already picked

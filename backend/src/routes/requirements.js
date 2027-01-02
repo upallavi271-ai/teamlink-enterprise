@@ -707,19 +707,20 @@ async function listWhere(req) {
     // "q:M.Tech" (the ATS Dashboard's clean list, utils/reqQuals.js): every requirement asking for it, however it was written
     const all = MP.parseMulti(q.qualificationId);
     const named = all.filter((x) => String(x).startsWith('q:')).map((x) => String(x).slice(2));
-    const others = all.filter((x) => !String(x).startsWith('q:'));
+    const others = all.filter((x) => !String(x).startsWith('q:') && x !== 'none');
+    const none = all.includes('none'); // "Not given" = nothing written, not merely no list link
     const arms = [];
-    if (named.length) arms.push({ id: { in: await require('../utils/reqQuals').idsFor(named) } }); // eslint-disable-line global-require
+    if (named.length || none) arms.push({ id: { in: await require('../utils/reqQuals').idsFor(named, none) } }); // eslint-disable-line global-require
     if (others.length) { const a = await typedArm('qualificationId', 'education', others.join(','), null); if (a) arms.push(a); }
     if (arms.length) and.push(arms.length === 1 ? arms[0] : { OR: arms });
   }
   if (q.specialisationId) { const a = await require('../utils/specFilter').where(q.specialisationId); if (a) and.push(a); } // eslint-disable-line global-require
-  if (q.title) and.push({ title: { in: MP.parseMulti(q.title) } }); // the Designation filter (2026-11-17)
+  if (q.title) and.push({ title: { in: await require('../utils/sameName').spellings(prisma.requirement, 'title', q.title) } }); // the Designation filter (2026-11-17), every spelling of the name // eslint-disable-line global-require
   // ?type=client | internal — the Client | Internal split of the actual
   // workflow (internal hiring is not a separate module; it is this filter).
   { const tw = MP.parseMulti(q.type).filter((x) => x === 'client' || x === 'internal'); if (tw.length === 1) and.push({ internal: tw[0] === 'internal' }); }
   if (q.clientId) and.push({ clientId: { in: MP.parseMulti(q.clientId) } });
-  if (q.location) and.push({ location: { in: MP.parseMulti(q.location) } });
+  if (q.location) and.push({ location: { in: await require('../utils/sameName').spellings(prisma.requirement, 'location', q.location) } }); // eslint-disable-line global-require
   // the CLIENT's State / District / Work status, as on the Clients page (utils/clientPlaces.js; founder 2026-12-03)
   for (const [param, field] of [['clientState', 'state'], ['clientDistrict', 'district'], ['workStatus', 'desk']]) { // eslint-disable-line no-restricted-syntax
     if (q[param]) {

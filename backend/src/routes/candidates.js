@@ -1068,7 +1068,7 @@ function searchHit(r, ctx) {
 function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (ctx.search && !searchHit(r, ctx)) return false;
   if (ctx.more && !ctx.more.MF.candOk(ctx.more.ix, ctx.more.mf, r.id)) return false;
-  if (q.location && !MP.multiHas(q.location, r.location)) return false;
+  if (q.location && !require('../utils/sameName').has(q.location, r.location)) return false; // eslint-disable-line global-require
   if (q.new === '1' && !isNewRow(r)) return false;
   if (q.source && !sourceSetOf(q.source).has(r.sourceKey)) return false;
   if (!cameMatches(r, q)) return false;
@@ -1394,7 +1394,7 @@ function pipelineStageMatches(r, q) {
 function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (ctx.search && !searchHit(r, ctx)) return false;
   if (ctx.more && !ctx.more.MF.appOk(ctx.more.ix, ctx.more.mf, r.candidateId, r.requirementId)) return false;
-  if (q.location && !MP.multiHas(q.location, r.location)) return false;
+  if (q.location && !require('../utils/sameName').has(q.location, r.location)) return false; // eslint-disable-line global-require
   if (q.new === '1' && !isNewRow(r)) return false;
   if (q.source && !sourceSetOf(q.source).has(r.sourceKey)) return false;
   if (!cameMatches(r, q)) return false;
@@ -1426,7 +1426,7 @@ function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   }
   if (q.minExp !== undefined && q.minExp !== '' && !(r.experienceYears != null && r.experienceYears >= Number(q.minExp))) return false;
   if (q.maxExp !== undefined && q.maxExp !== '' && !(r.experienceYears != null && r.experienceYears <= Number(q.maxExp))) return false;
-  if (q.notice && !MP.multiHas(q.notice, String(r.noticePeriod || ''))) return false;
+  if (q.notice && !require('../utils/sameName').has(q.notice, r.noticePeriod)) return false; // eslint-disable-line global-require
   if (q.maxSalary !== undefined && q.maxSalary !== '') {
     const lakhs = salaryLakhs(r.expectedSalary);
     if (lakhs === null || lakhs > Number(q.maxSalary)) return false;

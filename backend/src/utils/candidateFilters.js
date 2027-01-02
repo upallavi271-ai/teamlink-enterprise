@@ -122,6 +122,7 @@ const NOTICE_LABELS = {
   imm: 'Immediate', d15: 'Up to 15 days', d30: '16 to 30 days', d60: '31 to 60 days', d90: '61 to 90 days', gt90: 'More than 90 days', serving: 'Serving notice', none: 'Not specified',
 };
 
+const SN = require('./sameName'); // one name whatever the capitals, spaces and dots
 const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const titleCase = (s) => tidy(s).split(' ').map((w) => (w.length <= 3 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ');
 // "Hyderabad, Telangana" -> "Hyderabad"; "hyderabad " -> "Hyderabad"
@@ -253,14 +254,15 @@ const TESTS = [
   T(1 << 4, ['expMin', 'expMax'], (x, qy) => rangeOk(x.exp, nn(qy.expMin), nn(qy.expMax))),
   T(1 << 5, ['scoreMin', 'scoreMax'], (x, qy) => rangeOk(x.score, nn(qy.scoreMin), nn(qy.scoreMax))),
   T(1 << 6, ['scoreBucket'], (x, qy) => bucketOk(csvOf(qy.scoreBucket), scoreBucketOf(x.score))),
-  T(1 << 7, ['locCur'], (x, qy) => !!x.locCur && csvOf(qy.locCur).map((v) => lc(cityOf(v) || v)).includes(lc(x.locCur))),
-  T(1 << 8, ['locNative'], (x, qy) => !!x.locNative && csvOf(qy.locNative).map(lc).includes(lc(x.locNative))),
-  T(1 << 9, ['locPref'], (x, qy) => { const w = csvOf(qy.locPref).map((v) => lc(cityOf(v) || v)); return x.locPref.some((l) => w.includes(lc(l))); }),
-  T(1 << 10, ['jobTitle'], (x, qy) => !!x.title && csvOf(qy.jobTitle).map(lc).includes(lc(x.title))),
+  T(1 << 7, ['locCur'], (x, qy) => !!x.locCur && csvOf(qy.locCur).map((v) => SN.key(cityOf(v) || v)).includes(SN.key(x.locCur))),
+  T(1 << 8, ['locNative'], (x, qy) => !!x.locNative && csvOf(qy.locNative).map(SN.key).includes(SN.key(x.locNative))),
+  T(1 << 9, ['locPref'], (x, qy) => { const w = csvOf(qy.locPref).map((v) => SN.key(cityOf(v) || v)); return x.locPref.some((l) => w.includes(SN.key(l))); }),
+  T(1 << 10, ['jobTitle'], (x, qy) => !!x.title && csvOf(qy.jobTitle).map(SN.key).includes(SN.key(x.title))),
   T(1 << 11, ['skillSet', 'skillMode'], (x, qy) => {
-    const w = csvOf(qy.skillSet).map(lc);
+    const w = csvOf(qy.skillSet).map(SN.key);
     if (!w.length) return true;
-    return String(qy.skillMode || '').toLowerCase() === 'all' ? w.every((s) => x.skills.includes(s)) : w.some((s) => x.skills.includes(s));
+    const mine = x.skills.map(SN.key);
+    return String(qy.skillMode || '').toLowerCase() === 'all' ? w.every((s) => mine.includes(s)) : w.some((s) => mine.includes(s));
   }),
   T(1 << 12, ['noticeBand'], (x, qy) => bucketOk(csvOf(qy.noticeBand), x.notice)),
   T(1 << 13, ['workMode'], (x, qy) => !!x.workMode && csvOf(qy.workMode).map(lc).includes(lc(x.workMode))),

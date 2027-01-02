@@ -357,6 +357,7 @@ async function loadWorld(appWhere, reqWhere, today) {
   });
   // THE RECRUITER'S SEAT beside their name (founder 2026-11-30: "recruiters names pakkaney valla positions kuda raavali - MED 4 ah, EDU 3
   // ah"): the seat they hold today, else the last one they held (a person who has left).
+  require('./sameName').onePerName(rows, ['recruiter', 'tl', 'bde']); // one line per person in the lists // eslint-disable-line global-require
   const eduTeamOfUser = new Map(); // userId -> 'A' | 'B' (Education seats EDU-1..5 / EDU-6..10)
   try {
     const asg = await prisma.positionAssignment.findMany({ select: { fromDate: true, toDate: true, position: { select: { code: true } }, employee: { select: { userId: true } } }, orderBy: { fromDate: 'asc' } });

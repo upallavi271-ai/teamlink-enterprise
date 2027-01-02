@@ -281,7 +281,8 @@ async function loadDirectory() {
 // Every spelling on file that is this name (case / spacing), so an exact
 // SQL match finds all of them — SQLite compares text case-sensitively.
 async function nameVariantsFor(keys) {
-  const want = new Set(keys.map(nameKey).filter(Boolean));
+  const SN = require('./sameName'); // eslint-disable-line global-require
+  const want = new Set(keys.map(SN.key).filter(Boolean)); // "N. Janathri" is "N Janathri"
   if (!want.size) return [];
   const [o, t, b, rt, ev] = await Promise.all([
     prisma.applicationFollowUp.groupBy({ by: ['ownerName'], where: { ownerName: { not: null } }, _count: { _all: true } }),
@@ -293,7 +294,7 @@ async function nameVariantsFor(keys) {
   const out = new Set();
   // a short form on file ("M.Sai Sirisha") is a spelling of the person it resolves to
   const person = makeResolver(await prisma.user.findMany({ select: { id: true, name: true, status: true } }));
-  const take = (v) => { if (v && (want.has(nameKey(v)) || (() => { const p = person(null, v); return !!(p && p.userId && want.has(nameKey(p.label))); })())) out.add(v); };
+  const take = (v) => { if (v && (want.has(SN.key(v)) || (() => { const p = person(null, v); return !!(p && p.userId && want.has(SN.key(p.label))); })())) out.add(v); };
   o.forEach((g) => take(g.ownerName));
   t.forEach((g) => take(g.tlName));
   b.forEach((g) => take(g.bdeName));
@@ -602,10 +603,12 @@ async function attributedApplications(user, q, { scope, dir } = {}) {
   roles.forEach((role) => and.push(people[role].length ? { OR: people[role].map((p) => attributionWhere(role, p)) } : attributionWhere(role, null)));
   if (want.positionCode) and.push(seatWhere(want.positionCode));
   const rows = await prisma.application.findMany({ where: { AND: and }, select: ATTR_SELECT });
+  const SN = require('./sameName'); // eslint-disable-line global-require
   const field = { RECRUITER: 'recruiter', TL: 'tl', BDE: 'bde' };
   const apps = rows.filter((a) => {
     const at = attribute(a.requirement, a.followUps, a.stageEvents, d.person);
-    if (!roles.every((role) => at[field[role]] && people[role].some((p) => at[field[role]].key === p.key))) return false;
+    // the same name written with another dot or space is the same person (utils/sameName.js)
+    if (!roles.every((role) => at[field[role]] && people[role].some((p) => at[field[role]].key === p.key || SN.key(at[field[role]].label) === SN.key(p.label)))) return false;
     if (want.positionCode && !seatCodes(want.positionCode).includes(at.seat)) return false;
     return true;
   }).map((a) => ({ id: a.id, candidateId: a.candidateId, requirementId: a.requirementId, stage: a.stage }));

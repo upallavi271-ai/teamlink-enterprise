@@ -29,6 +29,7 @@ const CF = require('./candidateFilters');
 const { hiringTypeOf } = require('./atsProfile');
 
 const { cityOf } = require('./cityNames'); // one list of places for every location filter
+const SN = require('./sameName'); // one name whatever the capitals, spaces and dots
 
 // ---- the other three ------------------------------------------------------------------------------------------------
 const BANDS = ['1', '2-5', '6-10', '11+'];
@@ -73,13 +74,13 @@ function parse(q = {}, user = null) {
   // where a person lives / wants to work: the Candidates page's own rule and right (a BDE never filters on it)
   const priv = !user || (() => { try { return CF.rightsOf(user).priv; } catch { return false; } })();
   if (priv) {
-    const cur = csv(q.locCur).slice(0, 50).map((x) => (CF.cityOf(x) || x).toLowerCase()); // an old link may still say Kphb
+    const cur = csv(q.locCur).slice(0, 50).map((x) => SN.key(CF.cityOf(x) || x)); // an old link may still say Kphb
     if (cur.length) f.locCur = new Set(cur);
-    const pref = csv(q.locPref).slice(0, 50).map((x) => (CF.cityOf(x) || x).toLowerCase());
+    const pref = csv(q.locPref).slice(0, 50).map((x) => SN.key(CF.cityOf(x) || x));
     if (pref.length) f.locPref = new Set(pref);
   }
   const loc = csv(q.city).slice(0, 50).map((x) => cityOf(x) || x);
-  if (loc.length) f.location = new Set(loc.map((x) => x.toLowerCase()));
+  if (loc.length) f.location = new Set(loc.map(SN.key));
   const pos = csv(q.positions).filter((b) => BANDS.includes(b));
   if (pos.length && pos.length < BANDS.length) f.positions = new Set(pos);
   const exp = csv(q.exp).map((x) => x.toLowerCase()).filter((x) => ['fresher', 'experienced'].includes(x));
@@ -106,8 +107,8 @@ function personOk(f, c) {
   if (f.exp && c.exp !== f.exp) return false;
   if (f.immediate && !c.imm) return false;
   if (f.noticeIn && !f.noticeIn.has(c.nb || 'none')) return false;
-  if (f.locCur && !(c.cur && f.locCur.has(c.cur.toLowerCase()))) return false;
-  if (f.locPref && !(c.pref || []).some((x) => f.locPref.has(x.toLowerCase()))) return false;
+  if (f.locCur && !(c.cur && f.locCur.has(SN.key(c.cur)))) return false;
+  if (f.locPref && !(c.pref || []).some((x) => f.locPref.has(SN.key(x)))) return false;
   if (f.expYears && !f.expYears.has(yearBandOf(c.yrs))) return false;
   if ((f.expFrom !== undefined || f.expTo !== undefined) && (c.yrs === null || c.yrs === undefined
     || (f.expFrom !== undefined && c.yrs < f.expFrom) || (f.expTo !== undefined && c.yrs > f.expTo))) return false;
@@ -182,7 +183,7 @@ async function index({ fresh = false } = {}) {
   if (IDX && !fresh) return IDX;
   return IDX_P;
 }
-const inLoc = (f, city) => !!city && f.location.has(city.toLowerCase());
+const inLoc = (f, city) => !!city && f.location.has(SN.key(city));
 
 // ---- the predicates (sync once the index is read) --------------------------------------------------------------------
 // A person on a requirement (an application row): the person's own facts, the job's facts; location = either.
@@ -294,14 +295,14 @@ async function options(user = null, { candidateIds = null, dash = null } = {}) {
     of('cur').cand.forEach((c) => { if (c.cur) curN.set(c.cur, (curN.get(c.cur) || 0) + 1); });
     of('pref').cand.forEach((c) => { (c.pref || []).forEach((x) => prefN.set(x, (prefN.get(x) || 0) + 1)); });
   }
-  const listOf = (m) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 200).map(([value, count]) => ({ value, label: value, count }));
+  const listOf = (m) => SN.merge([...m.entries()].map(([value, count]) => ({ value, label: value, count }))).slice(0, 200);
   const n = new Map();
   const add = (city) => { if (city) n.set(city, (n.get(city) || 0) + 1); };
   const here = of('location');
   here.cand.forEach((c) => add(c.city));
   here.req.forEach((r) => add(r.city));
   here.client.forEach((c) => add(c.city));
-  const locations = [...n.entries()].filter(([, c]) => c >= (few ? 1 : 2)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
+  const locations = SN.merge([...n.entries()].map(([value, count]) => ({ value, label: value, count }))).filter((o) => o.count >= (few ? 1 : 2)).slice(0, 300).map(({ value, label, count }) => ({ value, label, count }));
   const bandN = new Map(); of('positions').req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
   let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map(); const noticeN = new Map();
   of('exp').cand.forEach((c) => { if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1; });
